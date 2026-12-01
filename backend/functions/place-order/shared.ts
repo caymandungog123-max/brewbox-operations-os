@@ -65,9 +65,52 @@ export async function syncOrder(db: SupabaseClient, ref: string) {
     payment_status = amt + 0.001 >= o.total ? "paid" : "pending";
   } else if (MAP[st]) payment_status = MAP[st];
   const upd: Record<string, unknown> = { payment_status, maya_payment_id: p.id || o.maya_payment_id };
+  upd.maya_error = payment_status === "paid" ? null : (p.errorMessage ? String(p.errorMessage).slice(0, 200) : (payment_status === "pending" ? null : o.maya_error));
   const fs = p.fundSource?.type || p.paymentScheme || p.fundSource?.details?.scheme;
   if (fs) upd.maya_fund_source = String(fs);
   if (payment_status === "paid" && !o.paid_at) upd.paid_at = new Date().toISOString();
   const { data: o2 } = await db.from("orders").update(upd).eq("id", o.id).select().single();
   return o2 || o;
+}
+
+export function friendlyError(msg: string | null) {
+  if (!msg) return null;
+  const m = msg.toUpperCase();
+  if (m.includes("PY0120") || m.includes("ISSUER DECLINE")) return "Your card was declined by the bank.";
+  if (m.includes("INSUFFICIENT")) return "Not enough balance on that account.";
+  if (m.includes("3DS") || m.includes("AUTHENTICATION")) return "The card's security check (OTP) didn't complete.";
+  if (m.includes("EXPIRED")) return "The payment window expired.";
+  return "Maya couldn't complete the payment.";
+}
+
+// Opens a Maya hosted checkout for an existing order (first try or retry).
+export async function createCheckout(db: SupabaseClient, o: any, site: string) {
+  const ps = await paySettings(db);
+  if (!ps.public_key) throw new Error("Online payment isn’t set up yet.");
+  const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}&r=${r}`;
+  const name = String(o.customer_name);
+  const lines: any[] = Array.isArray(o.items) ? o.items : [];
+  const body = {
+    totalAmount: { value: o.total, currency: "PHP", details: { subtotal: o.subtotal } },
+    buyer: { firstName: name.split(" ")[0], lastName: name.split(" ").slice(1).join(" ") || "-", contact: { phone: o.phone } },
+    items: lines.map((l) => ({
+      name: [l.name, l.size, l.flavor, l.coffee_based ? "Coffee-based" : null].filter(Boolean).join(" · ").slice(0, 90),
+      quantity: l.qty, code: l.id, amount: { value: l.unit }, totalAmount: { value: l.total },
+    })),
+    redirectUrl: { success: back("success"), failure: back("failure"), cancel: back("cancel") },
+    requestReferenceNumber: o.ref,
+    metadata: { orderType: o.order_type, table: o.table_no || "" },
+  };
+  const r = await fetch(mayaBase(ps.env) + "/checkout/v1/checkouts", {
+    method: "POST",
+    headers: { Authorization: basic(ps.public_key), "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok || !out.redirectUrl) {
+    console.error("maya checkout failed", r.status, JSON.stringify(out).slice(0, 500));
+    throw new Error("We couldn’t open Maya checkout. Please try again or pay at the counter.");
+  }
+  await db.from("orders").update({ maya_checkout_id: out.checkoutId || null, payment_status: "pending", maya_error: null }).eq("id", o.id);
+  return { redirectUrl: out.redirectUrl as string, test: ps.env === "sandbox" };
 }

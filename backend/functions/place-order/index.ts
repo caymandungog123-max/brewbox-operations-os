@@ -1,4 +1,4 @@
-import { admin, json, cors, siteFor, mayaBase, basic, paySettings } from "./shared.ts";
+import { admin, json, cors, siteFor, paySettings, createCheckout } from "./shared.ts";
 
 function manilaYmd() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
@@ -80,31 +80,14 @@ Deno.serve(async (req) => {
     const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(ref)}&t=${order.access_token}&r=${r}`;
     if (payment === "cash") return json(req, { ref, token: order.access_token, next: back("placed") });
 
-    const first = name.split(" ")[0], last = name.split(" ").slice(1).join(" ") || "-";
-    const body = {
-      totalAmount: { value: total, currency: "PHP", details: { subtotal } },
-      buyer: { firstName: first, lastName: last, contact: { phone: ph } },
-      items: lines.map((l) => ({
-        name: [l.name, l.size, l.flavor, l.coffee_based ? "Coffee-based" : null].filter(Boolean).join(" · ").slice(0, 90),
-        quantity: l.qty, code: l.id, amount: { value: l.unit }, totalAmount: { value: l.total },
-      })),
-      redirectUrl: { success: back("success"), failure: back("failure"), cancel: back("cancel") },
-      requestReferenceNumber: ref,
-      metadata: { orderType: order_type, table: table_no || "" },
-    };
-    const r = await fetch(mayaBase(ps.env) + "/checkout/v1/checkouts", {
-      method: "POST",
-      headers: { Authorization: basic(ps.public_key!), "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(body),
-    });
-    const out = await r.json().catch(() => ({}));
-    if (!r.ok || !out.redirectUrl) {
-      console.error("maya checkout failed", r.status, JSON.stringify(out).slice(0, 500));
-      await db.from("orders").update({ payment_status: "failed" }).eq("ref", ref);
-      return json(req, { error: "We couldn’t open Maya checkout. Please try again or pay at the counter." }, 502);
+    const { data: full } = await db.from("orders").select("*").eq("ref", ref).single();
+    try {
+      const co = await createCheckout(db, full, site);
+      return json(req, { ref, token: order.access_token, redirectUrl: co.redirectUrl, test: co.test });
+    } catch (e) {
+      await db.from("orders").update({ payment_status: "failed", maya_error: "Checkout could not be opened" }).eq("ref", ref);
+      return json(req, { error: (e as Error).message, ref, token: order.access_token, next: back("failure") }, 502);
     }
-    await db.from("orders").update({ maya_checkout_id: out.checkoutId || null }).eq("ref", ref);
-    return json(req, { ref, token: order.access_token, redirectUrl: out.redirectUrl, test: testMode });
   } catch (e) {
     console.error(e);
     return json(req, { error: "Something went wrong placing your order. Please try again." }, 500);

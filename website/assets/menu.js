@@ -166,6 +166,7 @@
     $('co-summary').innerHTML = sum + '<div style="display: flex; justify-content: space-between; border-top: 1px solid #CDBF9F; padding-top: 8px; margin-top: 4px; font-size: 17px; font-weight: 700"><span>Total</span><span>' + peso(t.total) + '</span></div>';
     var online = S.accept_online || TEST;
     $('pay-online-row').hidden = !online; $('pay-online-note').hidden = !online;
+    if (TEST) $('pay-online-note').innerHTML = '<span style="display:block;background:#F4E2C4;color:#5B3A24;border-radius:12px;padding:10px 12px;font-weight:500;line-height:1.5"><strong>Test mode: real cards are declined here.</strong> On the Maya page use test card <strong>4123 4501 3100 0508</strong>, expiry <strong>12/30</strong>, CVV <strong>111</strong>, or Maya wallet <strong>09900100900</strong>, password <strong>Password@1</strong>, OTP <strong>123456</strong>.</span>';
     $('pay-cash-row').hidden = !S.accept_cash;
     $('ot-dine').hidden = !S.dine_in; $('ot-take').hidden = !S.take_out;
     if (!otype) setType(S.dine_in ? 'dine_in' : 'take_out');
