@@ -1,0 +1,78 @@
+import { admin, json, cors, mayaBase, basic, paySettings } from "./shared.ts";
+const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
+const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
+const SHARED_SANDBOX_PK = "pk-Z0OSzLvIcOI2UIvDhdTGVVfRSSeiGStnceqwUE7n0Ah";
+const mask = (k: string | null) => (k ? k.slice(0, 3) + "••••••••" + k.slice(-4) : null);
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
+  try {
+    const db = admin();
+    const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const { data: u } = await db.auth.getUser(jwt);
+    if (!u?.user) return json(req, { error: "Please sign in again." }, 401);
+    const { data: isAdmin } = await db.from("admins").select("user_id").eq("user_id", u.user.id).maybeSingle();
+    if (!isAdmin) return json(req, { error: "This account has no back-office access." }, 403);
+
+    const b = await req.json().catch(() => ({}));
+    const ps = await paySettings(db);
+    const view = (p: typeof ps) => ({ env: p.env, public_key: p.public_key, secret_key_masked: mask(p.secret_key), has_secret: !!p.secret_key, shared_test_keys: p.public_key === SHARED_SANDBOX_PK, webhook_url: WEBHOOK, webhook_registered_at: p.webhook_registered_at });
+
+    if (b.action === "get_payment") return json(req, view(ps));
+
+    if (b.action === "save_payment") {
+      const env = b.env === "production" ? "production" : "sandbox";
+      const pk = String(b.public_key || "").trim();
+      const sk = String(b.secret_key || "").trim();
+      if (!/^pk-[A-Za-z0-9]{20,}$/.test(pk)) return json(req, { error: "The public key should start with pk-" }, 422);
+      if (sk && !/^sk-[A-Za-z0-9]{20,}$/.test(sk)) return json(req, { error: "The secret key should start with sk-" }, 422);
+      if (!sk && !ps.secret_key) return json(req, { error: "Enter your secret key too." }, 422);
+      const upd: Record<string, unknown> = { env, public_key: pk };
+      if (sk) upd.secret_key = sk;
+      if (env !== ps.env || sk) upd.webhook_registered_at = null;
+      const { data, error } = await db.from("payment_settings").update(upd).eq("id", 1).select().single();
+      if (error) throw error;
+      if (env === "sandbox") await db.from("store_settings").update({ accept_online: false }).eq("id", 1);
+      return json(req, view(data));
+    }
+
+    if (b.action === "test_payment") {
+      const base = mayaBase(ps.env);
+      const out: Record<string, string> = {};
+      if (!ps.secret_key || !ps.public_key) return json(req, { error: "Save both keys first." }, 422);
+      const w = await fetch(base + "/payments/v1/webhooks", { headers: { Authorization: basic(ps.secret_key) } });
+      out.secret_key = w.ok ? "OK" : `Rejected by Maya (${w.status})`;
+      const c = await fetch(base + "/checkout/v1/checkouts", {
+        method: "POST", headers: { Authorization: basic(ps.public_key), "Content-Type": "application/json" },
+        body: JSON.stringify({ totalAmount: { value: 1, currency: "PHP" }, requestReferenceNumber: "KEYTEST-" + Date.now(), redirectUrl: { success: "https://thebrewbox.onrender.com", failure: "https://thebrewbox.onrender.com", cancel: "https://thebrewbox.onrender.com" } }),
+      });
+      out.public_key = c.ok ? "OK" : `Rejected by Maya (${c.status})`;
+      return json(req, { env: ps.env, ...out });
+    }
+
+    if (b.action === "register_webhooks") {
+      if (!ps.secret_key) return json(req, { error: "Save your secret key first." }, 422);
+      if (ps.public_key === SHARED_SANDBOX_PK) return json(req, { error: "These are Maya’s shared public test keys — webhooks can’t be registered on them. Payments are still confirmed automatically when the customer returns. Add your own keys to register webhooks." }, 422);
+      const base = mayaBase(ps.env), h = { Authorization: basic(ps.secret_key), "Content-Type": "application/json" };
+      const lr = await fetch(base + "/payments/v1/webhooks", { headers: h });
+      const existing: any[] = lr.ok ? await lr.json().catch(() => []) : [];
+      const results: Record<string, string> = {};
+      for (const name of EVENTS) {
+        const ex = (Array.isArray(existing) ? existing : []).find((x) => x.name === name);
+        let r: Response;
+        if (ex && ex.callbackUrl === WEBHOOK) { results[name] = "already set"; continue; }
+        if (ex) r = await fetch(base + "/payments/v1/webhooks/" + ex.id, { method: "PUT", headers: h, body: JSON.stringify({ name, callbackUrl: WEBHOOK }) });
+        else r = await fetch(base + "/payments/v1/webhooks", { method: "POST", headers: h, body: JSON.stringify({ name, callbackUrl: WEBHOOK }) });
+        results[name] = r.ok ? "registered" : `failed (${r.status}) ${(await r.text()).slice(0, 120)}`;
+      }
+      if (Object.values(results).every((v) => v === "registered" || v === "already set"))
+        await db.from("payment_settings").update({ webhook_registered_at: new Date().toISOString() }).eq("id", 1);
+      return json(req, { results });
+    }
+
+    return json(req, { error: "Unknown action" }, 400);
+  } catch (e) {
+    console.error(e);
+    return json(req, { error: "Server error: " + (e as Error).message }, 500);
+  }
+});
