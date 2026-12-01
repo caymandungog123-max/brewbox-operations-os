@@ -2,6 +2,7 @@ import { admin, json, cors, mayaBase, basic, paySettings } from "./shared.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
 const SHARED_SANDBOX_PK = "pk-Z0OSzLvIcOI2UIvDhdTGVVfRSSeiGStnceqwUE7n0Ah";
+const SHARED_SANDBOX_SK = "sk-X8qolYjy62kIzEbr0QRK1h4b4KDVHaNcwMYk39jInSl";
 const mask = (k: string | null) => (k ? k.slice(0, 3) + "••••••••" + k.slice(-4) : null);
 
 Deno.serve(async (req) => {
@@ -27,6 +28,9 @@ Deno.serve(async (req) => {
       if (!/^pk-[A-Za-z0-9]{20,}$/.test(pk)) return json(req, { error: "The public key should start with pk-" }, 422);
       if (sk && !/^sk-[A-Za-z0-9]{20,}$/.test(sk)) return json(req, { error: "The secret key should start with sk-" }, 422);
       if (!sk && !ps.secret_key) return json(req, { error: "Enter your secret key too." }, 422);
+      if (env === "production" && (pk === SHARED_SANDBOX_PK || (!sk && ps.secret_key === SHARED_SANDBOX_SK) || sk === SHARED_SANDBOX_SK))
+        return json(req, { error: "Those are Maya’s shared TEST keys — they can never take real payments. For LIVE, paste your own live public key AND live secret key from Maya Business Manager." }, 422);
+      if (pk.slice(3) === sk.slice(3) && sk) return json(req, { error: "The public and secret keys are the same — copy each one separately." }, 422);
       const upd: Record<string, unknown> = { env, public_key: pk };
       if (sk) upd.secret_key = sk;
       if (env !== ps.env || sk) upd.webhook_registered_at = null;
@@ -47,6 +51,14 @@ Deno.serve(async (req) => {
         body: JSON.stringify({ totalAmount: { value: 1, currency: "PHP" }, requestReferenceNumber: "KEYTEST-" + Date.now(), redirectUrl: { success: "https://thebrewbox.onrender.com", failure: "https://thebrewbox.onrender.com", cancel: "https://thebrewbox.onrender.com" } }),
       });
       out.public_key = c.ok ? "OK" : `Rejected by Maya (${c.status})`;
+      if (!w.ok || !c.ok) {
+        // Check whether the keys belong to the other Maya environment, to give a clear fix.
+        const other = ps.env === "production" ? "sandbox" : "production";
+        const w2 = !w.ok ? await fetch(mayaBase(other) + "/payments/v1/webhooks", { headers: { Authorization: basic(ps.secret_key) } }) : null;
+        if (ps.public_key === SHARED_SANDBOX_PK && ps.env === "production") out.hint = "You are on LIVE but still using Maya’s shared TEST keys. Paste your own live keys.";
+        else if (w2 && w2.ok) out.hint = `These are ${other === "sandbox" ? "SANDBOX (test)" : "LIVE"} keys. Switch the mode to ${other === "sandbox" ? "Sandbox" : "Production"}, or paste your ${ps.env === "production" ? "live" : "sandbox"} keys.`;
+        else if (w.status === 401 || c.status === 401) out.hint = "Maya doesn’t recognise these keys. Copy them again from Maya Business Manager (no spaces), and make sure your account is approved for live payments.";
+      }
       return json(req, { env: ps.env, ...out });
     }
 

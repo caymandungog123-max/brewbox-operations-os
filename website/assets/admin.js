@@ -244,6 +244,13 @@
     $('pay-wh-status').textContent = d.webhook_registered_at ? 'Registered ' + new Date(d.webhook_registered_at).toLocaleString('en-PH') : 'Not registered yet';
   }
   function loadPayment() { api('get_payment').then(drawPayment); }
+  $('pay-env-prod').addEventListener('change', function () {
+    if ($('pay-env-prod').checked && $('pay-pk').value.indexOf('pk-Z0OSzLvIcOI2') === 0) {
+      $('pay-pk').value = ''; $('pay-sk').placeholder = 'Paste your LIVE secret key (sk-…)';
+      $('pay-result').textContent = 'Paste your own LIVE public and secret keys from Maya Business Manager — the shared test keys can’t take real payments.';
+      $('pay-pk').focus();
+    }
+  });
   $('pay-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var env = $('pay-env-prod').checked ? 'production' : 'sandbox';
@@ -256,7 +263,7 @@
   $('pay-test').addEventListener('click', function () {
     $('pay-result').textContent = 'Checking with Maya…';
     api('test_payment').then(function (d) {
-      $('pay-result').textContent = d.error ? d.error : 'Mode: ' + (d.env === 'production' ? 'LIVE' : 'Sandbox') + ' · Public key: ' + d.public_key + ' · Secret key: ' + d.secret_key;
+      $('pay-result').textContent = d.error ? d.error : 'Mode: ' + (d.env === 'production' ? 'LIVE' : 'Sandbox') + ' · Public key: ' + d.public_key + ' · Secret key: ' + d.secret_key + (d.hint ? ' — ' + d.hint : '');
     });
   });
   $('pay-wh').addEventListener('click', function () {
