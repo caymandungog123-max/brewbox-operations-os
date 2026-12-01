@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Brew Box — Our Menu</title>
+<meta name="description" content="The Brew Box menu: Spanish Latte, Asin Tibook Caramel, Sikwate, Bulad Pasta and more, with current prices.">
+<meta property="og:title" content="The Brew Box — Our Menu">
+<meta property="og:description" content="The Brew Box menu: Spanish Latte, Asin Tibook Caramel, Sikwate, Bulad Pasta and more, with current prices.">
+<meta property="og:image" content="https://thebrewbox.onrender.com/assets/img/hero/spanish-latte.webp">
+<meta name="theme-color" content="#182D09">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF8F2}
+a{color:#3F6421}a:hover{color:#182D09}
+.tbb *{box-sizing:border-box}
+.tbb h1,.tbb h2,.tbb h3{font-family:'Fraunces',Georgia,serif;font-weight:500;letter-spacing:-0.015em;margin:0}
+.tbb p{margin:0}
+.tbb button{font-family:inherit;cursor:pointer}
+.tbb button:disabled{cursor:not-allowed}
+.native{background-image:url(assets/img/native-strip.jpg);background-repeat:repeat-x;background-size:auto 100%;background-position:center}
+.navlink{color:#F5EEDF;text-decoration:none;font-size:15px;padding:12px 2px;opacity:.82;transition:opacity .3s ease}
+.navlink:hover{opacity:1;color:#FFFFFF}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 28px;border-radius:999px;border:0;font-weight:700;font-size:13px;letter-spacing:.12em;text-decoration:none;transition:transform .4s ease,opacity .3s ease}
+.btn:hover{transform:translateY(-2px)}
+.btn:disabled{opacity:.4;transform:none}
+.weave{background-color:#D9BF8F;background-image:url(assets/img/weave.jpg);background-size:360px 360px;background-repeat:repeat;background-position:center}
+.ph{position:relative;overflow:hidden;background:#F3E7D1}
+.ph img.pimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform 1s cubic-bezier(.2,.7,.2,1)}
+.ph img.cut{position:absolute;inset:8%;width:84%;height:84%;object-fit:contain;filter:drop-shadow(0 18px 22px rgba(43,26,14,.35));transition:transform 1s cubic-bezier(.2,.7,.2,1)}
+.vmedia{position:relative;overflow:hidden;background:#0E3F29}
+.vmedia video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform 1s cubic-bezier(.2,.7,.2,1)}
+.pcard:hover .vmedia video{transform:scale(1.03)}
+.kind{position:absolute;right:10px;bottom:10px;padding:4px 9px;border-radius:999px;background:rgba(251,248,242,.92);color:#5B3A24;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.pcard{all:unset;box-sizing:border-box;display:flex;flex-direction:column;background:#FFFFFF;border-radius:22px;overflow:hidden;cursor:pointer;transition:transform .6s cubic-bezier(.2,.7,.2,1),box-shadow .6s ease}
+.pcard:hover{transform:translateY(-5px);box-shadow:0 20px 44px rgba(24,45,9,.13)}
+.pcard:hover .pimg,.pcard:hover .cut{transform:scale(1.06)}
+.pcard:focus-visible{outline:3px solid #3F6421;outline-offset:3px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label,.flabel{font-size:13px;font-weight:700;color:#182D09}
+.field input,.field textarea,.field select{font:inherit;font-size:16px;min-height:50px;padding:12px 16px;border-radius:14px;border:1px solid #CDBF9F;background:#FFFFFF;color:#182D09}
+.field input:focus,.field textarea:focus,.field select:focus{outline:2px solid #3F6421;outline-offset:1px;border-color:#3F6421}
+.err{font-size:13px;color:#A3341C;font-weight:600}
+.iconbtn{width:44px;height:44px;border-radius:50%;border:1px solid #CDBF9F;background:#FFFFFF;color:#182D09;display:grid;place-items:center;font-size:18px;font-weight:700}
+.qtybtn{width:34px;height:34px;border-radius:50%;border:1px solid #CDBF9F;background:#FFFFFF;color:#182D09;display:grid;place-items:center;font-weight:700;font-size:16px}
+@keyframes rise{from{opacity:0;transform:translateY(24px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.sheet{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
+.scrim{animation:fadeIn .4s ease both}
+@media (prefers-reduced-motion: reduce){.tbb *{animation:none !important;transition:none !important}}
+
+[hidden]{display:none !important}
+.catbtn{flex:none;min-height:44px;padding:0 20px;border-radius:999px;font-size:14px;font-weight:700;white-space:nowrap;transition:background-color .3s ease,color .3s ease;background:transparent;color:#182D09;border:1px solid #CDBF9F;font-family:inherit;cursor:pointer}
+.catbtn[aria-pressed="true"]{background:#182D09;color:#F5EEDF;border-color:#182D09}
+.sizechip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:112px;min-height:64px;padding:10px 18px;border-radius:16px;text-align:left;background:#FFFFFF;color:#182D09;border:1px solid #CDBF9F;font-family:inherit;cursor:pointer}
+.sizechip[aria-pressed="true"]{background:#182D09;color:#F5EEDF;border-color:#182D09}
+body.modal-open{overflow:hidden}
+</style>
+
+</head>
+<body>
+<div class="tbb" style="min-height: 100vh; background: #FBF8F2; color: #182D09; font-family: 'Manrope', system-ui, sans-serif; font-size: 16px; line-height: 1.55">
+
+  <header style="background: #182D09; padding: 0 clamp(16px, 5vw, 72px)">
+    <div style="max-width: 1296px; margin: 0 auto; min-height: 84px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; padding: 12px 0">
+      <a href="index.html" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #F5EEDF">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="#F5EEDF" stroke-width="1.6" aria-hidden="true"><rect x="5" y="9" width="26" height="22" rx="3"></rect><path d="M5 15h26M12 9V5h12v4"></path><path d="M14 22c2-3 6-3 8 0"></path></svg>
+        <span style="font-family: 'Fraunces', Georgia, serif; font-size: 22px; letter-spacing: .06em; font-weight: 500">THE BREW BOX</span>
+      </a>
+      <nav aria-label="Main" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px">
+        <a class="navlink" href="index.html">Home</a>
+        <a class="navlink" href="story.html">Our Story</a>
+        <a class="navlink" href="menu.html" style="opacity: 1; border-bottom: 1px solid #F5EEDF">Our Menu</a>
+        <a class="navlink" href="roots.html">Our Roots</a>
+        <a class="navlink" href="store.html">Our Store</a>
+        <a class="navlink" href="store.html#contact">Contact Us</a>
+      </nav>
+      <a class="btn" href="https://treats.app/Thebrewbox.co" target="_blank" rel="noopener" style="background: #F5EEDF; color: #182D09">ORDER ON TREATS</a>
+    </div>
+  </header>
+  <div class="native" style="height: 22px" role="presentation"></div>
+
+  <main>
+    <section style="padding: clamp(40px, 6vw, 72px) clamp(16px, 5vw, 72px) 24px">
+      <div style="max-width: 1296px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <div style="font-size: 12px; font-weight: 700; letter-spacing: .22em; color: #5B3A24">OUR MENU · YOUR LOCAL COFFEE</div>
+          <h1 style="font-size: clamp(38px, 4.6vw, 64px); line-height: 1.04">What are you having today?</h1>
+        </div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 8px"><div style="font-size: 12px; font-weight: 600; color: #5B3A24; background: #E6D7BC; padding: 8px 14px; border-radius: 999px">Prices from our current menu board · Updated December 2026</div><span style="font-size: 13px; color: #6B5A45">Scroll and watch each one pour — pause, and it settles right in front of you.</span></div>
+      </div>
+    </section>
+
+
+    <!-- Categories -->
+    <nav aria-label="Menu categories" style="padding: 0 clamp(16px, 5vw, 72px); position: sticky; top: 0; z-index: 5; background: #FBF8F2; border-bottom: 1px solid #E6D7BC">
+      <div id="cats" style="max-width: 1296px; margin: 0 auto; display: flex; gap: 10px; overflow-x: auto; padding: 16px 0"></div>
+    </nav>
+
+    <section style="padding: 32px clamp(16px, 5vw, 72px) 72px">
+      <div style="max-width: 1296px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 36px">
+        <div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px">
+            <h2 id="cat-title" style="font-size: 28px">All</h2>
+            <span id="cat-count" style="font-size: 14px; color: #6B5A45"></span>
+          </div>
+          <div id="grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 22px"></div>
+        </div>
+        <aside aria-label="How to order" style="flex: 1 1 320px; min-width: 0; position: sticky; top: 92px; background: #FFFFFF; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 1px 0 #E6D7BC">
+          <h2 style="font-size: 26px">How to order</h2>
+          <p style="font-size: 15px; color: #4A3B2C">Order online for delivery or pickup on Treats, or call or message us and we’ll have it ready at our Upper Jasaan store.</p>
+          <div style="display: flex; flex-direction: column; gap: 10px">
+          <a class="btn" href="https://treats.app/Thebrewbox.co" target="_blank" rel="noopener" style="background: #182D09; color: #F5EEDF">ORDER ON TREATS</a>
+          <a class="btn" href="tel:+639262886064" style="background: transparent; color: #182D09; box-shadow: inset 0 0 0 1px #182D09">CALL 0926 288 6064</a>
+          <a class="btn" href="https://m.me/100087053355763" target="_blank" rel="noopener" style="background: transparent; color: #182D09; box-shadow: inset 0 0 0 1px #CDBF9F">MESSAGE US</a>
+          </div>
+          <div style="border-top: 1px solid #E6D7BC; padding-top: 14px; font-size: 14px; color: #4A3B2C; display: flex; flex-direction: column; gap: 4px">
+            <strong style="color: #182D09">The Brew Box · Upper Jasaan</strong>
+            <span>Del Pilar Street, Upper Jasaan, Jasaan, Misamis Oriental</span>
+            <span>Open daily · 8:00 AM – 11:00 PM</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- QR band -->
+    <section style="padding: 0 clamp(16px, 5vw, 72px) 96px">
+      <div style="max-width: 1296px; margin: 0 auto; background: #182D09; color: #F5EEDF; border-radius: 28px; overflow: hidden">
+        <div class="native" style="height: 18px"></div>
+        <div style="padding: clamp(28px, 4vw, 48px); display: flex; flex-wrap: wrap; align-items: center; gap: 32px 48px">
+          <div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+            <h2 style="font-size: clamp(28px, 3vw, 40px); line-height: 1.1; color: #FBF8F2">Scan, find us, sit with us.</h2>
+            <p style="color: #E6D7BC">Point your phone camera at a code — one takes you straight to our store on Google Maps, the other opens this menu.</p>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 20px">
+            <a href="https://maps.app.goo.gl/EEAu6rjYoNpwtCP36" style="text-decoration: none; background: #FBF8F2; color: #182D09; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 188px">
+              <img src="assets/img/qr-location.png" alt="QR code to The Brew Box location on Google Maps" style="width: 156px; height: 156px; image-rendering: pixelated">
+              <span style="font-size: 12px; font-weight: 700; letter-spacing: .12em">OUR LOCATION</span>
+            </a>
+            <a href="menu.html" style="text-decoration: none; background: #FBF8F2; color: #182D09; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 188px">
+              <img src="assets/img/qr-menu.png" alt="QR code to The Brew Box online menu" style="width: 156px; height: 156px; image-rendering: pixelated">
+              <span style="font-size: 12px; font-weight: 700; letter-spacing: .12em">OUR MENU</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Product detail -->
+    <div id="detail" hidden class="scrim" style="position: fixed; inset: 0; z-index: 20; background: rgba(16,32,10,.55); display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="d-name" style="background: #FBF8F2; border-radius: 28px; width: 100%; max-width: 1000px; max-height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-wrap: wrap; position: relative">
+        <button class="iconbtn" id="d-close" aria-label="Close" style="position: absolute; top: 16px; right: 16px; z-index: 2">×</button>
+        <div class="vmedia" style="flex: 1 1 400px; min-height: 460px; border-radius: 28px 0 0 28px">
+          <video id="d-video" muted playsinline preload="auto"></video>
+        </div>
+        <div style="flex: 1 1 380px; min-width: 0; padding: 40px 36px 32px; display: flex; flex-direction: column; gap: 22px">
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <span id="d-tag" style="align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .14em; color: #3F6421"></span>
+            <h2 id="d-name" style="font-size: 38px; line-height: 1.08"></h2>
+            <p id="d-desc" style="color: #4A3B2C; font-style: italic"></p>
+          </div>
+          <div id="d-sizes-wrap" style="display: flex; flex-direction: column; gap: 10px">
+            <span class="flabel" id="d-size-title">Size</span>
+            <div id="d-sizes" style="display: flex; flex-wrap: wrap; gap: 10px"></div>
+          </div>
+          <div id="d-flavors-wrap" hidden style="display: flex; flex-direction: column; gap: 10px">
+            <span class="flabel">Flavors</span>
+            <span id="d-flavors" style="font-size: 15px; color: #4A3B2C"></span>
+          </div>
+          <p id="d-freeze" hidden style="font-size: 14px; color: #5B3A24; background: #F5EEDF; border-radius: 12px; padding: 10px 14px">Make it coffee-based: add ₱80.</p>
+          <div id="d-soon" hidden style="background: #F5EEDF; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px">
+            <span style="font-weight: 700">New on our menu — price coming soon</span>
+            <span style="font-size: 14px; color: #4A3B2C">Ask for it at our Upper Jasaan store, or message us and we’ll set one aside for you.</span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 6px">
+          <a class="btn" href="https://treats.app/Thebrewbox.co" target="_blank" rel="noopener" style="background: #182D09; color: #F5EEDF">ORDER ON TREATS</a>
+          <a class="btn" href="tel:+639262886064" style="background: transparent; color: #182D09; box-shadow: inset 0 0 0 1px #182D09">CALL 0926 288 6064</a>
+          <a class="btn" href="https://m.me/100087053355763" target="_blank" rel="noopener" style="background: transparent; color: #182D09; box-shadow: inset 0 0 0 1px #CDBF9F">MESSAGE US</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <div class="native" style="height: 22px" role="presentation"></div>
+  <footer style="background: #10200A; color: #C9BFA8; padding: 32px clamp(16px, 5vw, 72px); font-size: 13px">
+    <div style="max-width: 1296px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px">
+      <span>© 2026 The Brew Box · Rooted in Mindanao. Made to Be Shared.</span>
+      <span style="font-style: italic">Only God. Always with purpose.</span>
+    </div>
+  </footer>
+</div>
+
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var P = [{"id": "americano", "name": "Americano", "cat": "Coffee", "tag": "", "desc": "Bold and strong in every sip", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Hot 8 oz", "price": 160, "media": null}, {"label": "Hot 12 oz", "price": 195, "media": null}, {"label": "Iced 12 oz", "price": 160, "media": null}, {"label": "Iced 16 oz", "price": 180, "media": null}], "media": {"img": "assets/img/cut/americano.webp", "poster": "assets/img/poster/americano.jpg", "video": "assets/vid/americano.mp4"}, "hot": {"img": "assets/img/cut/hot-americano.webp", "poster": "assets/img/poster/hot-americano.jpg", "video": "assets/vid/hot-americano.mp4"}}, {"id": "cafe-latte", "name": "Cafe Latte", "cat": "Coffee", "tag": "", "desc": "Smooth and creamy comfort", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Hot 8 oz", "price": 180, "media": null}, {"label": "Hot 12 oz", "price": 210, "media": null}, {"label": "Iced 12 oz", "price": 175, "media": null}, {"label": "Iced 16 oz", "price": 185, "media": null}], "media": {"img": "assets/img/cut/cafe-latte.webp", "poster": "assets/img/poster/cafe-latte.jpg", "video": "assets/vid/cafe-latte.mp4"}, "hot": {"img": "assets/img/cut/hot-cafe-latte.webp", "poster": "assets/img/poster/hot-cafe-latte.jpg", "video": "assets/vid/hot-cafe-latte.mp4"}}, {"id": "cappuccino", "name": "Cappuccino", "cat": "Coffee", "tag": "", "desc": "Where richness meets foam", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Hot 8 oz", "price": 180, "media": null}, {"label": "Hot 12 oz", "price": 210, "media": null}, {"label": "Iced 12 oz", "price": 175, "media": null}, {"label": "Iced 16 oz", "price": 185, "media": null}], "media": {"img": "assets/img/cut/cappuccino.webp", "poster": "assets/img/poster/cappuccino.jpg", "video": "assets/vid/cappuccino.mp4"}, "hot": {"img": "assets/img/cut/hot-cappuccino.webp", "poster": "assets/img/poster/hot-cappuccino.jpg", "video": "assets/vid/hot-cappuccino.mp4"}}, {"id": "spanish-latte", "name": "Spanish Latte", "cat": "Coffee", "tag": "", "desc": "Creamy and sweet comfort", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Hot 8 oz", "price": 185, "media": null}, {"label": "Hot 12 oz", "price": 220, "media": null}, {"label": "Iced 12 oz", "price": 180, "media": null}, {"label": "Iced 16 oz", "price": 195, "media": null}], "media": {"img": "assets/img/cut/spanish-latte.webp", "poster": "assets/img/poster/spanish-latte.jpg", "video": "assets/vid/spanish-latte.mp4"}, "hot": {"img": "assets/img/cut/hot-spanish-latte.webp", "poster": "assets/img/poster/hot-spanish-latte.jpg", "video": "assets/vid/hot-spanish-latte.mp4"}}, {"id": "caramel-latte", "name": "Caramel Latte", "cat": "Coffee", "tag": "", "desc": "Comfort, with a hint of caramel", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Hot 8 oz", "price": 195, "media": null}, {"label": "Hot 12 oz", "price": 225, "media": null}, {"label": "Iced 12 oz", "price": 205, "media": null}, {"label": "Iced 16 oz", "price": 220, "media": null}], "media": {"img": "assets/img/cut/caramel-latte.webp", "poster": "assets/img/poster/caramel-latte.jpg", "video": "assets/vid/caramel-latte.mp4"}, "hot": {"img": "assets/img/cut/hot-caramel-latte.webp", "poster": "assets/img/poster/hot-caramel-latte.jpg", "video": "assets/vid/hot-caramel-latte.mp4"}}, {"id": "bean-box-latte", "name": "Bean Box Latte", "cat": "Coffee", "tag": "", "desc": "The signature taste of The Brew Box", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Hot 8 oz", "price": 210, "media": null}, {"label": "Hot 12 oz", "price": 240, "media": null}, {"label": "Iced 12 oz", "price": 215, "media": null}, {"label": "Iced 16 oz", "price": 240, "media": null}], "media": {"img": "assets/img/cut/bean-box-latte.webp", "poster": "assets/img/poster/bean-box-latte.jpg", "video": "assets/vid/bean-box-latte.mp4"}, "hot": {"img": "assets/img/cut/hot-bean-box-latte.webp", "poster": "assets/img/poster/hot-bean-box-latte.jpg", "video": "assets/vid/hot-bean-box-latte.mp4"}}, {"id": "asin-tibook", "name": "Asin Tibook Caramel", "cat": "Coffee", "tag": "SIGNATURE COFFEE", "desc": "Our local pride, our signature taste", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Iced 12 oz", "price": 205, "media": null}, {"label": "Iced 16 oz", "price": 220, "media": null}], "media": {"img": "assets/img/cut/asin-tibook.webp", "poster": "assets/img/poster/asin-tibook.jpg", "video": "assets/vid/asin-tibook.mp4"}, "hot": null}, {"id": "sikwate", "name": "Sikwate", "cat": "Non-Coffee", "tag": "SIGNATURE", "desc": "Rich, familiar, and close to the heart", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Hot 8 oz", "price": 195, "media": null}, {"label": "Medium", "price": 220, "media": null}], "media": {"img": "assets/img/cut/sikwate.webp", "poster": "assets/img/poster/sikwate.jpg", "video": "assets/vid/sikwate.mp4"}, "hot": null}, {"id": "matcha-latte", "name": "Matcha Latte", "cat": "Non-Coffee", "tag": "", "desc": "Smooth, earthy comfort", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Hot 8 oz", "price": 195, "media": null}, {"label": "Small", "price": 195, "media": null}, {"label": "Medium", "price": 220, "media": null}], "media": {"img": "assets/img/cut/matcha-latte.webp", "poster": "assets/img/poster/matcha-latte.jpg", "video": "assets/vid/matcha-latte.mp4"}, "hot": null}, {"id": "ube-latte", "name": "Ube Latte", "cat": "Seasonal", "tag": "", "desc": "Creamy comfort with a hint of nostalgia", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [], "media": {"img": "assets/img/cut/ube-latte.webp", "poster": "assets/img/poster/ube-latte.jpg", "video": "assets/vid/ube-latte.mp4"}, "hot": null}, {"id": "ube-freeze", "name": "Ube Freeze", "cat": "Seasonal", "tag": "", "desc": "A little Pasko in every sip", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [], "media": {"img": "assets/img/cut/ube-freeze.webp", "poster": "assets/img/poster/ube-freeze.jpg", "video": "assets/vid/ube-freeze.mp4"}, "hot": null}, {"id": "cookies-cream", "name": "Cookies n Cream", "cat": "Freeze", "tag": "", "desc": "Creamy indulgence in every sip", "freeze": true, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Small", "price": 215, "media": null}, {"label": "Medium", "price": 235, "media": null}], "media": {"img": "assets/img/cut/cookies-cream.webp", "poster": "assets/img/poster/cookies-cream.jpg", "video": "assets/vid/cookies-cream.mp4"}, "hot": null}, {"id": "matcha-freeze", "name": "Matcha Freeze", "cat": "Freeze", "tag": "", "desc": "Earthy meets refreshing", "freeze": true, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Small", "price": 210, "media": null}, {"label": "Medium", "price": 230, "media": null}], "media": {"img": "assets/img/cut/matcha-freeze.webp", "poster": "assets/img/poster/matcha-freeze.jpg", "video": "assets/vid/matcha-freeze.mp4"}, "hot": null}, {"id": "tableya-freeze", "name": "Tableya Freeze", "cat": "Freeze", "tag": "", "desc": "A taste of tradition, made refreshing", "freeze": true, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Small", "price": 215, "media": null}, {"label": "Medium", "price": 240, "media": null}], "media": {"img": "assets/img/cut/tableya-freeze.webp", "poster": "assets/img/poster/tableya-freeze.jpg", "video": "assets/vid/tableya-freeze.mp4"}, "hot": null}, {"id": "honey-ginger", "name": "Honey Ginger", "cat": "Refreshers", "tag": "", "desc": "Sweet warmth, refreshing twist", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Small", "price": 175, "media": null}, {"label": "Medium", "price": 185, "media": null}], "media": {"img": "assets/img/cut/honey-ginger.webp", "poster": "assets/img/poster/honey-ginger.jpg", "video": "assets/vid/honey-ginger.mp4"}, "hot": null}, {"id": "blue-ocean", "name": "Blue Ocean", "cat": "Refreshers", "tag": "", "desc": "A splash of refreshment", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Small", "price": 175, "media": null}, {"label": "Medium", "price": 185, "media": null}], "media": {"img": "assets/img/cut/blue-ocean.webp", "poster": "assets/img/poster/blue-ocean.jpg", "video": "assets/vid/blue-ocean.mp4"}, "hot": null}, {"id": "lemon-tea", "name": "Lemon Tea", "cat": "Refreshers", "tag": "", "desc": "A little zest, a lighter mood", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Small", "price": 185, "media": null}, {"label": "Medium", "price": 195, "media": null}], "media": {"img": "assets/img/cut/lemon-tea.webp", "poster": "assets/img/poster/lemon-tea.jpg", "video": "assets/vid/lemon-tea.mp4"}, "hot": null}, {"id": "bacon-pamahaw", "name": "Bacon Pamahaw", "cat": "Food", "tag": "", "desc": "A hearty breakfast worth waking up for", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [], "media": {"img": "assets/img/cut/bacon-pamahaw.webp", "poster": "assets/img/poster/bacon-pamahaw.jpg", "video": "assets/vid/bacon-pamahaw.mp4"}, "hot": null}, {"id": "cornedbeef-pamahaw", "name": "Corned Beef Pamahaw", "cat": "Food", "tag": "", "desc": "A breakfast classic that feels like home", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [], "media": {"img": "assets/img/cut/cornedbeef-pamahaw.webp", "poster": "assets/img/poster/cornedbeef-pamahaw.jpg", "video": "assets/vid/cornedbeef-pamahaw.mp4"}, "hot": null}, {"id": "chicken-pops", "name": "Chicken Pops", "cat": "Food", "tag": "", "desc": "Crispy bites, satisfying meals", "freeze": false, "flavors": ["Original", "Honey Butter", "Sour Cream"], "sizeTitle": null, "sizes": [{"label": "Regular", "price": 215, "media": null}], "media": {"img": "assets/img/cut/chicken-pops.webp", "poster": "assets/img/poster/chicken-pops.jpg", "video": "assets/vid/chicken-pops.mp4"}, "hot": null}, {"id": "wedges", "name": "Wedges Fries", "cat": "Food", "tag": "", "desc": "Golden goodness in every bite", "freeze": false, "flavors": ["Original", "Sour Cream"], "sizeTitle": null, "sizes": [{"label": "Regular", "price": 195, "media": null}], "media": {"img": "assets/img/cut/wedges.webp", "poster": "assets/img/poster/wedges.jpg", "video": "assets/vid/wedges.mp4"}, "hot": null}, {"id": "waffles", "name": "Classic Waffles", "cat": "Food", "tag": "", "desc": "Sweet comfort in every bite", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 150, "media": null}], "media": {"img": "assets/img/cut/classic-waffles.webp", "poster": "assets/img/poster/classic-waffles.jpg", "video": "assets/vid/classic-waffles.mp4"}, "hot": null}, {"id": "baguette", "name": "Baguette Chicken", "cat": "Food", "tag": "", "desc": "With kamote chips · a bite worth coming back for", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 330, "media": null}], "media": {"img": "assets/img/cut/baguette.webp", "poster": "assets/img/poster/baguette.jpg", "video": "assets/vid/baguette.mp4"}, "hot": null}, {"id": "bulad", "name": "Bulad Pasta", "cat": "Pasta", "tag": "JASAAN SIGNATURE", "desc": "A taste of home with a flavorful twist", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 255, "media": null}], "media": {"img": "assets/img/cut/bulad.webp", "poster": "assets/img/poster/bulad.jpg", "video": "assets/vid/bulad.mp4"}, "hot": null}, {"id": "beef-spaghetti", "name": "Beef Spaghetti", "cat": "Pasta", "tag": "", "desc": "A timeless favorite, made to satisfy", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 255, "media": null}], "media": {"img": "assets/img/cut/beef-spaghetti.webp", "poster": "assets/img/poster/beef-spaghetti.jpg", "video": "assets/vid/beef-spaghetti.mp4"}, "hot": null}, {"id": "white-pasta", "name": "White Pasta", "cat": "Pasta", "tag": "", "desc": "Creamy comfort in every bite", "freeze": false, "flavors": null, "sizeTitle": "Choose your topping", "sizes": [{"label": "Chicken", "price": 245, "media": {"img": "assets/img/cut/white-pasta-chicken.webp", "poster": "assets/img/poster/white-pasta-chicken.jpg", "video": "assets/vid/white-pasta-chicken.mp4"}}, {"label": "Bacon", "price": 250, "media": {"img": "assets/img/cut/white-pasta-bacon.webp", "poster": "assets/img/poster/white-pasta-bacon.jpg", "video": "assets/vid/white-pasta-bacon.mp4"}}], "media": {"img": "assets/img/cut/white-pasta-chicken.webp", "poster": "assets/img/poster/white-pasta-chicken.jpg", "video": "assets/vid/white-pasta-chicken.mp4"}, "hot": null}, {"id": "tableya-cake", "name": "Tableya Cake", "cat": "Desserts", "tag": "", "desc": "A taste of tradition in every slice", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 220, "media": null}], "media": {"img": "assets/img/cut/tableya-cake.webp", "poster": "assets/img/poster/tableya-cake.jpg", "video": "assets/vid/tableya-cake.mp4"}, "hot": null}, {"id": "ube-macapuno-cheesecake", "name": "Ube Macapuno Cheesecake", "cat": "Desserts", "tag": "", "desc": "Where ube meets creamy indulgence", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 280, "media": null}], "media": {"img": "assets/img/cut/ube-macapuno-cheesecake.webp", "poster": "assets/img/poster/ube-macapuno-cheesecake.jpg", "video": "assets/vid/ube-macapuno-cheesecake.mp4"}, "hot": null}, {"id": "basque-cheesecake", "name": "Burnt Basque Cheesecake", "cat": "Desserts", "tag": "", "desc": "Beautifully burnt, perfectly indulgent", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 245, "media": null}], "media": {"img": "assets/img/cut/basque-cheesecake.webp", "poster": "assets/img/poster/basque-cheesecake.jpg", "video": "assets/vid/basque-cheesecake.mp4"}, "hot": null}, {"id": "blueberry-cheesecake", "name": "Blueberry Cheesecake", "cat": "Desserts", "tag": "", "desc": "Sweet, creamy, and worth every bite", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 245, "media": null}], "media": {"img": "assets/img/cut/blueberry-cheesecake.webp", "poster": "assets/img/poster/blueberry-cheesecake.jpg", "video": "assets/vid/blueberry-cheesecake.mp4"}, "hot": null}, {"id": "lakatan-muffin", "name": "Lakatan Muffin", "cat": "Pastries", "tag": "", "desc": "A little taste of home in every bite", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 85, "media": null}], "media": {"img": "assets/img/cut/lakatan-muffin.webp", "poster": "assets/img/poster/lakatan-muffin.jpg", "video": "assets/vid/lakatan-muffin.mp4"}, "hot": null}, {"id": "croissant", "name": "Croissant", "cat": "Pastries", "tag": "", "desc": "A classic worth savoring", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 180, "media": null}], "media": {"img": "assets/img/cut/croissant.webp", "poster": "assets/img/poster/croissant.jpg", "video": "assets/vid/croissant.mp4"}, "hot": null}, {"id": "pain-au-chocolat", "name": "Pain au Chocolat", "cat": "Pastries", "tag": "", "desc": "Where buttery goodness meets chocolate", "freeze": false, "flavors": null, "sizeTitle": null, "sizes": [{"label": "Regular", "price": 145, "media": null}], "media": {"img": "assets/img/cut/pain-au-chocolat.webp", "poster": "assets/img/poster/pain-au-chocolat.jpg", "video": "assets/vid/pain-au-chocolat.mp4"}, "hot": null}];
+  var CATS = ['All', 'Coffee', 'Non-Coffee', 'Seasonal', 'Freeze', 'Refreshers', 'Food', 'Pasta', 'Desserts', 'Pastries', 'Signature Products'];
+  var cat = 'All';
+  function peso(n) { return '\u20b1' + Number(n).toLocaleString('en-PH'); }
+  function el(t, a, h) { var e = document.createElement(t); if (a) for (var k in a) e.setAttribute(k, a[k]); if (h != null) e.innerHTML = h; return e; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function inCat(p) { return cat === 'All' ? true : cat === 'Signature Products' ? p.tag.indexOf('SIGNATURE') > -1 : p.cat === cat; }
+  var cats = document.getElementById('cats');
+  CATS.forEach(function (c) {
+    var b = el('button', { 'class': 'catbtn', type: 'button', 'aria-pressed': String(c === cat) }, esc(c));
+    b.addEventListener('click', function () { cat = c; Array.prototype.forEach.call(cats.children, function (x) { x.setAttribute('aria-pressed', String(x.textContent === c)); }); render(); });
+    cats.appendChild(b);
+  });
+  var grid = document.getElementById('grid');
+  function render() {
+    var list = P.filter(inCat);
+    document.getElementById('cat-title').textContent = cat;
+    document.getElementById('cat-count').textContent = list.length + (list.length === 1 ? ' item' : ' items');
+    grid.innerHTML = '';
+    list.forEach(function (p) {
+      var from = p.sizes.length ? (p.sizes.length > 1 ? 'From ' : '') + peso(Math.min.apply(null, p.sizes.map(function (z) { return z.price; }))) : 'Price coming soon';
+      var b = el('button', { 'class': 'pcard', type: 'button', 'aria-label': p.name + ', view details' });
+      b.innerHTML = '<div class="vmedia" style="aspect-ratio: 4 / 5"><video data-scrub muted playsinline preload="none" poster="' + p.media.poster + '" src="' + p.media.video + '" aria-label="' + esc(p.name) + '"></video>' +
+        (p.tag ? '<div style="position: absolute; top: 12px; left: 12px; background: #182D09; color: #F5EEDF; font-size: 10px; font-weight: 700; letter-spacing: .1em; padding: 5px 11px; border-radius: 999px">' + esc(p.tag) + '</div>' : '') + '</div>' +
+        '<div style="padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 6px; flex: 1"><span style="font-family: \'Fraunces\', Georgia, serif; font-size: 21px; line-height: 1.2">' + esc(p.name) + '</span>' +
+        '<span style="font-size: 14px; color: #6B5A45; font-style: italic">' + esc(p.desc) + '</span>' +
+        '<div style="display: flex; justify-content: space-between; align-items: center; padding-top: 8px; margin-top: auto"><span style="font-weight: 700">' + from + '</span><span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 50%; background: #182D09; color: #F5EEDF; display: grid; place-items: center; font-size: 20px; line-height: 1">+</span></div></div>';
+      b.addEventListener('click', function () { open(p, b); });
+      grid.appendChild(b);
+    });
+    window.dispatchEvent(new Event('scroll'));
+  }
+  var dlg = document.getElementById('detail'), vid = document.getElementById('d-video'), lastFocus = null;
+  function setMedia(m) { if (vid.getAttribute('src') !== m.video) { vid.poster = m.poster; vid.src = m.video; } try { vid.currentTime = 0; } catch (e) {} var pr = vid.play(); if (pr && pr.catch) pr.catch(function () {}); }
+  function open(p, from) {
+    lastFocus = from;
+    document.getElementById('d-name').textContent = p.name;
+    document.getElementById('d-desc').textContent = p.desc;
+    var tg = document.getElementById('d-tag'); tg.textContent = p.tag; tg.hidden = !p.tag;
+    var sw = document.getElementById('d-sizes'); sw.innerHTML = '';
+    document.getElementById('d-sizes-wrap').hidden = !p.sizes.length;
+    document.getElementById('d-soon').hidden = !!p.sizes.length;
+    document.getElementById('d-size-title').textContent = p.sizeTitle || (p.sizes.length > 1 ? 'Sizes & prices' : 'Price');
+    p.sizes.forEach(function (z, i) {
+      var c = el('button', { 'class': 'sizechip', type: 'button', 'aria-pressed': String(i === 0) }, '<span style="font-weight: 700">' + esc(z.label) + '</span><span style="font-size: 13px; opacity: .85">' + peso(z.price) + '</span>');
+      c.addEventListener('click', function () {
+        Array.prototype.forEach.call(sw.children, function (x) { x.setAttribute('aria-pressed', String(x === c)); });
+        setMedia(z.media || (p.hot && /^Hot/.test(z.label) ? p.hot : p.media));
+      });
+      sw.appendChild(c);
+    });
+    var fw = document.getElementById('d-flavors-wrap'); fw.hidden = !p.flavors; document.getElementById('d-flavors').textContent = (p.flavors || []).join(' · ');
+    document.getElementById('d-freeze').hidden = !p.freeze;
+    var first = p.sizes[0];
+    setMedia(first && first.media ? first.media : (p.hot && first && /^Hot/.test(first.label) ? p.hot : p.media));
+    dlg.hidden = false; document.body.classList.add('modal-open');
+    document.getElementById('d-close').focus();
+  }
+  function close() { dlg.hidden = true; document.body.classList.remove('modal-open'); vid.pause(); if (lastFocus) lastFocus.focus(); }
+  document.getElementById('d-close').addEventListener('click', close);
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !dlg.hidden) close(); });
+  render();
+})();
+</script>
+</body>
+</html>
