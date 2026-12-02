@@ -105,6 +105,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     </div>
     <div class="wrap"><nav class="tabs" aria-label="Back office sections">
       <button class="tabbtn" data-tab="orders" type="button">Orders</button>
+      <button class="tabbtn" data-tab="customers" type="button">Customers &amp; points</button>
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
       <button class="tabbtn" data-tab="store" type="button">Store settings</button>
       <button class="tabbtn" data-tab="payments" type="button">Payments (Maya)</button>
@@ -130,6 +131,57 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
       <div id="orders-empty" class="card" style="text-align:center;color:#6B5A45" hidden>No orders here yet.</div>
       <div id="orders"></div>
+    </section>
+
+    <!-- Customers (Brew Box Club) -->
+    <section id="t-customers" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:20px">
+      <div class="kpis">
+        <div class="kpi"><b id="c-k-members">0</b><span>MEMBERS</span></div>
+        <div class="kpi"><b id="c-k-new">0</b><span>JOINED THIS MONTH</span></div>
+        <div class="kpi"><b id="c-k-active">0</b><span>CAME BACK · LAST 30 DAYS</span></div>
+        <div class="kpi"><b id="c-k-points">0</b><span>POINTS HELD BY MEMBERS</span></div>
+      </div>
+
+      <div class="grid2" style="align-items:start">
+        <form id="visit-form" class="card" style="display:flex;flex-direction:column;gap:12px">
+          <h2 style="font-size:24px">Counter check-in</h2>
+          <p style="color:#6B5A45;font-size:14px">Record an in-store purchase so it counts in the member’s history and earns points.</p>
+          <div class="field"><label for="v-phone">Member’s mobile number</label>
+            <div style="display:flex;gap:8px"><input id="v-phone" inputmode="tel" placeholder="0917 123 4567" autocomplete="off"><button class="abtn" id="v-find" type="button">FIND</button></div></div>
+          <p id="v-who" style="font-weight:700" aria-live="polite"></p>
+          <div class="grid2">
+            <div class="field"><label for="v-amount">Amount paid (₱)</label><input id="v-amount" type="number" min="0" step="1" inputmode="numeric"></div>
+            <div class="field"><label for="v-method">Paid with</label><select id="v-method"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option><option value="debit_card">Debit card</option><option value="credit_card">Credit card</option><option value="other">Other</option></select></div>
+          </div>
+          <div class="field"><label for="v-items">What they ordered (optional, separate with commas)</label><input id="v-items" maxlength="300" placeholder="Spanish Latte, Bulad Pasta"></div>
+          <div><button class="btn" id="v-save" type="submit" disabled>SAVE VISIT</button></div>
+        </form>
+
+        <form id="loy-form" class="card" style="display:flex;flex-direction:column;gap:4px">
+          <h2 style="font-size:24px;padding-bottom:6px">Points program</h2>
+          <label class="toggle"><input type="checkbox" id="l-enabled"><span><strong>Points are ON</strong><small>Members earn points on paid online orders and counter check-ins.</small></span></label>
+          <div class="grid2" style="padding:10px 0">
+            <div class="field"><label for="l-pesos">Pesos spent for 1 point</label><input id="l-pesos" type="number" min="1" step="1" placeholder="e.g. 20"></div>
+            <div class="field"><label for="l-welcome">Welcome points on joining</label><input id="l-welcome" type="number" min="0" step="1" placeholder="e.g. 0"></div>
+          </div>
+          <div class="field"><label for="l-redeem">How points can be used (shown to members)</label><input id="l-redeem" maxlength="200" placeholder="e.g. 100 points = free 12 oz drink"></div>
+          <label class="toggle"><input type="checkbox" id="l-popup"><span><strong>Invite visitors to join</strong><small>A small card appears after a few seconds on the website. Visitors can close it.</small></span></label>
+          <div class="field"><label for="l-delay">Show the invite after (seconds)</label><input id="l-delay" type="number" min="3" max="60" step="1"></div>
+          <div style="padding-top:12px"><button class="btn" type="submit">SAVE PROGRAM</button></div>
+          <p id="l-note" style="font-size:13px;color:#7A4A12"></p>
+        </form>
+      </div>
+
+      <div id="c-profile" class="card" hidden style="display:flex;flex-direction:column;gap:16px"></div>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between"><h2 style="font-size:24px">Members</h2>
+          <input id="c-search" placeholder="Search name or mobile" style="font:inherit;min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid #CDBF9F;max-width:280px;width:100%"></div>
+        <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:640px">
+          <thead><tr style="text-align:left;color:#6B5A45;font-size:12px;letter-spacing:.08em"><th style="padding:8px">NAME</th><th>MOBILE</th><th>POINTS</th><th>VISITS</th><th>SPENT</th><th>LAST SEEN</th><th>PROMOS</th></tr></thead>
+          <tbody id="c-rows"></tbody></table></div>
+        <p id="c-empty" style="color:#6B5A45" hidden>No members yet. They appear here as soon as someone joins on the website.</p>
+      </div>
     </section>
 
     <!-- Menu -->
@@ -181,9 +233,9 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <div class="card" style="display:flex;flex-direction:column;gap:12px">
         <h3 style="font-size:22px">How to go live</h3>
         <ol class="steps">
-          <li>Finish your <strong>Maya Business</strong> onboarding and sign in at <a href="https://manager.maya.ph" target="_blank" rel="noopener">manager.maya.ph</a>.</li>
-          <li>Ask your Maya account manager to enable <strong>Maya Checkout</strong> with <strong>QR Ph</strong>, Maya wallet and cards.</li>
-          <li>Copy your <strong>live public key (pk-)</strong> and <strong>secret key (sk-)</strong> from Maya Business Manager → Developers / API keys.</li>
+          <li>Sign in to <strong>Maya Business Manager</strong> at <a href="https://pbm.paymaya.com/" target="_blank" rel="noopener">pbm.paymaya.com</a>. Your business profile must be complete and <strong>Maya Checkout</strong> activated (not PENDING).</li>
+          <li>Go to <strong>Solutions → Maya Checkout → Set up Online Payments</strong>, fill in the short form and submit.</li>
+          <li>Copy the <strong>public key (pk-)</strong> and <strong>secret key (sk-)</strong> right away — Maya shows them in full only once.</li>
           <li>Here: choose <strong>Production</strong>, paste both keys, tap <strong>Save keys</strong>, then <strong>Test keys</strong> (both should say OK).</li>
           <li>Tap <strong>Register webhooks</strong> so Maya tells us the moment a customer pays.</li>
           <li>Go to <strong>Store settings</strong> → switch on <strong>Accept online payment</strong>. Do one small real order to check, then you’re live.</li>
@@ -206,8 +258,8 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 </div>
 <div id="toast" hidden role="status"></div>
 
-<script src="assets/supabase-2.45.4.js?v=202612020014"></script>
-<script src="assets/config.js?v=202612020014"></script>
-<script src="assets/admin.js?v=202612020014"></script>
+<script src="assets/supabase-2.45.4.js?v=202612021329"></script>
+<script src="assets/config.js?v=202612021329"></script>
+<script src="assets/admin.js?v=202612021329"></script>
 </body>
 </html>

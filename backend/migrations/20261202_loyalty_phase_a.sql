@@ -1,0 +1,6 @@
+-- Brew Box Club, Phase A (applied to Supabase project ebvwhzchflwdrkgwshsl on 2026-12-02)
+-- Tables: loyalty_settings (public read, admin update), customers, points_ledger, store_visits (admin only; customers use the `member` edge function).
+-- orders.customer_id + orders.points_awarded. Triggers keep customers.points equal to the ledger sum, award welcome points,
+-- award points when an order becomes paid (once, never for test orders) and on counter check-ins. Balance can never go negative.
+-- Admins can only update name/email/birthday/notes/marketing_opt_in on customers (points only change through the ledger).
+-- See the live database for the exact DDL (migrations "loyalty_phase_a" and "customers_column_grants").

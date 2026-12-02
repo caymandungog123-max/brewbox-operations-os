@@ -199,7 +199,7 @@
     $('co-error').hidden = true;
     T.post('place-order', {
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),
-      payment: payEl.value, test: TEST, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
+      payment: payEl.value, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
     }).then(function (r) {
       if (r.redirectUrl || r.next) {
         try { localStorage.setItem('tbb_last_order', JSON.stringify({ ref: r.ref, token: r.token })); } catch (e) {}

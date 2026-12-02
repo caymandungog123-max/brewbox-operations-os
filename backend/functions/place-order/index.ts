@@ -69,10 +69,18 @@ Deno.serve(async (req) => {
       lines.push({ id: p.id, name: p.name, size: sizes.length > 1 || z.label !== "Regular" ? z.label : null, flavor, coffee_based: coffee, qty, unit, total: unit * qty });
     }
     const total = subtotal;
+    // Link to a Brew Box Club member: their private token first, then their mobile number.
+    let customer_id: string | null = null;
+    const p09 = ph.startsWith("+63") ? "0" + ph.slice(3) : ph;
+    if (/^[0-9a-f-]{36}$/i.test(String(b.member || ""))) {
+      const { data: m } = await db.from("customers").select("id").eq("member_token", String(b.member)).maybeSingle();
+      customer_id = m?.id ?? null;
+    }
+    if (!customer_id) { const { data: m } = await db.from("customers").select("id").eq("phone", p09).maybeSingle(); customer_id = m?.id ?? null; }
     const ref = "TBB-" + manilaYmd() + "-" + rand(4);
     const { data: order, error: oe } = await db.from("orders").insert({
       ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total,
-      payment_method: payment, payment_status: payment === "cash" ? "pay_at_counter" : "pending", is_test: testMode && payment === "online",
+      payment_method: payment, payment_status: payment === "cash" ? "pay_at_counter" : "pending", is_test: testMode && payment === "online", customer_id,
     }).select("ref, access_token").single();
     if (oe || !order) throw new Error("Could not save order: " + (oe?.message || ""));
 

@@ -41,7 +41,7 @@
         if (r.data.must_change_password) return show('v-pass');
         $('me-email').textContent = me.email; $('me-email-2').textContent = me.email;
         show('v-app'); tab(location.hash.replace('#', '') || 'orders');
-        loadOrders(); loadProducts(); loadSettings(); loadPayment(); subscribe();
+        loadOrders(); loadProducts(); loadSettings(); loadPayment(); loadClub(); subscribe();
       });
     });
   }
@@ -118,7 +118,7 @@
   });
   function subscribe() {
     if (channel) return;
-    channel = sb.channel('orders-live').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, function () { loadOrders(); }).subscribe();
+    channel = sb.channel('orders-live').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, function () { loadOrders(); loadClub(); }).subscribe();
     setInterval(loadOrders, 20000);
   }
   var actx = null;
@@ -272,6 +272,168 @@
       if (d.error) { $('pay-result').textContent = d.error; return; }
       $('pay-result').textContent = Object.keys(d.results).map(function (k) { return k + ': ' + d.results[k]; }).join(' · ');
       loadPayment();
+    });
+  });
+
+
+  /* ---------- customers, points & customer brain ---------- */
+  var members = [], mOrders = [], mVisits = [], loy = null, vFound = null, openId = null;
+  var METHOD = { cash: 'Cash', gcash: 'GCash', maya: 'Maya', debit_card: 'Debit card', credit_card: 'Credit card', other: 'Other' };
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function normPh(p) { p = String(p || '').replace(/[\s-]/g, ''); return p.indexOf('+63') === 0 ? '0' + p.slice(3) : p; }
+  function manila(d) { return new Date(new Date(d).getTime() + 8 * 3600e3); }
+  function fmtDate(d) { return d ? new Date(d).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'; }
+  function hourLabel(h) { var a = h % 12 || 12; return a + (h < 12 ? ' AM' : ' PM'); }
+  function onlinePay(o) {
+    if (o.payment_method === 'cash') return 'Cash (online order)';
+    var f = String(o.maya_fund_source || '').toLowerCase();
+    if (/qr/.test(f)) return 'QR Ph (online)';
+    if (/wallet|paymaya|maya/.test(f)) return 'Maya wallet (online)';
+    if (/card|visa|master|jcb|amex/.test(f)) return 'Card (online)';
+    return 'Maya (online)';
+  }
+  // Every purchase a member made, online or at the counter, as one event list
+  function eventsFor(id) {
+    var ev = [];
+    mOrders.forEach(function (o) {
+      if (o.customer_id !== id || o.is_test || o.payment_status !== 'paid') return;
+      ev.push({ at: o.paid_at || o.created_at, amount: o.total, channel: 'Online', pay: onlinePay(o), items: (o.items || []).map(function (l) { return [l.name, l.qty]; }) });
+    });
+    mVisits.forEach(function (v) {
+      if (v.customer_id !== id) return;
+      ev.push({ at: v.visited_at, amount: v.amount, channel: 'In store', pay: METHOD[v.payment_method] || v.payment_method, items: String(v.items || '').split(',').map(function (x) { return [x.trim(), 1]; }).filter(function (x) { return x[0]; }) });
+    });
+    return ev.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+  }
+  function top(map, n) { return Object.keys(map).sort(function (a, b) { return map[b] - map[a]; }).slice(0, n); }
+  function brain(ev) {
+    var b = { visits: ev.length, spent: 0, items: {}, hours: {}, days: {}, chan: {}, pay: {} };
+    ev.forEach(function (e) {
+      b.spent += e.amount; var d = manila(e.at);
+      b.hours[d.getUTCHours()] = (b.hours[d.getUTCHours()] || 0) + 1;
+      b.days[d.getUTCDay()] = (b.days[d.getUTCDay()] || 0) + 1;
+      b.chan[e.channel] = (b.chan[e.channel] || 0) + 1;
+      b.pay[e.pay] = (b.pay[e.pay] || 0) + 1;
+      e.items.forEach(function (it) { b.items[it[0]] = (b.items[it[0]] || 0) + it[1]; });
+    });
+    if (ev.length > 1) { var span = (new Date(ev[0].at) - new Date(ev[ev.length - 1].at)) / 864e5; b.every = span / (ev.length - 1); }
+    b.last = ev.length ? ev[0].at : null;
+    return b;
+  }
+  function loadClub() {
+    Promise.all([
+      sb.from('customers').select('*').order('created_at', { ascending: false }).limit(1000),
+      sb.from('orders').select('customer_id,total,created_at,paid_at,payment_status,payment_method,maya_fund_source,is_test,items').not('customer_id', 'is', null).limit(5000),
+      sb.from('store_visits').select('*').order('visited_at', { ascending: false }).limit(5000),
+      sb.from('loyalty_settings').select('*').eq('id', 1).single()
+    ]).then(function (r) {
+      var e = r.filter(function (x) { return x.error; })[0];
+      if (e) { toast('Could not load customers: ' + e.error.message, true); return; }
+      members = r[0].data; mOrders = r[1].data; mVisits = r[2].data; loy = r[3].data;
+      drawLoy(); drawMembers(); if (openId) openProfile(openId);
+    });
+  }
+  function drawLoy() {
+    $('l-enabled').checked = loy.enabled;
+    $('l-pesos').value = loy.points_per_peso > 0 ? Math.round(1 / loy.points_per_peso) : '';
+    $('l-welcome').value = loy.welcome_points == null ? '' : loy.welcome_points;
+    $('l-redeem').value = loy.redeem_note || '';
+    $('l-popup').checked = loy.popup_enabled; $('l-delay').value = loy.popup_delay_s;
+    $('l-note').textContent = loy.enabled ? '' : 'Points are OFF until you set your rule and switch them on. Members can still join.';
+  }
+  $('loy-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pesos = parseInt($('l-pesos').value, 10), welcome = $('l-welcome').value === '' ? null : parseInt($('l-welcome').value, 10);
+    if ($('l-enabled').checked && !(pesos >= 1)) { toast('Set how many pesos earn 1 point before switching points on.', true); return; }
+    sb.from('loyalty_settings').update({
+      enabled: $('l-enabled').checked, points_per_peso: pesos >= 1 ? 1 / pesos : null, welcome_points: welcome,
+      redeem_note: $('l-redeem').value.trim() || null, popup_enabled: $('l-popup').checked,
+      popup_delay_s: Math.min(60, Math.max(3, parseInt($('l-delay').value, 10) || 8)), updated_at: new Date().toISOString()
+    }).eq('id', 1).select().single().then(function (r) {
+      if (r.error) { toast(r.error.message, true); return; }
+      loy = r.data; drawLoy(); toast('Points program saved.');
+    });
+  });
+  function drawMembers() {
+    var q = $('c-search').value.trim().toLowerCase(), month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+    var since30 = Date.now() - 30 * 864e5, active = 0, pts = 0;
+    var rows = members.map(function (m) { var b = brain(eventsFor(m.id)); if (b.last && new Date(b.last) > since30) active++; pts += m.points; return { m: m, b: b }; });
+    $('c-k-members').textContent = members.length;
+    $('c-k-new').textContent = members.filter(function (m) { return new Date(m.created_at) >= month; }).length;
+    $('c-k-active').textContent = active; $('c-k-points').textContent = pts.toLocaleString('en-PH');
+    rows = rows.filter(function (x) { return !q || x.m.name.toLowerCase().indexOf(q) > -1 || x.m.phone.indexOf(q.replace(/\s/g, '')) > -1; });
+    $('c-empty').hidden = members.length > 0;
+    $('c-rows').innerHTML = rows.map(function (x) {
+      return '<tr data-id="' + x.m.id + '" style="border-top:1px solid #EFE6D3;cursor:pointer"><td style="padding:10px 8px;font-weight:700">' + esc(x.m.name) + '</td><td>' + esc(x.m.phone) + '</td><td>' + x.m.points + '</td><td>' + x.b.visits + '</td><td>' + T.peso(x.b.spent) + '</td><td>' + fmtDate(x.b.last) + '</td><td>' + (x.m.marketing_opt_in ? '<span class="pill ok">YES</span>' : '<span class="pill">NO</span>') + '</td></tr>';
+    }).join('');
+  }
+  $('c-search').addEventListener('input', drawMembers);
+  $('c-rows').addEventListener('click', function (e) { var tr = e.target.closest('tr[data-id]'); if (tr) { openProfile(tr.dataset.id); $('c-profile').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+
+  function stat(label, val) { return '<div class="kpi" style="background:#F5EEDF"><b style="font-size:22px">' + val + '</b><span>' + label + '</span></div>'; }
+  function openProfile(id) {
+    var m = members.filter(function (x) { return x.id === id; })[0]; if (!m) { $('c-profile').hidden = true; openId = null; return; }
+    openId = id; var ev = eventsFor(id), b = brain(ev);
+    var favs = top(b.items, 5), hours = top(b.hours, 2).map(function (h) { return hourLabel(+h); }), day = top(b.days, 1).map(function (d) { return DAYS[d]; })[0];
+    var chan = Object.keys(b.chan).map(function (k) { return k + ' ' + Math.round(b.chan[k] * 100 / b.visits) + '%'; }).join(' · ');
+    var pay = top(b.pay, 3).map(function (k) { return k + ' (' + b.pay[k] + ')'; }).join(' · ');
+    var P = $('c-profile'); P.hidden = false;
+    P.innerHTML = '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><h2 style="font-size:28px">' + esc(m.name) + '</h2><p style="color:#6B5A45">' + esc(m.phone) + (m.email ? ' · ' + esc(m.email) : '') + (m.birthday ? ' · Birthday ' + new Date(m.birthday).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' }) : '') + ' · Member since ' + fmtDate(m.created_at) + '</p></div><button class="abtn ghost" type="button" id="cp-close">CLOSE</button></div>' +
+      '<div class="kpis">' + stat('POINTS', m.points) + stat('VISITS', b.visits) + stat('TOTAL SPENT', T.peso(b.spent)) + stat('AVERAGE ORDER', b.visits ? T.peso(Math.round(b.spent / b.visits)) : '—') + '</div>' +
+      (b.visits ? '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;font-size:14px">' +
+        '<div><span class="flabel">LOVES</span><br>' + (favs.length ? favs.map(function (f) { return esc(f) + ' ×' + b.items[f]; }).join('<br>') : '—') + '</div>' +
+        '<div><span class="flabel">HABITS</span><br>Usually comes ' + (hours.length ? 'around ' + hours.join(' / ') : '—') + (day ? ', mostly on ' + day + 's' : '') + '<br>' + (b.every ? 'Comes back every ~' + Math.max(1, Math.round(b.every)) + ' days' : 'One visit so far') + '<br>Last seen ' + fmtDate(b.last) + '</div>' +
+        '<div><span class="flabel">HOW THEY BUY</span><br>' + chan + '<br>' + esc(pay) + '</div></div>'
+        : '<p style="color:#6B5A45">No paid orders or counter visits yet — the brain fills in as they buy.</p>') +
+      '<form id="cp-pts" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;border-top:1px solid #EFE6D3;padding-top:14px"><div class="field" style="width:130px"><label for="cp-delta">Points (+ or −)</label><input id="cp-delta" type="number" step="1" placeholder="+50"></div><div class="field" style="flex:1;min-width:200px"><label for="cp-reason">Reason</label><input id="cp-reason" maxlength="120" placeholder="e.g. Birthday treat, redeemed free drink"></div><button class="abtn primary" type="submit">APPLY POINTS</button></form>' +
+      '<form id="cp-notes" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="field" style="flex:1;min-width:240px"><label for="cp-note">Staff notes (private)</label><input id="cp-note" maxlength="300" value="' + esc(m.notes || '') + '" placeholder="e.g. Likes less sugar"></div><button class="abtn" type="submit">SAVE NOTE</button></form>' +
+      '<div><span class="flabel">POINTS HISTORY</span><div id="cp-ledger" style="font-size:14px;color:#4A3B2C">Loading…</div></div>' +
+      '<div><span class="flabel">RECENT PURCHASES</span><div style="font-size:14px">' + (ev.slice(0, 10).map(function (e) { return '<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #EFE6D3;padding:6px 0"><span>' + fmtDate(e.at) + ' · ' + e.channel + ' · ' + esc(e.pay) + '<br><span style="color:#6B5A45">' + esc(e.items.map(function (i) { return i[0]; }).join(', ')) + '</span></span><strong>' + T.peso(e.amount) + '</strong></div>'; }).join('') || '<span style="color:#6B5A45">None yet.</span>') + '</div></div>' +
+      '<div style="border-top:1px solid #EFE6D3;padding-top:12px"><button class="abtn ghost" type="button" id="cp-del" style="color:#8A2A14">DELETE MEMBER</button> <small style="color:#6B5A45">Use when the customer asks to be removed. Their past orders stay for your records.</small></div>';
+    $('cp-close').onclick = function () { P.hidden = true; openId = null; };
+    sb.from('points_ledger').select('*').eq('customer_id', id).order('created_at', { ascending: false }).limit(50).then(function (r) {
+      $('cp-ledger').innerHTML = (r.data || []).map(function (l) { return '<div style="display:flex;justify-content:space-between;border-top:1px solid #EFE6D3;padding:6px 0"><span>' + fmtDate(l.created_at) + ' · ' + esc(l.reason) + '</span><strong style="color:' + (l.delta > 0 ? '#2F4D18' : '#8A2A14') + '">' + (l.delta > 0 ? '+' : '') + l.delta + '</strong></div>'; }).join('') || 'No points yet.';
+    });
+    $('cp-pts').onsubmit = function (e) {
+      e.preventDefault(); var d = parseInt($('cp-delta').value, 10), why = $('cp-reason').value.trim();
+      if (!d) { toast('Enter the number of points, e.g. 50 or -100.', true); return; }
+      if (why.length < 2) { toast('Add a short reason.', true); return; }
+      sb.from('points_ledger').insert({ customer_id: id, delta: d, reason: why }).then(function (r) {
+        if (r.error) { toast(/negative/i.test(r.error.message) ? 'Not enough points for that.' : r.error.message, true); return; }
+        toast((d > 0 ? 'Added ' : 'Removed ') + Math.abs(d) + ' points.'); loadClub();
+      });
+    };
+    $('cp-notes').onsubmit = function (e) {
+      e.preventDefault();
+      sb.from('customers').update({ notes: $('cp-note').value.trim() || null, updated_at: new Date().toISOString() }).eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast('Note saved.'); loadClub(); } });
+    };
+    $('cp-del').onclick = function () {
+      if (!window.confirm('Delete ' + m.name + '’s membership and points? This can’t be undone.')) return;
+      sb.from('customers').delete().eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast('Member deleted.'); openId = null; $('c-profile').hidden = true; loadClub(); } });
+    };
+  }
+
+  // Counter check-in
+  function findMember() {
+    var ph = normPh($('v-phone').value); vFound = null; $('v-save').disabled = true;
+    if (!/^09\d{9}$/.test(ph)) { $('v-who').textContent = 'Enter an 11-digit mobile number, e.g. 0917 123 4567.'; $('v-who').style.color = '#8A2A14'; return; }
+    sb.from('customers').select('id,name,points').eq('phone', ph).maybeSingle().then(function (r) {
+      if (!r.data) { $('v-who').textContent = 'Not a member yet. Ask them to join at thebrewbox.onrender.com — it takes a minute.'; $('v-who').style.color = '#7A4A12'; return; }
+      vFound = r.data; $('v-who').textContent = '✓ ' + r.data.name + ' · ' + r.data.points + ' points'; $('v-who').style.color = '#2F4D18'; $('v-save').disabled = false;
+    });
+  }
+  $('v-find').addEventListener('click', findMember);
+  $('v-phone').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); findMember(); } });
+  $('v-phone').addEventListener('input', function () { vFound = null; $('v-save').disabled = true; $('v-who').textContent = ''; });
+  $('visit-form').addEventListener('submit', function (e) {
+    e.preventDefault(); if (!vFound) return;
+    var amt = parseInt($('v-amount').value, 10);
+    if (!(amt >= 0)) { toast('Enter the amount paid.', true); return; }
+    $('v-save').disabled = true;
+    sb.from('store_visits').insert({ customer_id: vFound.id, amount: amt, payment_method: $('v-method').value, items: $('v-items').value.trim() || null }).then(function (r) {
+      if (r.error) { toast(r.error.message, true); $('v-save').disabled = false; return; }
+      toast('Visit saved for ' + vFound.name + '.');
+      $('v-phone').value = ''; $('v-amount').value = ''; $('v-items').value = ''; $('v-who').textContent = ''; vFound = null; loadClub();
     });
   });
 
