@@ -108,7 +108,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="customers" type="button">Customers &amp; points</button>
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
       <button class="tabbtn" data-tab="store" type="button">Store settings</button>
-      <button class="tabbtn" data-tab="payments" type="button">Payments (Maya)</button>
+      <button class="tabbtn" data-tab="payments" type="button">Payments (Maya · GCash)</button>
       <button class="tabbtn" data-tab="account" type="button">Account</button>
     </nav></div>
   </header>
@@ -127,8 +127,41 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <button class="fbtn" data-f="active" aria-pressed="false" type="button">In progress</button>
         <button class="fbtn" data-f="unpaid" aria-pressed="false" type="button">Unpaid</button>
         <button class="fbtn" data-f="all" aria-pressed="false" type="button">All</button>
-        <span style="margin-left:auto;font-size:13px;color:#6B5A45">Live · new orders chime and appear here automatically</span>
+        <label class="fbtn" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">Day <input id="o-day" type="date" style="font:inherit;border:0;background:transparent;color:inherit;min-height:0"></label>
+        <button class="abtn primary" id="past-open" type="button" style="margin-left:auto">+ ADD PAST ORDER</button>
       </div>
+      <p style="font-size:13px;color:#6B5A45;margin-top:-10px">Live · new orders chime and appear here automatically. Pick a day on the calendar to see any past date.</p>
+      <form id="past-form" class="card" hidden style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:26px">Add a past order</h2><span class="pill wait">BACKDATED ENTRY</span></div>
+        <p style="color:#6B5A45;font-size:14px">Record a real sale from an earlier day so your history, customer brain and reports are complete. Past entries are marked “Past entry” and don’t earn points automatically.</p>
+        <div class="grid2">
+          <div class="field"><label for="po-date">Date</label><input id="po-date" type="date" required></div>
+          <div class="field"><label for="po-time">Time</label><input id="po-time" type="time" required></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="po-type">Order type</label><select id="po-type"><option value="dine_in">Dine-in</option><option value="take_out">Take-out</option></select></div>
+          <div class="field"><label for="po-paid">Paid with</label><select id="po-paid"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option><option value="qrph">QR Ph</option><option value="debit_card">Debit card</option><option value="credit_card">Credit card</option><option value="other">Other</option></select></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="po-phone">Customer mobile (optional — links to a member)</label><input id="po-phone" inputmode="tel" placeholder="0917 123 4567"></div>
+          <div class="field"><label for="po-name">Customer name (optional)</label><input id="po-name" maxlength="60" placeholder="Walk-in"></div>
+        </div>
+        <div style="border:1px solid #EFE6D3;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px">
+          <strong>Items</strong>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end">
+            <div class="field"><label for="po-prod">Item</label><select id="po-prod"></select></div>
+            <div class="field"><label for="po-size">Size</label><select id="po-size"></select></div>
+            <div class="field" id="po-flavor-f"><label for="po-flavor">Flavor</label><select id="po-flavor"></select></div>
+            <div class="field"><label for="po-qty">Qty</label><input id="po-qty" type="number" min="1" max="50" value="1"></div>
+            <label class="radio" id="po-coffee-f" style="min-height:46px"><input type="checkbox" id="po-coffee"><span>Coffee-based (+₱80)</span></label>
+            <button class="abtn" id="po-add" type="button" style="min-height:46px">ADD ITEM</button>
+          </div>
+          <div id="po-lines" style="font-size:14px"></div>
+        </div>
+        <div class="field"><label for="po-notes">Requests / notes (optional)</label><input id="po-notes" maxlength="300" placeholder="e.g. less sugar, extra ice"></div>
+        <div style="display:flex;justify-content:space-between;font-weight:700;font-size:20px"><span>Total</span><span id="po-total">₱0</span></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">SAVE PAST ORDER</button><button class="abtn ghost" id="past-close" type="button">CANCEL</button></div>
+      </form>
       <div id="orders-empty" class="card" style="text-align:center;color:#6B5A45" hidden>No orders here yet.</div>
       <div id="orders"></div>
     </section>
@@ -153,6 +186,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
             <div class="field"><label for="v-amount">Amount paid (₱)</label><input id="v-amount" type="number" min="0" step="1" inputmode="numeric"></div>
             <div class="field"><label for="v-method">Paid with</label><select id="v-method"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option><option value="debit_card">Debit card</option><option value="credit_card">Credit card</option><option value="other">Other</option></select></div>
           </div>
+          <div class="field"><label for="v-when">When (leave blank for now — or pick a past date and time)</label><input id="v-when" type="datetime-local"></div>
           <div class="field"><label for="v-items">What they ordered (optional, separate with commas)</label><input id="v-items" maxlength="300" placeholder="Spanish Latte, Bulad Pasta"></div>
           <div><button class="btn" id="v-save" type="submit" disabled>SAVE VISIT</button></div>
         </form>
@@ -203,6 +237,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <label class="toggle"><input type="checkbox" id="s-dine_in"><span><strong>Dine-in</strong><small>Customers can order to eat in the store, with an optional table number.</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-take_out"><span><strong>Take-out</strong><small>Customers pick up their order at the counter.</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-accept_online"><span><strong>Accept online payment (Maya · QR Ph · cards)</strong><small>Only works after you save your LIVE Maya keys in the Payments tab.</small></span></label>
+        <label class="toggle"><input type="checkbox" id="s-accept_gcash"><span><strong>Accept GCash</strong><small>Only works after you save your LIVE Xendit key in the Payments tab.</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-accept_cash"><span><strong>Pay at the counter</strong><small>Customers order now and pay when they get their order.</small></span></label>
         <div class="field" style="padding-top:12px"><label for="s-announcement">Announcement on the menu page (optional)</label><input id="s-announcement" maxlength="200" placeholder="e.g. Ube Freeze is back for Pasko!"></div>
         <div style="padding-top:14px"><button class="btn" type="submit">SAVE SETTINGS</button></div>
@@ -229,6 +264,24 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <span><strong>Webhook URL</strong> (Maya sends payment results here): <code id="pay-webhook"></code></span>
           <span>Status: <span id="pay-wh-status"></span></span>
         </div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:28px">GCash payment portal</h2><span id="g-mode" class="pill">NOT SET UP</span></div>
+        <p style="color:#4A3B2C;font-size:14px">GCash payments run through <strong>Xendit</strong>, a licensed payment gateway. The customer taps “Pay with GCash”, approves in the GCash app, and the money settles to your Xendit account, then to your bank.</p>
+        <form id="g-form" style="display:flex;flex-direction:column;gap:14px">
+          <div class="field"><label for="g-sk">Xendit secret key (xnd_development_… for test, xnd_production_… for live)</label><input id="g-sk" type="password" autocomplete="new-password" spellcheck="false" placeholder="xnd_…"></div>
+          <div class="field"><label for="g-tk">Callback verification token</label><input id="g-tk" type="password" autocomplete="new-password" spellcheck="false"><small style="color:#6B5A45">Both are stored only on our server and never shown again.</small></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">SAVE GCASH KEYS</button><button class="abtn ghost" id="g-test" type="button">TEST WITH XENDIT</button></div>
+          <p id="g-result" style="font-size:14px;color:#3F6421;font-weight:600" aria-live="polite"></p>
+        </form>
+        <div style="border-top:1px solid #EFE6D3;padding-top:14px;font-size:14px"><strong>Callback URL</strong> (paste this in Xendit): <code id="g-webhook"></code></div>
+        <ol class="steps">
+          <li>Sign up or sign in at <a href="https://dashboard.xendit.co" target="_blank" rel="noopener">dashboard.xendit.co</a> and finish business verification. Ask Xendit to activate <strong>GCash</strong> for your account.</li>
+          <li><strong>Settings → API keys</strong>: generate a <strong>secret key</strong> with <em>Money-in: Write</em> permission. Copy it right away.</li>
+          <li><strong>Settings → Webhooks</strong>: copy the <strong>verification token</strong>, and paste the Callback URL above into the <strong>e-wallet payment status</strong> field.</li>
+          <li>Paste the key and token here and tap <strong>Save</strong>, then <strong>Test</strong>. Start with the test key (xnd_development_) and try it at <a href="menu.html?test=1" target="_blank">menu.html?test=1</a>.</li>
+          <li>Switch to your live key (xnd_production_), then turn on <strong>Accept GCash</strong> in Store settings.</li>
+        </ol>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:12px">
         <h3 style="font-size:22px">How to go live</h3>
@@ -258,8 +311,8 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 </div>
 <div id="toast" hidden role="status"></div>
 
-<script src="assets/supabase-2.45.4.js?v=202612021329"></script>
-<script src="assets/config.js?v=202612021329"></script>
-<script src="assets/admin.js?v=202612021329"></script>
+<script src="assets/supabase-2.45.4.js?v=202612021458"></script>
+<script src="assets/config.js?v=202612021458"></script>
+<script src="assets/admin.js?v=202612021458"></script>
 </body>
 </html>

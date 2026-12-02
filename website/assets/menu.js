@@ -168,6 +168,13 @@
     $('pay-online-row').hidden = !online; $('pay-online-note').hidden = !online;
     if (TEST) $('pay-online-note').innerHTML = '<span style="display:block;background:#F4E2C4;color:#5B3A24;border-radius:12px;padding:10px 12px;font-weight:500;line-height:1.5"><strong>Test mode: real cards are declined here.</strong> On the Maya page use test card <strong>4123 4501 3100 0508</strong>, expiry <strong>12/30</strong>, CVV <strong>111</strong>, or Maya wallet <strong>09900100900</strong>, password <strong>Password@1</strong>, OTP <strong>123456</strong>.</span>';
     $('pay-cash-row').hidden = !S.accept_cash;
+    var gRow = $('pay-gcash-row');
+    if (!gRow) {
+      gRow = document.createElement('label'); gRow.id = 'pay-gcash-row'; gRow.className = $('pay-online-row').className; gRow.style.cssText = $('pay-online-row').style.cssText;
+      gRow.innerHTML = '<input type="radio" name="pay" value="gcash"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 700">Pay with GCash</span><span style="font-size: 13px; color: #6B5A45">You’ll approve the payment in your GCash app</span></span><span class="paybadge" style="background:#E3EEFF;color:#0A4DB8">GCASH</span>';
+      $('pay-online-row').parentNode.insertBefore(gRow, $('pay-online-row').nextSibling);
+    }
+    gRow.hidden = !(S.accept_gcash || TEST);
     $('ot-dine').hidden = !S.dine_in; $('ot-take').hidden = !S.take_out;
     if (!otype) setType(S.dine_in ? 'dine_in' : 'take_out');
     var radios = document.querySelectorAll('input[name="pay"]');
@@ -195,7 +202,7 @@
     err('payment', payEl ? '' : 'Choose how you’ll pay.'); if (!payEl) ok = false;
     if (!ok) return;
     try { localStorage.setItem('tbb_me', JSON.stringify({ name: name, phone: phone })); } catch (e) {}
-    busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : 'PLACING ORDER…';
+    busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : payEl.value === 'gcash' ? 'OPENING GCASH…' : 'PLACING ORDER…';
     $('co-error').hidden = true;
     T.post('place-order', {
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),

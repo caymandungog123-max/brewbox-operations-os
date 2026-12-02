@@ -32,9 +32,9 @@
       sub.textContent = ps === 'refunded' ? '' : (o.payment_error ? o.payment_error + ' ' : '') + 'You were not charged.'; retry.hidden = ps === 'refunded'; }
     if (o.can_retry && retry.getAttribute('data-k') !== ps) {
       retry.setAttribute('data-k', ps);
-      retry.innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="btn" id="o-again" style="background:#182D09;color:#F5EEDF;border:0;cursor:pointer">' + (ps === 'pending' ? 'FINISH PAYING WITH MAYA' : 'TRY PAYING AGAIN') + '</button>' +
+      retry.innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="btn" id="o-again" style="background:#182D09;color:#F5EEDF;border:0;cursor:pointer">' + (ps === 'pending' ? (o.gateway === 'xendit' ? 'FINISH PAYING WITH GCASH' : 'FINISH PAYING WITH MAYA') : 'TRY PAYING AGAIN') + '</button>' +
         '<button type="button" class="btn" id="o-counter" style="background:transparent;color:#182D09;box-shadow:inset 0 0 0 1px #182D09;border:0;cursor:pointer">PAY AT THE COUNTER INSTEAD</button></div>' +
-        (o.is_test ? '<p style="margin-top:12px;background:#F4E2C4;color:#5B3A24;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5"><strong>Test mode: real cards are always declined.</strong> Use test card 4123 4501 3100 0508 · 12/30 · CVV 111, or Maya wallet 09900100900 · Password@1 · OTP 123456.</p>' : '') +
+        (o.is_test ? '<p style="margin-top:12px;background:#F4E2C4;color:#5B3A24;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5">' + (o.gateway === 'xendit' ? '<strong>Test mode:</strong> Xendit shows a practice GCash page — no real money moves.' : '<strong>Test mode: real cards are always declined.</strong> Use test card 4123 4501 3100 0508 · 12/30 · CVV 111, or Maya wallet 09900100900 · Password@1 · OTP 123456.') + '</p>' : '') +
         '<p id="o-act-err" hidden style="margin-top:10px;color:#8A2A14;font-weight:600"></p>';
       $('o-again').onclick = function () { act('retry', this); };
       $('o-counter').onclick = function () { act('pay_at_counter', this); };

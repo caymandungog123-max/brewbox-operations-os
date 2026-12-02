@@ -4,3 +4,8 @@
 -- award points when an order becomes paid (once, never for test orders) and on counter check-ins. Balance can never go negative.
 -- Admins can only update name/email/birthday/notes/marketing_opt_in on customers (points only change through the ledger).
 -- See the live database for the exact DDL (migrations "loyalty_phase_a" and "customers_column_grants").
+
+-- 2026-12-02 (later): GCash via Xendit + backdated orders (migrations "gcash_backdated_orders", "orders_paid_with_default", "orders_entered_by_default")
+-- payment_settings.xendit_secret_key / xendit_callback_token (server-only). store_settings.accept_gcash (guarded: needs xnd_production_ key).
+-- orders: gateway (maya|xendit), xendit_charge_id, paid_with, entry_source (web|backdated), entered_by default auth.uid().
+-- Admins may INSERT orders only when entry_source='backdated', payment_status='paid' and created_at is not in the future.

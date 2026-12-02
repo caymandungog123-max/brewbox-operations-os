@@ -1,5 +1,6 @@
 import { admin, json, cors, mayaBase, basic, paySettings } from "./shared.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
+const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
 const SHARED_SANDBOX_PK = "pk-Z0OSzLvIcOI2UIvDhdTGVVfRSSeiGStnceqwUE7n0Ah";
 const SHARED_SANDBOX_SK = "sk-X8qolYjy62kIzEbr0QRK1h4b4KDVHaNcwMYk39jInSl";
@@ -17,7 +18,8 @@ Deno.serve(async (req) => {
 
     const b = await req.json().catch(() => ({}));
     const ps = await paySettings(db);
-    const view = (p: typeof ps) => ({ env: p.env, public_key: p.public_key, secret_key_masked: mask(p.secret_key), has_secret: !!p.secret_key, shared_test_keys: p.public_key === SHARED_SANDBOX_PK, webhook_url: WEBHOOK, webhook_registered_at: p.webhook_registered_at });
+    const view = (p: typeof ps) => ({ env: p.env, public_key: p.public_key, secret_key_masked: mask(p.secret_key), has_secret: !!p.secret_key, shared_test_keys: p.public_key === SHARED_SANDBOX_PK, webhook_url: WEBHOOK, webhook_registered_at: p.webhook_registered_at,
+      gcash: { secret_masked: mask(p.xendit_secret_key), has_secret: !!p.xendit_secret_key, has_token: !!p.xendit_callback_token, mode: !p.xendit_secret_key ? null : p.xendit_secret_key.startsWith("xnd_production_") ? "live" : "test", webhook_url: XWEBHOOK } });
 
     if (b.action === "get_payment") return json(req, view(ps));
 
@@ -60,6 +62,28 @@ Deno.serve(async (req) => {
         else if (w.status === 401 || c.status === 401) out.hint = "Maya doesn’t recognise these keys. Copy them again from Maya Business Manager (no spaces), and make sure your account is approved for live payments.";
       }
       return json(req, { env: ps.env, ...out });
+    }
+
+    if (b.action === "save_gcash") {
+      const sk = String(b.secret_key || "").trim(), tk = String(b.callback_token || "").trim();
+      if (sk && !/^xnd_(development|production)_[A-Za-z0-9]{20,}$/.test(sk)) return json(req, { error: "The Xendit secret key starts with xnd_development_ (test) or xnd_production_ (live)." }, 422);
+      if (tk && tk.length < 20) return json(req, { error: "That callback verification token looks too short — copy the whole token." }, 422);
+      if (!sk && !ps.xendit_secret_key) return json(req, { error: "Paste your Xendit secret key." }, 422);
+      const upd: Record<string, unknown> = {};
+      if (sk) upd.xendit_secret_key = sk;
+      if (tk) upd.xendit_callback_token = tk;
+      const { data, error } = await db.from("payment_settings").update(upd).eq("id", 1).select().single();
+      if (error) throw error;
+      if (sk && !sk.startsWith("xnd_production_")) await db.from("store_settings").update({ accept_gcash: false }).eq("id", 1);
+      return json(req, view(data));
+    }
+
+    if (b.action === "test_gcash") {
+      if (!ps.xendit_secret_key) return json(req, { error: "Save your Xendit secret key first." }, 422);
+      const r = await fetch("https://api.xendit.co/balance", { headers: { Authorization: basic(ps.xendit_secret_key) } });
+      const live = ps.xendit_secret_key.startsWith("xnd_production_");
+      return json(req, { mode: live ? "LIVE" : "TEST", secret_key: r.ok ? "OK" : `Rejected by Xendit (${r.status})`, callback_token: ps.xendit_callback_token ? "Saved" : "Missing — paste it so GCash results can reach you",
+        hint: r.ok ? "" : r.status === 401 ? "Xendit doesn’t recognise this key. Copy the SECRET key again from Xendit Dashboard → Settings → API keys (no spaces)." : r.status === 403 ? "The key needs permission to read balance and write money-in. Edit the key’s permissions in Xendit." : "" });
     }
 
     if (b.action === "register_webhooks") {

@@ -63,14 +63,17 @@
   function loadOrders() {
     var q = sb.from('orders').select('*').order('created_at', { ascending: false }).limit(200);
     if (filter === 'today') q = q.gte('created_at', startOfToday());
+    if (filter === 'day' && $('o-day').value) { var d0 = new Date($('o-day').value + 'T00:00:00'); q = q.gte('created_at', d0.toISOString()).lt('created_at', new Date(d0.getTime() + 864e5).toISOString()); }
     q.then(function (r) {
       if (r.error) { toast('Could not load orders: ' + r.error.message, true); return; }
-      var fresh = r.data.filter(function (o) { return !knownIds[o.id]; });
+      var fresh = r.data.filter(function (o) { return !knownIds[o.id] && o.entry_source !== 'backdated'; });
       if (Object.keys(knownIds).length && fresh.length) chime();
       r.data.forEach(function (o) { knownIds[o.id] = 1; });
       orders = r.data; drawOrders();
     });
   }
+  var PW = { cash: 'CASH', gcash: 'GCASH', maya: 'MAYA', qrph: 'QR PH', card: 'CARD', debit_card: 'DEBIT CARD', credit_card: 'CREDIT CARD', other: 'OTHER' };
+  function payWith(o) { if (o.paid_with) return PW[o.paid_with] || o.paid_with.toUpperCase(); if (o.payment_method === 'online') return o.gateway === 'xendit' ? 'GCASH' : 'MAYA'; return ''; }
   function drawOrders() {
     var list = orders.filter(function (o) {
       if (filter === 'active') return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && o.payment_status !== 'failed' && o.payment_status !== 'expired' && o.payment_status !== 'cancelled';
@@ -84,17 +87,17 @@
     var box = $('orders'); box.innerHTML = '';
     $('orders-empty').hidden = list.length > 0;
     list.forEach(function (o) {
-      var d = new Date(o.created_at), time = d.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + (filter === 'all' ? ' · ' + d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : '');
+      var d = new Date(o.created_at), time = d.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + (filter !== 'today' ? ' · ' + d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : '');
       var tone = PAYTONE[o.payment_status] || 'bad';
       var nx = NEXT[o.status];
       var canWork = ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1;
       var card = document.createElement('article'); card.className = 'ocard' + (o.status === 'new' && canWork ? ' isnew' : '');
       card.innerHTML =
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><strong style="font-size:18px;letter-spacing:.03em">' + esc(o.ref) + '</strong><span style="color:#6B5A45;font-size:13px">' + time + '</span></div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill">' + (o.order_type === 'dine_in' ? 'DINE-IN' + (o.table_no ? ' · T' + esc(o.table_no) : '') : 'TAKE-OUT') + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill">' + (o.order_type === 'dine_in' ? 'DINE-IN' + (o.table_no ? ' · T' + esc(o.table_no) : '') : 'TAKE-OUT') + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + '</div>' +
         '<div style="font-size:15px"><strong>' + esc(o.customer_name) + '</strong> · <a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + '</a></div>' +
         '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:8px">' + (o.items || []).map(function (l) { var m = [l.size, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span>' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
-        (o.maya_error && o.payment_status !== 'paid' ? '<div style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px">Maya: ' + esc(o.maya_error) + '</div>' : '') +
+        (o.maya_error && o.payment_status !== 'paid' ? '<div style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px">' + (o.gateway === 'xendit' ? '' : 'Maya: ') + esc(o.maya_error) + '</div>' : '') +
         (o.notes ? '<div style="font-size:13px;background:#F5EEDF;border-radius:10px;padding:8px 10px">Note: ' + esc(o.notes) + '</div>' : '') +
         '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:17px"><span>Total</span><span>' + T.peso(o.total) + '</span></div>' +
         '<div class="oacts" style="display:flex;gap:8px;flex-wrap:wrap"></div>';
@@ -113,8 +116,8 @@
       orders = orders.map(function (x) { return x.id === o.id ? r.data : x; }); drawOrders();
     });
   }
-  Array.prototype.forEach.call(document.querySelectorAll('.fbtn'), function (b) {
-    b.addEventListener('click', function () { filter = b.dataset.f; Array.prototype.forEach.call(document.querySelectorAll('.fbtn'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); loadOrders(); });
+  Array.prototype.forEach.call(document.querySelectorAll('.fbtn[data-f]'), function (b) {
+    b.addEventListener('click', function () { filter = b.dataset.f; $('o-day').value = ''; Array.prototype.forEach.call(document.querySelectorAll('.fbtn[data-f]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); loadOrders(); });
   });
   function subscribe() {
     if (channel) return;
@@ -206,7 +209,7 @@
   });
 
   /* ---------- store settings ---------- */
-  var SETS = ['ordering_open', 'dine_in', 'take_out', 'accept_online', 'accept_cash'];
+  var SETS = ['ordering_open', 'dine_in', 'take_out', 'accept_online', 'accept_gcash', 'accept_cash'];
   function loadSettings() {
     sb.from('store_settings').select('*').eq('id', 1).single().then(function (r) {
       if (r.error) return toast(r.error.message, true);
@@ -241,6 +244,12 @@
     $('pay-mode').className = 'pill ' + (prod ? 'ok' : 'wait');
     $('pay-shared').hidden = !d.shared_test_keys;
     $('pay-webhook').textContent = d.webhook_url;
+    var g = d.gcash || {};
+    $('g-mode').textContent = !g.has_secret ? 'NOT SET UP' : g.mode === 'live' ? 'LIVE — real GCash payments' : 'TEST MODE — no real money';
+    $('g-mode').className = 'pill ' + (!g.has_secret ? '' : g.mode === 'live' ? 'ok' : 'wait');
+    $('g-sk').value = ''; $('g-sk').placeholder = g.has_secret ? 'Saved: ' + g.secret_masked + ' — leave blank to keep' : 'xnd_…';
+    $('g-tk').value = ''; $('g-tk').placeholder = g.has_token ? 'Saved — leave blank to keep' : 'Paste the token from Xendit → Settings → Webhooks';
+    $('g-webhook').textContent = g.webhook_url || '';
     $('pay-wh-status').textContent = d.webhook_registered_at ? 'Registered ' + new Date(d.webhook_registered_at).toLocaleString('en-PH') : 'Not registered yet';
   }
   function loadPayment() { api('get_payment').then(drawPayment); }
@@ -259,6 +268,19 @@
       if (d.error) return toast(d.error, true);
       drawPayment(d); toast('Payment settings saved.'); loadSettings();
     });
+  });
+  $('g-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var sk = $('g-sk').value.trim();
+    if (/^xnd_production_/.test(sk) && !window.confirm('Save your LIVE Xendit key? Customers will be charged real money once you turn on “Accept GCash”.')) return;
+    api('save_gcash', { secret_key: sk, callback_token: $('g-tk').value.trim() }).then(function (d) {
+      if (d.error) return toast(d.error, true);
+      drawPayment(d); toast('GCash settings saved.'); loadSettings();
+    });
+  });
+  $('g-test').addEventListener('click', function () {
+    $('g-result').textContent = 'Checking with Xendit…';
+    api('test_gcash').then(function (d) { $('g-result').textContent = d.error ? d.error : 'Mode: ' + d.mode + ' · Secret key: ' + d.secret_key + ' · Callback token: ' + d.callback_token + (d.hint ? ' — ' + d.hint : ''); });
   });
   $('pay-test').addEventListener('click', function () {
     $('pay-result').textContent = 'Checking with Maya…';
@@ -293,37 +315,52 @@
     return 'Maya (online)';
   }
   // Every purchase a member made, online or at the counter, as one event list
+  var PWL = { cash: 'Cash', gcash: 'GCash', maya: 'Maya', qrph: 'QR Ph', card: 'Card', debit_card: 'Debit card', credit_card: 'Credit card', other: 'Other' };
   function eventsFor(id) {
     var ev = [];
     mOrders.forEach(function (o) {
       if (o.customer_id !== id || o.is_test || o.payment_status !== 'paid') return;
-      ev.push({ at: o.paid_at || o.created_at, amount: o.total, channel: 'Online', pay: onlinePay(o), items: (o.items || []).map(function (l) { return [l.name, l.qty]; }) });
+      var past = o.entry_source === 'backdated';
+      ev.push({ at: past ? o.created_at : (o.paid_at || o.created_at), amount: o.total, channel: past || o.payment_method === 'cash' ? 'In store' : 'Online',
+        pay: o.paid_with ? PWL[o.paid_with] || o.paid_with : onlinePay(o), type: o.order_type, notes: o.notes,
+        items: (o.items || []).map(function (l) { return { name: l.name, size: l.size, flavor: l.flavor, coffee: l.coffee_based, qty: l.qty || 1 }; }) });
     });
     mVisits.forEach(function (v) {
       if (v.customer_id !== id) return;
-      ev.push({ at: v.visited_at, amount: v.amount, channel: 'In store', pay: METHOD[v.payment_method] || v.payment_method, items: String(v.items || '').split(',').map(function (x) { return [x.trim(), 1]; }).filter(function (x) { return x[0]; }) });
+      ev.push({ at: v.visited_at, amount: v.amount, channel: 'In store', pay: METHOD[v.payment_method] || v.payment_method, type: null, notes: null,
+        items: String(v.items || '').split(',').map(function (x) { return { name: x.trim(), qty: 1 }; }).filter(function (x) { return x.name; }) });
     });
     return ev.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
   }
   function top(map, n) { return Object.keys(map).sort(function (a, b) { return map[b] - map[a]; }).slice(0, n); }
+  function bump(m, k, n) { if (k) m[k] = (m[k] || 0) + (n || 1); }
   function brain(ev) {
-    var b = { visits: ev.length, spent: 0, items: {}, hours: {}, days: {}, chan: {}, pay: {} };
+    var b = { visits: ev.length, spent: 0, items: {}, variants: {}, sizes: {}, flavors: {}, coffee: 0, hours: {}, days: {}, months: {}, years: {}, chan: {}, pay: {}, types: {}, notes: [] };
     ev.forEach(function (e) {
       b.spent += e.amount; var d = manila(e.at);
-      b.hours[d.getUTCHours()] = (b.hours[d.getUTCHours()] || 0) + 1;
-      b.days[d.getUTCDay()] = (b.days[d.getUTCDay()] || 0) + 1;
-      b.chan[e.channel] = (b.chan[e.channel] || 0) + 1;
-      b.pay[e.pay] = (b.pay[e.pay] || 0) + 1;
-      e.items.forEach(function (it) { b.items[it[0]] = (b.items[it[0]] || 0) + it[1]; });
+      bump(b.hours, d.getUTCHours()); bump(b.days, d.getUTCDay());
+      bump(b.months, d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0')); bump(b.years, d.getUTCFullYear());
+      bump(b.chan, e.channel); bump(b.pay, e.pay); bump(b.types, e.type === 'dine_in' ? 'Dine-in' : e.type === 'take_out' ? 'Take-out' : null);
+      if (e.notes) b.notes.push({ at: e.at, text: e.notes });
+      e.items.forEach(function (it) {
+        bump(b.items, it.name, it.qty); bump(b.sizes, it.size, it.qty); bump(b.flavors, it.flavor, it.qty); if (it.coffee) b.coffee += it.qty;
+        bump(b.variants, [it.name, it.size, it.flavor, it.coffee ? 'coffee-based' : null].filter(Boolean).join(' · '), it.qty);
+      });
     });
     if (ev.length > 1) { var span = (new Date(ev[0].at) - new Date(ev[ev.length - 1].at)) / 864e5; b.every = span / (ev.length - 1); }
-    b.last = ev.length ? ev[0].at : null;
+    b.last = ev.length ? ev[0].at : null; b.first = ev.length ? ev[ev.length - 1].at : null;
     return b;
+  }
+  function bars(labels, vals, h) {
+    var mx = Math.max.apply(null, vals.concat([1]));
+    return '<div style="display:flex;align-items:flex-end;gap:3px;height:' + (h || 80) + 'px">' + vals.map(function (v, i) {
+      return '<div title="' + esc(labels[i]) + ': ' + v + '" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><div style="width:100%;border-radius:4px 4px 0 0;background:' + (v ? '#3F6421' : '#EFE6D3') + ';height:' + Math.max(3, Math.round(v / mx * ((h || 80) - 18))) + 'px"></div><span style="font-size:10px;color:#6B5A45;white-space:nowrap">' + esc(labels[i]) + '</span></div>';
+    }).join('') + '</div>';
   }
   function loadClub() {
     Promise.all([
       sb.from('customers').select('*').order('created_at', { ascending: false }).limit(1000),
-      sb.from('orders').select('customer_id,total,created_at,paid_at,payment_status,payment_method,maya_fund_source,is_test,items').not('customer_id', 'is', null).limit(5000),
+      sb.from('orders').select('customer_id,total,created_at,paid_at,payment_status,payment_method,maya_fund_source,paid_with,gateway,entry_source,order_type,notes,is_test,items').not('customer_id', 'is', null).limit(5000),
       sb.from('store_visits').select('*').order('visited_at', { ascending: false }).limit(5000),
       sb.from('loyalty_settings').select('*').eq('id', 1).single()
     ]).then(function (r) {
@@ -380,15 +417,28 @@
     var P = $('c-profile'); P.hidden = false;
     P.innerHTML = '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><h2 style="font-size:28px">' + esc(m.name) + '</h2><p style="color:#6B5A45">' + esc(m.phone) + (m.email ? ' · ' + esc(m.email) : '') + (m.birthday ? ' · Birthday ' + new Date(m.birthday).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' }) : '') + ' · Member since ' + fmtDate(m.created_at) + '</p></div><button class="abtn ghost" type="button" id="cp-close">CLOSE</button></div>' +
       '<div class="kpis">' + stat('POINTS', m.points) + stat('VISITS', b.visits) + stat('TOTAL SPENT', T.peso(b.spent)) + stat('AVERAGE ORDER', b.visits ? T.peso(Math.round(b.spent / b.visits)) : '—') + '</div>' +
-      (b.visits ? '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;font-size:14px">' +
-        '<div><span class="flabel">LOVES</span><br>' + (favs.length ? favs.map(function (f) { return esc(f) + ' ×' + b.items[f]; }).join('<br>') : '—') + '</div>' +
-        '<div><span class="flabel">HABITS</span><br>Usually comes ' + (hours.length ? 'around ' + hours.join(' / ') : '—') + (day ? ', mostly on ' + day + 's' : '') + '<br>' + (b.every ? 'Comes back every ~' + Math.max(1, Math.round(b.every)) + ' days' : 'One visit so far') + '<br>Last seen ' + fmtDate(b.last) + '</div>' +
-        '<div><span class="flabel">HOW THEY BUY</span><br>' + chan + '<br>' + esc(pay) + '</div></div>'
+      (b.visits ? (function () {
+        var H = [], HL = []; for (var h = 6; h <= 23; h++) { H.push(b.hours[h] || 0); HL.push(h % 12 || 12); }
+        var D = [0, 1, 2, 3, 4, 5, 6].map(function (i) { return b.days[i] || 0; });
+        var M = [], ML = [], now = manila(new Date()); for (var k = 11; k >= 0; k--) { var dt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - k, 1)); var key = dt.getUTCFullYear() + '-' + String(dt.getUTCMonth() + 1).padStart(2, '0'); M.push(b.months[key] || 0); ML.push(dt.toLocaleString('en-PH', { month: 'short', timeZone: 'UTC' })); }
+        var list = function (m, n) { var t = top(m, n); return t.length ? t.map(function (f) { return esc(f) + ' <span style="color:#6B5A45">×' + m[f] + '</span>'; }).join('<br>') : '—'; };
+        return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;font-size:14px;line-height:1.55">' +
+          '<div><span class="flabel">FAVORITE ORDERS</span><br>' + list(b.variants, 5) + '</div>' +
+          '<div><span class="flabel">SIZES · FLAVORS</span><br>' + (top(b.sizes, 3).map(function (k) { return esc(k) + ' ×' + b.sizes[k]; }).join(' · ') || 'No sizes yet') + '<br>' + (top(b.flavors, 3).map(function (k) { return esc(k) + ' ×' + b.flavors[k]; }).join(' · ') || 'No flavors yet') + (b.coffee ? '<br>Coffee-based add-on ×' + b.coffee : '') + '</div>' +
+          '<div><span class="flabel">HABITS</span><br>' + (hours.length ? 'Usually around ' + hours.join(' / ') : '—') + (day ? ', mostly ' + day + 's' : '') + '<br>' + (b.every ? 'Comes back every ~' + Math.max(1, Math.round(b.every)) + ' days' : 'One visit so far') + '<br>First ' + fmtDate(b.first) + ' · Last ' + fmtDate(b.last) + '<br>' + Object.keys(b.years).sort().map(function (y) { return y + ': ' + b.years[y] + ' visits'; }).join(' · ') + '</div>' +
+          '<div><span class="flabel">HOW THEY BUY</span><br>' + chan + (Object.keys(b.types).length ? '<br>' + Object.keys(b.types).map(function (k) { return k + ' ×' + b.types[k]; }).join(' · ') : '') + '<br>' + esc(pay) + '</div>' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px">' +
+          '<div><span class="flabel">TIME OF DAY</span>' + bars(HL, H) + '</div>' +
+          '<div><span class="flabel">DAY OF WEEK</span>' + bars(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], D) + '</div>' +
+          '<div><span class="flabel">VISITS · LAST 12 MONTHS</span>' + bars(ML, M) + '</div></div>' +
+          (b.notes.length ? '<div><span class="flabel">REQUESTS & NOTES</span><div style="font-size:14px">' + b.notes.slice(0, 8).map(function (n) { return '<div style="border-top:1px solid #EFE6D3;padding:6px 0">“' + esc(n.text) + '” <span style="color:#6B5A45">· ' + fmtDate(n.at) + '</span></div>'; }).join('') + '</div></div>' : '');
+      })()
         : '<p style="color:#6B5A45">No paid orders or counter visits yet — the brain fills in as they buy.</p>') +
       '<form id="cp-pts" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;border-top:1px solid #EFE6D3;padding-top:14px"><div class="field" style="width:130px"><label for="cp-delta">Points (+ or −)</label><input id="cp-delta" type="number" step="1" placeholder="+50"></div><div class="field" style="flex:1;min-width:200px"><label for="cp-reason">Reason</label><input id="cp-reason" maxlength="120" placeholder="e.g. Birthday treat, redeemed free drink"></div><button class="abtn primary" type="submit">APPLY POINTS</button></form>' +
       '<form id="cp-notes" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="field" style="flex:1;min-width:240px"><label for="cp-note">Staff notes (private)</label><input id="cp-note" maxlength="300" value="' + esc(m.notes || '') + '" placeholder="e.g. Likes less sugar"></div><button class="abtn" type="submit">SAVE NOTE</button></form>' +
       '<div><span class="flabel">POINTS HISTORY</span><div id="cp-ledger" style="font-size:14px;color:#4A3B2C">Loading…</div></div>' +
-      '<div><span class="flabel">RECENT PURCHASES</span><div style="font-size:14px">' + (ev.slice(0, 10).map(function (e) { return '<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #EFE6D3;padding:6px 0"><span>' + fmtDate(e.at) + ' · ' + e.channel + ' · ' + esc(e.pay) + '<br><span style="color:#6B5A45">' + esc(e.items.map(function (i) { return i[0]; }).join(', ')) + '</span></span><strong>' + T.peso(e.amount) + '</strong></div>'; }).join('') || '<span style="color:#6B5A45">None yet.</span>') + '</div></div>' +
+      '<div><span class="flabel">RECENT PURCHASES</span><div style="font-size:14px">' + (ev.slice(0, 10).map(function (e) { return '<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #EFE6D3;padding:6px 0"><span>' + fmtDate(e.at) + ' · ' + e.channel + ' · ' + esc(e.pay) + '<br><span style="color:#6B5A45">' + esc(e.items.map(function (i) { return (i.qty > 1 ? i.qty + '× ' : '') + [i.name, i.size, i.flavor].filter(Boolean).join(' '); }).join(', ')) + '</span></span><strong>' + T.peso(e.amount) + '</strong></div>'; }).join('') || '<span style="color:#6B5A45">None yet.</span>') + '</div></div>' +
       '<div style="border-top:1px solid #EFE6D3;padding-top:12px"><button class="abtn ghost" type="button" id="cp-del" style="color:#8A2A14">DELETE MEMBER</button> <small style="color:#6B5A45">Use when the customer asks to be removed. Their past orders stay for your records.</small></div>';
     $('cp-close').onclick = function () { P.hidden = true; openId = null; };
     sb.from('points_ledger').select('*').eq('customer_id', id).order('created_at', { ascending: false }).limit(50).then(function (r) {
@@ -430,10 +480,80 @@
     var amt = parseInt($('v-amount').value, 10);
     if (!(amt >= 0)) { toast('Enter the amount paid.', true); return; }
     $('v-save').disabled = true;
-    sb.from('store_visits').insert({ customer_id: vFound.id, amount: amt, payment_method: $('v-method').value, items: $('v-items').value.trim() || null }).then(function (r) {
+    sb.from('store_visits').insert(Object.assign({ customer_id: vFound.id, amount: amt, payment_method: $('v-method').value, items: $('v-items').value.trim() || null }, $('v-when').value ? { visited_at: new Date($('v-when').value).toISOString() } : {})).then(function (r) {
       if (r.error) { toast(r.error.message, true); $('v-save').disabled = false; return; }
       toast('Visit saved for ' + vFound.name + '.');
-      $('v-phone').value = ''; $('v-amount').value = ''; $('v-items').value = ''; $('v-who').textContent = ''; vFound = null; loadClub();
+      $('v-phone').value = ''; $('v-amount').value = ''; $('v-items').value = ''; $('v-when').value = ''; $('v-who').textContent = ''; vFound = null; loadClub();
+    });
+  });
+
+
+  /* ---------- calendar day filter + backdated (past) orders ---------- */
+  function ymdLocal(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  $('o-day').max = ymdLocal(new Date());
+  $('o-day').addEventListener('change', function () {
+    if (!this.value) return;
+    filter = 'day'; Array.prototype.forEach.call(document.querySelectorAll('.fbtn[data-f]'), function (x) { x.setAttribute('aria-pressed', 'false'); });
+    loadOrders();
+  });
+  var poLines = [];
+  function poProduct() { return products.filter(function (p) { return p.id === $('po-prod').value; })[0]; }
+  function poFill() {
+    var p = poProduct(); if (!p) return;
+    var sizes = (p.sizes || []).filter(function (z) { return Number(z.price) > 0; });
+    $('po-size').innerHTML = (p.sizes || []).map(function (z, i) { return Number(z.price) > 0 ? '<option value="' + i + '">' + esc(z.label) + ' · ' + T.peso(z.price) + '</option>' : ''; }).join('');
+    $('po-size').disabled = sizes.length < 2;
+    var fl = p.flavors || []; $('po-flavor-f').hidden = !fl.length;
+    $('po-flavor').innerHTML = fl.map(function (f, i) { return '<option value="' + i + '">' + esc(f) + '</option>'; }).join('');
+    $('po-coffee-f').hidden = !p.is_freeze; $('po-coffee').checked = false;
+  }
+  function poDraw() {
+    var t = 0;
+    $('po-lines').innerHTML = poLines.map(function (l, i) { t += l.total; var m = [l.size, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · ');
+      return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid #EFE6D3;padding:6px 0"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span style="display:flex;gap:10px;align-items:center"><strong>' + T.peso(l.total) + '</strong><button type="button" class="abtn ghost" data-rm="' + i + '" style="min-height:32px;padding:0 10px">✕</button></span></div>'; }).join('') || '<span style="color:#6B5A45">No items yet.</span>';
+    $('po-total').textContent = T.peso(t);
+  }
+  $('po-lines').addEventListener('click', function (e) { var b = e.target.closest('[data-rm]'); if (b) { poLines.splice(+b.dataset.rm, 1); poDraw(); } });
+  $('po-prod').addEventListener('change', poFill);
+  $('po-add').addEventListener('click', function () {
+    var p = poProduct(); if (!p) return;
+    var z = (p.sizes || [])[+$('po-size').value]; if (!z) return toast('This item has no price set.', true);
+    var qty = Math.max(1, Math.min(50, parseInt($('po-qty').value, 10) || 1)), coffee = !!(p.is_freeze && $('po-coffee').checked);
+    var unit = Number(z.price) + (coffee ? 80 : 0);
+    poLines.push({ id: p.id, name: p.name, size: (p.sizes.length > 1 || z.label !== 'Regular') ? z.label : null, flavor: (p.flavors || []).length ? p.flavors[+$('po-flavor').value] : null, coffee_based: coffee, qty: qty, unit: unit, total: unit * qty });
+    $('po-qty').value = 1; poDraw();
+  });
+  function poReset() {
+    poLines = []; var now = new Date(Date.now() - 864e5);
+    $('po-date').value = ymdLocal(now); $('po-date').max = ymdLocal(new Date()); $('po-time').value = '09:00';
+    ['po-phone', 'po-name', 'po-notes'].forEach(function (k) { $(k).value = ''; });
+    $('po-prod').innerHTML = products.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + ' — ' + esc(p.category) + '</option>'; }).join('');
+    poFill(); poDraw();
+  }
+  $('past-open').addEventListener('click', function () { poReset(); $('past-form').hidden = false; $('past-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('past-close').addEventListener('click', function () { $('past-form').hidden = true; });
+  $('past-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!poLines.length) return toast('Add at least one item.', true);
+    var when = new Date($('po-date').value + 'T' + ($('po-time').value || '00:00') + ':00');
+    if (isNaN(when) || when > new Date()) return toast('Pick a date and time that has already happened.', true);
+    var ph = normPh($('po-phone').value);
+    if ($('po-phone').value.trim() && !/^09\d{9}$/.test(ph)) return toast('Enter an 11-digit mobile number, or leave it blank.', true);
+    var total = poLines.reduce(function (t, l) { return t + l.total; }, 0);
+    var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', rnd = ''; for (var i = 0; i < 4; i++) rnd += A[Math.floor(Math.random() * A.length)];
+    var ref = 'TBB-' + String(when.getFullYear()).slice(2) + String(when.getMonth() + 1).padStart(2, '0') + String(when.getDate()).padStart(2, '0') + '-' + rnd;
+    var member = ph ? members.filter(function (m) { return m.phone === ph; })[0] : null;
+    sb.from('orders').insert({
+      ref: ref, created_at: when.toISOString(), paid_at: when.toISOString(), customer_name: $('po-name').value.trim() || (member ? member.name : 'Walk-in'), phone: ph || '—',
+      order_type: $('po-type').value, items: poLines, subtotal: total, total: total, notes: $('po-notes').value.trim() || null,
+      payment_method: 'cash', paid_with: $('po-paid').value, payment_status: 'paid', status: 'completed', entry_source: 'backdated',
+      customer_id: member ? member.id : null
+    }).then(function (r) {
+      if (r.error) return toast('Could not save: ' + r.error.message, true);
+      toast('Past order ' + ref + ' saved' + (member ? ' to ' + member.name + '’s history' : '') + '.');
+      $('past-form').hidden = true; $('o-day').value = ymdLocal(when); filter = 'day';
+      Array.prototype.forEach.call(document.querySelectorAll('.fbtn[data-f]'), function (x) { x.setAttribute('aria-pressed', 'false'); });
+      loadOrders(); loadClub();
     });
   });
 

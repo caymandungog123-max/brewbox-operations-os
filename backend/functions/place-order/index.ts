@@ -1,4 +1,4 @@
-import { admin, json, cors, siteFor, paySettings, createCheckout } from "./shared.ts";
+import { admin, json, cors, siteFor, paySettings, createCheckout, createGcash, xenditTest } from "./shared.ts";
 
 function manilaYmd() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
     const order_type = b.order_type === "dine_in" ? "dine_in" : b.order_type === "take_out" ? "take_out" : "";
     const table_no = order_type === "dine_in" ? clean(b.table_no, 10) || null : null;
     const notes = clean(b.notes, 300) || null;
-    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : "";
+    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : "";
     const errs: Record<string, string> = {};
     if (name.length < 2) errs.name = "Please enter your name.";
     if (!/^(09\d{9}|\+639\d{9})$/.test(ph)) errs.phone = "Enter a valid PH mobile number, e.g. 0917 123 4567.";
@@ -42,6 +42,10 @@ Deno.serve(async (req) => {
     if (payment === "online" && !st.accept_online && !(testMode && b.test === true))
       return json(req, { error: "Online payment isn’t switched on yet. Please choose pay at the counter." }, 409);
     if (payment === "online" && (!ps.public_key || !ps.secret_key)) return json(req, { error: "Online payment isn’t set up yet." }, 409);
+    const gTest = xenditTest(ps.xendit_secret_key);
+    if (payment === "gcash" && !ps.xendit_secret_key) return json(req, { error: "GCash isn’t set up yet. Please choose another way to pay." }, 409);
+    if (payment === "gcash" && !st.accept_gcash && !(gTest && b.test === true))
+      return json(req, { error: "GCash isn’t switched on yet. Please choose another way to pay." }, 409);
 
     const items = Array.isArray(b.items) ? b.items.slice(0, 40) : [];
     if (!items.length) return json(req, { error: "Your cart is empty." }, 422);
@@ -80,7 +84,7 @@ Deno.serve(async (req) => {
     const ref = "TBB-" + manilaYmd() + "-" + rand(4);
     const { data: order, error: oe } = await db.from("orders").insert({
       ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total,
-      payment_method: payment, payment_status: payment === "cash" ? "pay_at_counter" : "pending", is_test: testMode && payment === "online", customer_id,
+      payment_method: payment === "cash" ? "cash" : "online", gateway: payment === "cash" ? null : payment === "gcash" ? "xendit" : "maya", payment_status: payment === "cash" ? "pay_at_counter" : "pending", is_test: payment === "gcash" ? gTest : testMode && payment === "online", customer_id,
     }).select("ref, access_token").single();
     if (oe || !order) throw new Error("Could not save order: " + (oe?.message || ""));
 
@@ -90,7 +94,7 @@ Deno.serve(async (req) => {
 
     const { data: full } = await db.from("orders").select("*").eq("ref", ref).single();
     try {
-      const co = await createCheckout(db, full, site);
+      const co = payment === "gcash" ? await createGcash(db, full, site) : await createCheckout(db, full, site);
       return json(req, { ref, token: order.access_token, redirectUrl: co.redirectUrl, test: co.test });
     } catch (e) {
       await db.from("orders").update({ payment_status: "failed", maya_error: "Checkout could not be opened" }).eq("ref", ref);
