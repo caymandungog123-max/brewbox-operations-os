@@ -31,9 +31,13 @@ a{color:#3F6421}a:hover{color:#182D09}
 .cutimg{display:block;width:100%;height:auto;filter:drop-shadow(0 28px 26px rgba(0,0,0,.45))}
 .ph{position:relative;overflow:hidden}
 .ph-inner{position:absolute;inset:0;transition:transform 1s cubic-bezier(.2,.7,.2,1)}
-.ph-tag{position:absolute;left:14px;bottom:14px;padding:7px 12px;border-radius:999px;background:rgba(251,248,242,.94);color:#182D09;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.ph-tag{position:absolute;z-index:3;left:14px;bottom:14px;padding:7px 12px;border-radius:999px;background:rgba(251,248,242,.94);color:#182D09;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .story{transition:transform .6s cubic-bezier(.2,.7,.2,1)}
 .story:hover .ph-inner{transform:scale(1.05)}
+.stage{background:radial-gradient(70% 62% at 50% 40%,#3A6420 0%,#1E3E0E 50%,#0E2206 100%)}
+.stage:after{content:"";position:absolute;left:14%;right:14%;bottom:6%;height:9%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.5),rgba(0,0,0,0));filter:blur(3px);z-index:0}
+.ph-inner2{transition:transform 1s cubic-bezier(.2,.7,.2,1);transform-origin:50% 100%}
+.story:hover .ph-inner2{transform:scale(1.05) translateY(-4px)}
 .badge-ok{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.1em;color:#3F6421;background:#E4ECD5;padding:5px 10px;border-radius:999px}
 .badge-wait{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.1em;color:#7A4A12;background:#F4E2C4;padding:5px 10px;border-radius:999px}
 @media (prefers-reduced-motion: reduce){.tbb *{animation:none !important;transition:none !important}}
@@ -77,13 +81,17 @@ a{color:#3F6421}a:hover{color:#182D09}
   <!-- Featured partner -->
   <section style="padding: 0 clamp(16px, 5vw, 72px)">
     <div style="max-width: 1296px; margin: 0 auto; background: #182D09; color: #F5EEDF; border-radius: 32px; overflow: hidden; display: flex; flex-wrap: wrap">
-      <div class="photo" style="flex: 1.2 1 460px; min-height: 480px"><img src="assets/img/photo/farmer.jpg" alt="A coffee farmer picking ripe cherries"><div class="ph-tag">Great coffee begins with great people</div></div>
+      <div class="photo" style="flex: 1.2 1 460px; min-height: 480px"><img src="assets/img/photo/farmer.jpg" alt="Tatay, a coffee farmer of 45 years, smiling as he picks ripe cherries in Casiklan"><div class="ph-tag">Tatay · 45 years a coffee farmer</div></div>
       <div style="flex: 1 1 380px; min-width: 0; padding: clamp(32px, 5vw, 64px); display: flex; flex-direction: column; justify-content: center; gap: 20px">
-        <h2 style="font-size: clamp(30px, 3.4vw, 44px); line-height: 1.1; color: #FBF8F2">The Bean — Higaonon farmers of Casiklan</h2>
-        <p style="color: #E6D7BC; font-size: 17px">Our Robusta comes from a Higaonon farmer cooperative in Casiklan.</p>
+        <div style="font-size: 12px; font-weight: 700; letter-spacing: .22em; color: #C9D9A8">MEET TATAY</div>
+        <h2 style="font-size: clamp(30px, 3.4vw, 44px); line-height: 1.1; color: #FBF8F2">45 years of coffee, picked by hand.</h2>
+        <p style="color: #E6D7BC; font-size: 17px">Tatay has been farming coffee for 45 years. He is a person with disability — and still, every harvest, he is out among the trees in Casiklan, choosing ripe cherries one by one.</p>
+        <p style="color: #E6D7BC; font-size: 17px">He never asked for an easy life. He asked for a fair one. So we buy our Robusta from him and the Higaonon farmers of Casiklan, and we serve it with his name in our hearts.</p>
+        <p style="font-family: 'Fraunces', Georgia, serif; font-style: italic; font-size: clamp(20px, 1.8vw, 24px); line-height: 1.35; color: #FBF8F2; border-left: 0; padding-top: 4px">“Every cup you drink keeps his harvest worth growing.”</p>
         <div style="display: flex; gap: 32px; flex-wrap: wrap; padding-top: 6px; font-size: 14px">
           <div style="display: flex; flex-direction: column"><span style="color: #C9D9A8; font-size: 12px; font-weight: 700; letter-spacing: .14em">VARIETY</span><span>Robusta</span></div>
-          <div style="display: flex; flex-direction: column"><span style="color: #C9D9A8; font-size: 12px; font-weight: 700; letter-spacing: .14em">PARTNER</span><span>Farmer cooperative</span></div>
+          <div style="display: flex; flex-direction: column"><span style="color: #C9D9A8; font-size: 12px; font-weight: 700; letter-spacing: .14em">FARMING</span><span>45 years</span></div>
+          <div style="display: flex; flex-direction: column"><span style="color: #C9D9A8; font-size: 12px; font-weight: 700; letter-spacing: .14em">PARTNER</span><span>Higaonon farmers</span></div>
           <div style="display: flex; flex-direction: column"><span style="color: #C9D9A8; font-size: 12px; font-weight: 700; letter-spacing: .14em">ORIGIN</span><span>Casiklan</span></div>
         </div>
       </div>
@@ -96,17 +104,17 @@ a{color:#3F6421}a:hover{color:#182D09}
       <h2 style="font-size: clamp(30px, 3.4vw, 44px); line-height: 1.1">Ingredients with a home address</h2>
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 28px">
         <article class="story" style="display: flex; flex-direction: column; gap: 16px">
-          <div class="ph" style="aspect-ratio: 4 / 3.2; border-radius: 22px; background: radial-gradient(60% 60% at 50% 60%, #2D4A17, #182D09); display: flex; align-items: flex-end; justify-content: center; gap: 12px; padding: 18px"><img class="cutimg" src="assets/img/cut/sikwate.webp" alt="Sikwate" style="max-height: 82%; width: auto"><img class="cutimg" src="assets/img/cut/tableya-cake.webp" alt="Tableya Cake" style="max-height: 52%; width: auto"><div class="ph-tag">Sikwate &amp; tableya cake</div></div>
+          <div class="ph stage" style="aspect-ratio: 4 / 3.2; border-radius: 22px; display: flex; align-items: flex-end; justify-content: center; gap: 0; padding: 7% 8% 9%"><img class="cutimg ph-inner2" src="assets/img/cut/sikwate.webp" alt="Sikwate" style="height: 100%; width: auto; max-width: 44%; object-fit: contain; position: relative; z-index: 1; margin-right: -4%"><img class="cutimg ph-inner2" src="assets/img/cut/tableya-cake.webp" alt="Tableya Cake" style="height: auto; width: 58%; max-height: 64%; object-fit: contain; position: relative; z-index: 2"><div class="ph-tag">Sikwate &amp; tableya cake</div></div>
           <h3 style="font-size: 24px">Native tableya cacao</h3>
           <p style="color: #4A3B2C; font-size: 15px">Stone-ground cacao tablets, the base of our Sikwate Latte.</p>
         </article>
         <article class="story" style="display: flex; flex-direction: column; gap: 16px">
-          <div class="ph" style="aspect-ratio: 4 / 3.2; border-radius: 22px"><img class="ph-inner" src="assets/img/photo/asin-tibook-salt.jpg" alt="Asin tibuok salt with an iced latte" style="width: 100%; height: 100%; object-fit: cover"><div class="ph-tag">Asin tibuok</div></div>
-          <h3 style="font-size: 24px">Asin tibook</h3>
+          <div class="ph" style="aspect-ratio: 4 / 3.2; border-radius: 22px"><img class="ph-inner" src="assets/img/photo/asin-tibook-salt-clean.jpg" alt="A block of Asin Tibook salt beside our Asin Tibook latte" style="width: 100%; height: 100%; object-fit: cover; object-position: center 60%"><div class="ph-tag">Asin Tibook</div></div>
+          <h3 style="font-size: 24px">Asin Tibook</h3>
           <p style="color: #4A3B2C; font-size: 15px">A heritage salt tradition, folded into our native salt caramel.</p>
         </article>
         <article class="story" style="display: flex; flex-direction: column; gap: 16px">
-          <div class="ph" style="aspect-ratio: 4 / 3.2; border-radius: 22px; background: radial-gradient(60% 60% at 50% 60%, #2D4A17, #182D09); display: flex; align-items: center; justify-content: center; padding: 18px"><img class="cutimg" src="assets/img/cut/bulad.webp" alt="Bulad Pasta" style="width: 88%"><div class="ph-tag">Bulad Pasta</div></div>
+          <div class="ph stage" style="aspect-ratio: 4 / 3.2; border-radius: 22px; display: flex; align-items: center; justify-content: center; padding: 4%"><img class="cutimg ph-inner2" src="assets/img/cut/bulad.webp" alt="Bulad Pasta" style="width: 100%; height: 100%; object-fit: contain; position: relative; z-index: 1"><div class="ph-tag">Bulad Pasta</div></div>
           <h3 style="font-size: 24px">Bulad from Jasaan</h3>
           <p style="color: #4A3B2C; font-size: 15px">The local food tradition behind our Bulad Pasta.</p>
         </article>
@@ -138,9 +146,9 @@ a{color:#3F6421}a:hover{color:#182D09}
   </footer>
 </div>
 
-<script src="assets/site.js?v=202612021458"></script>
+<script src="assets/site.js?v=202612030023"></script>
 
-<script src="assets/config.js?v=202612021458"></script>
-<script src="assets/club.js?v=202612021458"></script>
+<script src="assets/config.js?v=202612030023"></script>
+<script src="assets/club.js?v=202612030023"></script>
 </body>
 </html>

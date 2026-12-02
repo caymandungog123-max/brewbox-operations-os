@@ -30,7 +30,7 @@
   CATS.forEach(function (c) {
     var b = document.createElement('button');
     b.className = 'catbtn'; b.type = 'button'; b.textContent = c; b.setAttribute('aria-pressed', String(c === cat));
-    b.addEventListener('click', function () { cat = c; Array.prototype.forEach.call(cats.children, function (x) { x.setAttribute('aria-pressed', String(x.textContent === c)); }); render(); });
+    b.addEventListener('click', function () { if (cat === c) return; cat = c; Array.prototype.forEach.call(cats.children, function (x) { x.setAttribute('aria-pressed', String(x.textContent === c)); }); grid.classList.add('swap'); setTimeout(function () { render(); requestAnimationFrame(function () { grid.classList.remove('swap'); }); }, 200); });
     cats.appendChild(b);
   });
   function inCat(p) { return cat === 'All' ? true : cat === 'Signature Products' ? (p.tag || '').indexOf('SIGNATURE') > -1 : p.category === cat; }
@@ -52,6 +52,7 @@
         '<div style="padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 6px; flex: 1"><span style="font-family: \'Fraunces\', Georgia, serif; font-size: 21px; line-height: 1.2">' + esc(p.name) + '</span>' +
         '<span style="font-size: 14px; color: #6B5A45; font-style: italic">' + esc(p.description) + '</span>' +
         '<div style="display: flex; justify-content: space-between; align-items: center; padding-top: 8px; margin-top: auto"><span style="font-weight: 700">' + from + '</span><span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 50%; background: #182D09; color: #F5EEDF; display: grid; place-items: center; font-size: 20px; line-height: 1">+</span></div></div>';
+      b.addEventListener('pointerenter', function () { var im = new Image(); im.src = mediaFor(p, p.sizes && p.sizes[0]).img; }, { once: true });
       b.addEventListener('click', function () { openDetail(p, b); });
       grid.appendChild(b);
     });
@@ -59,12 +60,47 @@
   }
 
   /* ---------- product detail ---------- */
-  var dlg = $('detail'), vid = $('d-video'), cur = null, lastFocus = null;
-  function setVideo(m) {
-    if (!m.video) { vid.removeAttribute('src'); vid.poster = m.poster; return; }
-    if (vid.getAttribute('src') !== m.video) { vid.poster = m.poster; vid.src = m.video; }
-    try { vid.currentTime = 0; } catch (e) {}
-    var pr = vid.play(); if (pr && pr.catch) pr.catch(function () {});
+  var dlg = $('detail'), cur = null, lastFocus = null;
+  // Detail view: the clean product photo (no words) on a lit stage, with a gentle entrance and float.
+  (function () {
+    var css = document.createElement('style');
+    css.textContent =
+      '.dstage{position:absolute;inset:0;overflow:hidden;background:radial-gradient(75% 62% at 50% 44%,#335C1B 0%,#1C3B0C 46%,#0C1F05 100%)}' +
+      '.dstage:before{content:"";position:absolute;inset:-10%;background:url(assets/img/weave.jpg) center/300px 300px;opacity:.05;mix-blend-mode:screen;opacity:.03}' +
+      '.dglow{position:absolute;left:50%;top:44%;width:78%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(245,238,223,.22) 0%,rgba(245,238,223,.06) 42%,rgba(245,238,223,0) 70%);animation:dglow 7s ease-in-out infinite}' +
+      '.dfloor{position:absolute;left:50%;bottom:9%;width:56%;height:7%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),rgba(0,0,0,0));filter:blur(4px);animation:dfloor 6s ease-in-out 1.1s infinite}' +
+      '.dprod{position:absolute;inset:8% 9% 13%;display:flex;align-items:center;justify-content:center}' +
+      '.dprod img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 30px 34px rgba(0,0,0,.45)) drop-shadow(0 6px 10px rgba(0,0,0,.25));will-change:transform,opacity}' +
+      '.dprod img.in{animation:din 1.05s cubic-bezier(.16,1,.3,1) both,dfloat 6s ease-in-out 1.1s infinite}' +
+      '.dprod img.out{position:absolute;animation:dout .45s ease both}' +
+      '.dsheen{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,rgba(255,255,255,0) 35%,rgba(255,255,255,.13) 50%,rgba(255,255,255,0) 65%);transform:translateX(-120%);animation:dsheen 1.6s cubic-bezier(.4,0,.2,1) .35s both}' +
+      '@keyframes din{from{opacity:0;transform:translateY(46px) scale(.86);filter:blur(6px) drop-shadow(0 30px 34px rgba(0,0,0,.45))}to{opacity:1;transform:none}}' +
+      '@keyframes dout{to{opacity:0;transform:scale(1.04)}}' +
+      '@keyframes dfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}' +
+      '@keyframes dfloor{0%,100%{transform:translateX(-50%) scale(1);opacity:1}50%{transform:translateX(-50%) scale(.9);opacity:.75}}' +
+      '@keyframes dglow{0%,100%{opacity:.85;transform:translate(-50%,-50%) scale(1)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}}' +
+      '@keyframes dsheen{to{transform:translateX(120%)}}' +
+      '.sheet{animation:dsheet .6s cubic-bezier(.16,1,.3,1) both}.scrim{animation:dscrim .35s ease both;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}' +
+      '@keyframes dsheet{from{opacity:0;transform:translateY(28px) scale(.97)}to{opacity:1;transform:none}}@keyframes dscrim{from{opacity:0}to{opacity:1}}' +
+      '#grid{transition:opacity .22s ease,transform .22s ease}#grid.swap{opacity:0;transform:translateY(8px)}' +
+      '.vmedia video{transform:translateZ(0);backface-visibility:hidden}.pcard{will-change:transform}' +
+      '@media (prefers-reduced-motion: reduce){.dprod img.in,.dglow,.dfloor,.dsheen{animation:none !important}}';
+    document.head.appendChild(css);
+    var dm = document.querySelector('.dmedia');
+    if (dm) dm.innerHTML = '<div class="dstage" aria-hidden="true"><div class="dglow"></div><div class="dfloor"></div><div class="dprod"></div><div class="dsheen"></div></div>';
+  })();
+  function setVideo(m, alt) {
+    var box = document.querySelector('.dprod'); if (!box) return;
+    var src = m.img || m.poster, old = box.querySelector('img.in');
+    if (old && old.getAttribute('src') === src) return;
+    var img = new Image(); img.alt = alt || ''; img.decoding = 'async';
+    var show = function () {
+      if (old) { old.className = 'out'; setTimeout(function () { if (old.parentNode) old.parentNode.removeChild(old); }, 460); }
+      img.className = 'in'; box.appendChild(img);
+      var sh = document.querySelector('.dsheen'); if (sh) { sh.style.animation = 'none'; void sh.offsetWidth; sh.style.animation = ''; }
+    };
+    img.onload = show; img.onerror = function () { if (src !== m.poster) { src = m.poster; img.src = m.poster; } };
+    img.src = src; if (img.complete && img.naturalWidth) { img.onload = null; show(); }
   }
   function chips(wrap, labels, sel, onPick, small) {
     wrap.innerHTML = '';
@@ -92,17 +128,18 @@
     $('d-sold').hidden = p.available;
     $('d-buy').hidden = !can;
     $('d-size-title').textContent = p.size_title || (p.sizes.length > 1 ? 'Size' : 'Price');
-    chips($('d-sizes'), (p.sizes || []).map(function (z) { return '<span style="font-weight: 700">' + esc(z.label) + '</span><span style="font-size: 13px; opacity: .85">' + peso(z.price) + '</span>'; }), 0, function (i) { cur.size = i; setVideo(mediaFor(p, p.sizes[i])); updDetailTotal(); });
+    chips($('d-sizes'), (p.sizes || []).map(function (z) { return '<span style="font-weight: 700">' + esc(z.label) + '</span><span style="font-size: 13px; opacity: .85">' + peso(z.price) + '</span>'; }), 0, function (i) { cur.size = i; setVideo(mediaFor(p, p.sizes[i]), p.name); updDetailTotal(); });
     var fl = Array.isArray(p.flavors) ? p.flavors : [];
     $('d-flavors-wrap').hidden = !fl.length;
     chips($('d-flavors'), fl.map(esc), 0, function (i) { cur.flavor = i; }, true);
     $('d-coffee-wrap').hidden = !p.is_freeze; $('d-coffee').checked = false;
-    setVideo(mediaFor(p, p.sizes && p.sizes[0]));
+    var pb = document.querySelector('.dprod'); if (pb) pb.innerHTML = '';
+    setVideo(mediaFor(p, p.sizes && p.sizes[0]), p.name);
     updDetailTotal();
     dlg.hidden = false; document.body.classList.add('modal-open');
     $('d-close').focus();
   }
-  function closeDetail() { dlg.hidden = true; document.body.classList.remove('modal-open'); try { vid.pause(); } catch (e) {} if (lastFocus) lastFocus.focus(); }
+  function closeDetail() { dlg.hidden = true; document.body.classList.remove('modal-open'); if (lastFocus) lastFocus.focus({ preventScroll: true }); }
   $('d-close').addEventListener('click', closeDetail);
   dlg.addEventListener('click', function (e) { if (e.target === dlg) closeDetail(); });
   $('d-coffee').addEventListener('change', function () { cur.coffee = this.checked; updDetailTotal(); });

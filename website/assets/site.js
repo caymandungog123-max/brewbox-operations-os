@@ -64,7 +64,7 @@ class Component extends DCLogic {
       const h = vh(), w = vw();
       document.querySelectorAll('video[data-scrub]').forEach((v) => {
         const r = v.getBoundingClientRect();
-        const inView = r.bottom > 0 && r.top < h && r.right > 0 && r.left < w;
+        const inView = r.bottom > h * 0.04 && r.top < h * 0.96 && r.right > 0 && r.left < w;
         if (!inView) {
           if (v._hi) { v._done = false; v._hi = 0; if (!v.paused) v.pause(); try { v.currentTime = 0; } catch (e) {} }
           return;
@@ -79,8 +79,9 @@ class Component extends DCLogic {
         v._hi = Math.max(target, 0.001);
         const diff = target - v.currentTime;
         if (diff > 0.04) {
-          const rate = Math.max(0.6, Math.min(3, diff * 2.2));
-          if (Math.abs(v.playbackRate - rate) > 0.12) v.playbackRate = rate;
+          const want = Math.max(0.85, Math.min(2.4, diff * 1.8));
+          v._rate = (v._rate || 1) + (want - (v._rate || 1)) * 0.18;
+          if (Math.abs(v.playbackRate - v._rate) > 0.05) v.playbackRate = v._rate;
           if (v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
           busy = true;
         } else if (!v.paused) { v.pause(); }
@@ -94,6 +95,11 @@ class Component extends DCLogic {
       st.idle = setTimeout(() => { st.settle = true; kick(); }, 260);
       kick();
     };
+    if ('IntersectionObserver' in window) {
+      const pre = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { const v = e.target; if (v.preload !== 'auto') { v.preload = 'auto'; try { v.load(); } catch (x) {} } pre.unobserve(v); } }), { rootMargin: '900px 0px' });
+      const watch = () => document.querySelectorAll('video[data-scrub]:not([data-pre])').forEach((v) => { v.setAttribute('data-pre', ''); pre.observe(v); });
+      watch(); new MutationObserver(watch).observe(document.body, { childList: true, subtree: true });
+    }
     window.addEventListener('scroll', st.on, { passive: true, capture: true });
     window.addEventListener('resize', st.on, { passive: true });
   }
