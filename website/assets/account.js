@@ -1,31 +1,128 @@
-/* The Brew Box — My Brew Box Club page */
+/* The Brew Box — My Brew Box Club page: welcome, TBB card, points, family, fingerprint sign-in */
 (function () {
   'use strict';
-  var T = window.TBB, $ = function (id) { return document.getElementById(id); };
+  var T = window.TBB, P = window.TBBPasskey, $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function tok() { try { return localStorage.getItem('tbb_member'); } catch (e) { return null; } }
+  function save(t) { try { localStorage.setItem('tbb_member', t); } catch (e) {} }
   function clear() { try { localStorage.removeItem('tbb_member'); } catch (e) {} }
-  function none() { $('a-loading').hidden = true; $('a-card').hidden = true; $('a-none').hidden = false; }
+  function show(el, m) { el.textContent = m || ''; el.hidden = !m; }
+  var ME = null;
+
+  /* Code 128-B barcode of the card number, so a counter scanner can read it */
+  var C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
+  function barcode(text) {
+    var codes = [104], sum = 104;
+    for (var i = 0; i < text.length; i++) { var v = text.charCodeAt(i) - 32; codes.push(v); sum += v * (i + 1); }
+    codes.push(sum % 103); codes.push(106);
+    var x = 10, bars = '';
+    codes.forEach(function (c) { var p = C128[c]; for (var j = 0; j < p.length; j++) { var w = +p[j]; if (j % 2 === 0) bars += '<rect x="' + x + '" y="0" width="' + w + '" height="40"/>'; x += w; } });
+    return '<svg viewBox="0 0 ' + (x + 10) + ' 40" preserveAspectRatio="none" role="img" aria-label="Barcode ' + esc(text) + '" style="width:100%;height:52px">' + bars + '</svg>';
+  }
+  function greet() { var h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); return h < 12 ? 'GOOD MORNING' : h < 18 ? 'GOOD AFTERNOON' : 'GOOD EVENING'; }
+
+  function none() {
+    $('a-loading').hidden = true; $('a-card').hidden = true; $('a-none').hidden = false;
+    if (P) P.platform().then(function (ok) { $('a-pk').hidden = !ok && !P.supported(); });
+  }
   function draw(r) {
-    $('a-loading').hidden = true; $('a-none').hidden = true; $('a-card').hidden = false;
-    $('a-name').textContent = r.name; $('a-points').textContent = r.points.toLocaleString('en-PH');
-    $('a-since').textContent = 'Member since ' + new Date(r.since).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' }) + ' · ' + r.phone;
+    ME = r; $('a-loading').hidden = true; $('a-none').hidden = true; $('a-card').hidden = false;
+    $('a-hello').textContent = greet() + ',';
+    $('a-name').textContent = r.first_name || r.name;
+    $('a-since').textContent = (r.is_owner ? 'Member since ' + new Date(r.since).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' }) + ' · ' + r.phone : 'Family member on ' + r.name + '’s card');
+    $('a-tbb').setAttribute('data-tier', r.tier || '');
+    $('a-tier').textContent = r.tier_label ? r.tier_label + ' member' : 'Member';
+    $('a-points').textContent = Number(r.points || 0).toLocaleString('en-PH');
+    $('a-cardname').textContent = r.me_name || r.name; $('a-cardno').textContent = r.card_no || '';
+    $('a-bc').innerHTML = r.card_no ? barcode(r.card_no) + '<span>' + esc(r.card_no) + '</span><span style="font-weight:500;letter-spacing:0;color:#6B5A45">Show this at the counter</span>' : '';
+    var ben = r.tier_benefits; $('a-benefits').hidden = !r.tier_label;
+    if (r.tier_label) $('a-benefits').innerHTML = '<strong>' + esc(r.tier_label) + ' benefits</strong><br>' + (ben ? esc(ben) : 'Your benefits will be announced soon.');
     var p = r.program || {};
     $('a-how').innerHTML = p.enabled && p.points_per_peso > 0 ? 'You earn <strong>1 point for every ₱' + Math.round(1 / p.points_per_peso) + '</strong> on paid orders, online and at the counter.' + (p.redeem_note ? '<br>' + esc(p.redeem_note) : '') : 'Points will start soon — we’ll let you know.';
     $('a-hist').innerHTML = r.history.length ? r.history.map(function (h) { return '<div style="display:flex;justify-content:space-between;gap:10px;border-top:1px solid #E6D7BC;padding:8px 0"><span>' + esc(h.reason) + '<br><span style="font-size:12px;color:#6B5A45">' + new Date(h.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) + '</span></span><strong style="color:' + (h.delta > 0 ? '#2F4D18' : '#8A2A14') + '">' + (h.delta > 0 ? '+' : '') + h.delta + '</strong></div>'; }).join('') : '<p style="color:#6B5A45">No points activity yet.</p>';
-    $('a-mkt').checked = !!r.marketing;
+    // family
+    var fam = r.family || [], max = r.max_family == null ? 3 : r.max_family;
+    $('a-family').hidden = !r.is_owner && !fam.length;
+    $('a-famnote').textContent = r.is_owner ? 'Up to ' + max + ' family members can use your card on their own phones. Orders they place earn points on this card.' : 'You share this card with:';
+    $('a-famlist').innerHTML = fam.map(function (f) {
+      return '<div class="fam"><span><strong>' + esc(f.name) + '</strong>' + (r.is_owner ? '<br><span style="font-size:13px;color:#6B5A45">' + (f.joined ? 'On their phone' : f.invite_open ? 'Invite waiting' : 'Invite expired — remove and add again') + '</span>' : '') + '</span>' +
+        (r.is_owner ? '<button class="btn obtn" type="button" data-rm="' + esc(f.id) + '" style="min-height:40px;padding:0 18px">REMOVE</button>' : '') + '</div>';
+    }).join('');
+    $('a-famadd').hidden = !r.is_owner || fam.length >= max;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rm]'), function (b) {
+      b.onclick = function () {
+        if (!window.confirm('Remove this family member from your card? They will be signed out.')) return;
+        T.post('member', { action: 'family_remove', token: tok(), id: b.getAttribute('data-rm') }).then(function (m) { if (m.token) { $('a-invite').hidden = true; draw(m); } });
+      };
+    });
+    // fingerprint
+    var on = r.passkeys > 0;
+    $('a-biotext').textContent = on ? 'On. Next time, open the app and sign in with your fingerprint or face — no codes needed. It also works on your other phones signed in to the same Google or Apple account.'
+      : 'Sign in next time with your fingerprint or face. Your fingerprint never leaves your phone.';
+    $('a-bioon').hidden = on; $('a-biooff').hidden = !on;
+    if (P && !P.supported()) { $('a-bioon').hidden = true; if (!on) $('a-biotext').textContent = 'This browser can’t use fingerprint sign-in. Try Chrome on Android or Safari on iPhone.'; }
+    if (on && P) P.flag(true);
+    // consent and delete
+    $('a-mktwrap').hidden = !r.is_owner; $('a-mkt').checked = !!r.marketing;
+    $('a-delete').textContent = r.is_owner ? 'DELETE MEMBERSHIP' : 'LEAVE THIS CARD';
   }
-  function load() { var t = tok(); if (!t) return none(); T.post('member', { action: 'me', token: t }).then(function (r) { if (r.token) draw(r); else { if (r._status === 404) clear(); none(); } }).catch(function () { $('a-loading').textContent = 'We couldn’t reach our system. Please refresh.'; }); }
+  function load() {
+    var t = tok(); if (!t) return none();
+    T.post('member', { action: 'me', token: t }).then(function (r) { if (r.token) draw(r); else { if (r._status === 404) clear(); none(); } })
+      .catch(function () { $('a-loading').textContent = 'We couldn’t reach our system. Please refresh.'; });
+  }
+
   $('a-join').addEventListener('click', function () { if (window.TBBClub) window.TBBClub.join(); });
+  $('a-pk').addEventListener('click', function () {
+    var b = this; b.disabled = true; show($('a-pkmsg'), '');
+    P.signIn().then(function (m) { draw(m); }).catch(function (e) { show($('a-pkmsg'), P.cancelled(e) ? '' : e.message); }).then(function () { b.disabled = false; });
+  });
+  $('a-codeform').addEventListener('submit', function (e) {
+    e.preventDefault(); var f = this, err = f.querySelector('[data-e=code]'); show(err, '');
+    T.post('member', { action: 'code_signin', phone: f.phone.value, code: f.code.value.trim() }).then(function (m) {
+      if (m.token) { save(m.token); f.reset(); draw(m); offerBio(); } else show(err, m.error || 'That code didn’t work.');
+    }).catch(function () { show(err, 'We couldn’t reach our system. Check your connection.'); });
+  });
+  $('a-famform').addEventListener('submit', function (e) {
+    e.preventDefault(); var f = this, err = f.querySelector('[data-e=fam]'); show(err, '');
+    T.post('member', { action: 'family_join', code: f.code.value }).then(function (m) {
+      if (m.token) { save(m.token); f.reset(); draw(m); offerBio(); } else show(err, m.error || 'That code didn’t work.');
+    }).catch(function () { show(err, 'We couldn’t reach our system. Check your connection.'); });
+  });
+  function offerBio() { if (P && P.supported() && ME && !ME.passkeys) $('a-biomsg').textContent = 'Tip: turn on fingerprint or face sign-in below so you won’t need a code next time.'; }
+  $('a-famadd').addEventListener('submit', function (e) {
+    e.preventDefault(); var f = this;
+    T.post('member', { action: 'family_add', token: tok(), name: f.name.value }).then(function (m) {
+      if (!m.token) { window.alert(m.error || 'Could not add.'); return; }
+      f.reset(); draw(m);
+      var c = m.invite_code.slice(0, 4) + '-' + m.invite_code.slice(4), link = location.origin + location.pathname;
+      var msg = 'Join my Brew Box Club card! Open ' + link + ', tap “I have a family invite code” and enter ' + c + ' (valid 48 hours).';
+      $('a-invite').hidden = false;
+      $('a-invite').innerHTML = 'Share this code with them. It works once, for 48 hours:<b>' + esc(c) + '</b><button class="btn obtn" type="button" id="a-share" style="margin-top:8px">SHARE</button>';
+      $('a-share').onclick = function () { if (navigator.share) navigator.share({ text: msg }).catch(function () {}); else if (navigator.clipboard) navigator.clipboard.writeText(msg).then(function () { $('a-share').textContent = 'COPIED'; }); };
+    });
+  });
+  $('a-bioon').addEventListener('click', function () {
+    var b = this; b.disabled = true; $('a-biomsg').textContent = '';
+    P.register(tok()).then(function (m) { draw(m); $('a-biomsg').textContent = 'Fingerprint or face sign-in is on.'; })
+      .catch(function (e) { $('a-biomsg').textContent = P.cancelled(e) ? '' : e.message; }).then(function () { b.disabled = false; });
+  });
+  $('a-biooff').addEventListener('click', function () {
+    if (!window.confirm('Turn off fingerprint or face sign-in? You can turn it on again anytime.')) return;
+    T.post('member', { action: 'pk_clear', token: tok() }).then(function (m) { if (m.token) { if (P) P.flag(false); draw(m); $('a-biomsg').textContent = 'Turned off. You can also remove the saved passkey in your phone’s password settings.'; } });
+  });
   $('a-mkt').addEventListener('change', function () {
     var el = this; el.disabled = true;
     T.post('member', { action: 'marketing', token: tok(), marketing: el.checked }).then(function (r) { el.disabled = false; if (r.token) { draw(r); $('a-msg').textContent = r.marketing ? 'You’ll get our promos.' : 'Promos stopped. You can turn them back on anytime.'; } });
   });
-  $('a-signout').addEventListener('click', function () { if (window.confirm('Remove your membership from this phone? Your points stay safe.')) { clear(); location.href = 'index.html'; } });
+  $('a-signout').addEventListener('click', function () { if (window.confirm('Sign out on this phone? Your card and points stay safe.')) { clear(); location.href = 'index.html'; } });
   $('a-delete').addEventListener('click', function () {
-    if (!window.confirm('Delete your Brew Box Club membership and all your points? This can’t be undone.')) return;
-    T.post('member', { action: 'delete', token: tok() }).then(function (r) { if (r.deleted) { clear(); $('a-card').innerHTML = '<p style="font-size:18px">Your membership has been deleted. Salamat for being with us.</p>'; } else $('a-msg').textContent = r.error || 'Something went wrong.'; });
+    var own = ME && ME.is_owner;
+    if (!window.confirm(own ? 'Delete your Brew Box Club membership, your TBB card, your family members’ access and all your points? This can’t be undone.' : 'Leave this card? You can be added again by the account holder.')) return;
+    T.post('member', { action: 'delete', token: tok() }).then(function (r) { if (r.deleted) { clear(); if (P) P.flag(false); $('a-card').innerHTML = '<div class="acard"><p style="font-size:18px">' + (own ? 'Your membership has been deleted. Salamat for being with us.' : 'You have left the card.') + '</p></div>'; } else $('a-msg').textContent = r.error || 'Something went wrong.'; });
   });
   $('a-privacy').innerHTML = window.TBB_PRIVACY || '';
+  if (/[?&]code=1/.test(location.search)) $('a-codebox').open = true;
+  if (/[?&]family=1/.test(location.search)) $('a-familybox').open = true;
   load();
 })();

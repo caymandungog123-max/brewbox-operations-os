@@ -33,6 +33,7 @@ a{color:#3F6421}
 .err{color:#A3341C;font-weight:600;font-size:14px}
 .pill{display:inline-flex;align-items:center;font-size:11px;font-weight:700;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:#EFE6D3;color:#4A3B2C}
 .pill.ok{background:#E4ECD5;color:#2F4D18}.pill.wait{background:#F4E2C4;color:#7A4A12}.pill.bad{background:#F3D9D2;color:#8A2A14}
+.pill.tier-silver{background:#E4E6E8;color:#3A3F44}.pill.tier-gold{background:#F3D98B;color:#5A3D06}.pill.tier-platinum{background:#2B2F33;color:#EEF1F3}
 .pill.st-new{background:#182D09;color:#F5EEDF}.pill.st-ready{background:#3F6421;color:#FFFFFF}
 .top{background:#182D09;color:#F5EEDF}
 .top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:68px;flex-wrap:wrap}
@@ -106,6 +107,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     <div class="wrap"><nav class="tabs" aria-label="Back office sections">
       <button class="tabbtn" data-tab="orders" type="button">Orders</button>
       <button class="tabbtn" data-tab="customers" type="button">Customers &amp; points</button>
+      <button class="tabbtn" data-tab="support" type="button">Help requests <span id="s-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
       <button class="tabbtn" data-tab="store" type="button">Store settings</button>
       <button class="tabbtn" data-tab="payments" type="button">Payments (Maya · GCash)</button>
@@ -201,6 +203,12 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <div class="field"><label for="l-redeem">How points can be used (shown to members)</label><input id="l-redeem" maxlength="200" placeholder="e.g. 100 points = free 12 oz drink"></div>
           <label class="toggle"><input type="checkbox" id="l-popup"><span><strong>Invite visitors to join</strong><small>A small card appears after a few seconds on the website. Visitors can close it.</small></span></label>
           <div class="field"><label for="l-delay">Show the invite after (seconds)</label><input id="l-delay" type="number" min="3" max="60" step="1"></div>
+          <h3 style="font-size:19px;padding-top:14px">TBB card levels</h3>
+          <p style="font-size:13px;color:#6B5A45">You choose each member’s level in their profile below. Write what each level gets; members see it on their TBB card. Nothing is discounted automatically.</p>
+          <div class="field"><label for="l-silver">Silver — what members get</label><input id="l-silver" maxlength="300" placeholder="e.g. 5% off drinks"></div>
+          <div class="field"><label for="l-gold">Gold — what members get</label><input id="l-gold" maxlength="300" placeholder="e.g. 10% off drinks, free birthday drink"></div>
+          <div class="field"><label for="l-platinum">Platinum — what members get</label><input id="l-platinum" maxlength="300" placeholder="e.g. 15% off, priority pickup"></div>
+          <div class="field"><label for="l-family">Family members per card</label><input id="l-family" type="number" min="0" max="10" step="1"></div>
           <div style="padding-top:12px"><button class="btn" type="submit">SAVE PROGRAM</button></div>
           <p id="l-note" style="font-size:13px;color:#7A4A12"></p>
         </form>
@@ -210,11 +218,21 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 
       <div class="card" style="display:flex;flex-direction:column;gap:12px">
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between"><h2 style="font-size:24px">Members</h2>
-          <input id="c-search" placeholder="Search name or mobile" style="font:inherit;min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid #CDBF9F;max-width:280px;width:100%"></div>
+          <input id="c-search" placeholder="Search name, mobile or card no." style="font:inherit;min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid #CDBF9F;max-width:280px;width:100%"></div>
         <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:640px">
-          <thead><tr style="text-align:left;color:#6B5A45;font-size:12px;letter-spacing:.08em"><th style="padding:8px">NAME</th><th>MOBILE</th><th>POINTS</th><th>VISITS</th><th>SPENT</th><th>LAST SEEN</th><th>PROMOS</th></tr></thead>
+          <thead><tr style="text-align:left;color:#6B5A45;font-size:12px;letter-spacing:.08em"><th style="padding:8px">NAME</th><th>MOBILE</th><th>LEVEL</th><th>POINTS</th><th>VISITS</th><th>SPENT</th><th>LAST SEEN</th><th>PROMOS</th></tr></thead>
           <tbody id="c-rows"></tbody></table></div>
         <p id="c-empty" style="color:#6B5A45" hidden>No members yet. They appear here as soon as someone joins on the website.</p>
+      </div>
+    </section>
+
+    <!-- Help requests -->
+    <section id="t-support" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:16px">
+      <div class="card" style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between"><h2 style="font-size:24px">Help requests</h2>
+          <label style="font-size:14px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="s-done"> Show finished</label></div>
+        <p style="font-size:13px;color:#6B5A45">Sent from the website’s Help &amp; Support page. Call or text the customer, then mark it done.</p>
+        <div id="s-list" style="font-size:14px">Loading…</div>
       </div>
     </section>
 
@@ -311,8 +329,8 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 </div>
 <div id="toast" hidden role="status"></div>
 
-<script src="assets/supabase-2.45.4.js?v=202612062121"></script>
-<script src="assets/config.js?v=202612062121"></script>
-<script src="assets/admin.js?v=202612062121"></script>
+<script src="assets/supabase-2.45.4.js?v=202612070900"></script>
+<script src="assets/config.js?v=202612070900"></script>
+<script src="assets/admin.js?v=202612070900"></script>
 </body>
 </html>

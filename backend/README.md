@@ -9,6 +9,17 @@ Project ref `ebvwhzchflwdrkgwshsl` (Singapore). The website in `/website` uses o
 | `order-status` | Customer order tracking (needs the order's private token); re-checks payment with Maya |
 | `maya-webhook` | Receives Maya payment events; always re-verifies with Maya before marking an order paid |
 | `admin-api` | Back office only: save/test Maya keys, register webhooks |
+| `member` | Brew Box Club accounts: join, TBB card, family (up to 3), fingerprint/face sign-in (passkeys), counter sign-in codes, Help & Support requests. Logic in `member/api.ts` + `public.member_api` (service role only) |
 
 Tables: `products`, `orders`, `store_settings`, `admins`, `payment_settings` (server-only), `webhook_events` (server-only) — all with row-level security.
 Back office: `/admin.html` (email + password; access limited to the `admins` table).
+
+## Customer app (migration `20261207_customer_app.sql`, not yet live)
+TBB card number + Owner-set level (Silver/Gold/Platinum, logged in `tier_log`, benefits are text in `loyalty_settings.tiers`),
+family members (`customer_family`, max `loyalty_settings.max_family`), passkeys (`member_passkeys`, `member_challenges`),
+counter sign-in codes (`signin_codes`, `admin_signin_code()`), `support_requests`. Visitors (anon) have no rights on customer tables.
+
+Tests (local Postgres 16 on /tmp:55432, Deno, no live project touched):
+- `test/run_sql.sh` — schema, rules and permissions (40 checks)
+- `test/run_member.sh` — the member function incl. real passkey crypto (23 checks)
+- `deno run -A test/devserver.ts` + `node test/browser_flow.js` — the pages in Chrome with a virtual fingerprint authenticator

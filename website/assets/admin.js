@@ -41,7 +41,7 @@
         if (r.data.must_change_password) return show('v-pass');
         $('me-email').textContent = me.email; $('me-email-2').textContent = me.email;
         show('v-app'); tab(location.hash.replace('#', '') || 'orders');
-        loadOrders(); loadProducts(); loadSettings(); loadPayment(); loadClub(); subscribe();
+        loadOrders(); loadProducts(); loadSettings(); loadPayment(); loadClub(); subscribe(); if (window.TBBSupport) window.TBBSupport.badge();
       });
     });
   }
@@ -52,6 +52,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tabpanel'), function (p) { p.hidden = p.id !== 't-' + name; });
     Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.setAttribute('aria-current', String(b.dataset.tab === name)); });
     history.replaceState(null, '', '#' + name);
+    if (name === 'support' && window.TBBSupport) window.TBBSupport.load();
   }
   Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.addEventListener('click', function () { tab(b.dataset.tab); }); });
 
@@ -376,6 +377,8 @@
     $('l-welcome').value = loy.welcome_points == null ? '' : loy.welcome_points;
     $('l-redeem').value = loy.redeem_note || '';
     $('l-popup').checked = loy.popup_enabled; $('l-delay').value = loy.popup_delay_s;
+    var tiers = loy.tiers || {}; ['silver', 'gold', 'platinum'].forEach(function (k) { $('l-' + k).value = (tiers[k] && tiers[k].benefits) || ''; });
+    $('l-family').value = loy.max_family == null ? 3 : loy.max_family;
     $('l-note').textContent = loy.enabled ? '' : 'Points are OFF until you set your rule and switch them on. Members can still join.';
   }
   $('loy-form').addEventListener('submit', function (e) {
@@ -385,7 +388,9 @@
     sb.from('loyalty_settings').update({
       enabled: $('l-enabled').checked, points_per_peso: pesos >= 1 ? 1 / pesos : null, welcome_points: welcome,
       redeem_note: $('l-redeem').value.trim() || null, popup_enabled: $('l-popup').checked,
-      popup_delay_s: Math.min(60, Math.max(3, parseInt($('l-delay').value, 10) || 8)), updated_at: new Date().toISOString()
+      popup_delay_s: Math.min(60, Math.max(3, parseInt($('l-delay').value, 10) || 8)), updated_at: new Date().toISOString(),
+      tiers: ['silver', 'gold', 'platinum'].reduce(function (o, k) { o[k] = { label: k.charAt(0).toUpperCase() + k.slice(1), benefits: $('l-' + k).value.trim() }; return o; }, {}),
+      max_family: Math.min(10, Math.max(0, parseInt($('l-family').value, 10) || 0))
     }).eq('id', 1).select().single().then(function (r) {
       if (r.error) { toast(r.error.message, true); return; }
       loy = r.data; drawLoy(); toast('Points program saved.');
@@ -398,10 +403,10 @@
     $('c-k-members').textContent = members.length;
     $('c-k-new').textContent = members.filter(function (m) { return new Date(m.created_at) >= month; }).length;
     $('c-k-active').textContent = active; $('c-k-points').textContent = pts.toLocaleString('en-PH');
-    rows = rows.filter(function (x) { return !q || x.m.name.toLowerCase().indexOf(q) > -1 || x.m.phone.indexOf(q.replace(/\s/g, '')) > -1; });
+    rows = rows.filter(function (x) { return !q || x.m.name.toLowerCase().indexOf(q) > -1 || x.m.phone.indexOf(q.replace(/\s/g, '')) > -1 || String(x.m.card_no || '').toLowerCase().indexOf(q) > -1; });
     $('c-empty').hidden = members.length > 0;
     $('c-rows').innerHTML = rows.map(function (x) {
-      return '<tr data-id="' + x.m.id + '" style="border-top:1px solid #EFE6D3;cursor:pointer"><td style="padding:10px 8px;font-weight:700">' + esc(x.m.name) + '</td><td>' + esc(x.m.phone) + '</td><td>' + x.m.points + '</td><td>' + x.b.visits + '</td><td>' + T.peso(x.b.spent) + '</td><td>' + fmtDate(x.b.last) + '</td><td>' + (x.m.marketing_opt_in ? '<span class="pill ok">YES</span>' : '<span class="pill">NO</span>') + '</td></tr>';
+      return '<tr data-id="' + x.m.id + '" style="border-top:1px solid #EFE6D3;cursor:pointer"><td style="padding:10px 8px;font-weight:700">' + esc(x.m.name) + '</td><td>' + esc(x.m.phone) + '</td><td>' + (x.m.tier ? '<span class="pill tier-' + x.m.tier + '">' + x.m.tier.toUpperCase() + '</span>' : '—') + '</td><td>' + x.m.points + '</td><td>' + x.b.visits + '</td><td>' + T.peso(x.b.spent) + '</td><td>' + fmtDate(x.b.last) + '</td><td>' + (x.m.marketing_opt_in ? '<span class="pill ok">YES</span>' : '<span class="pill">NO</span>') + '</td></tr>';
     }).join('');
   }
   $('c-search').addEventListener('input', drawMembers);
@@ -417,6 +422,13 @@
     var P = $('c-profile'); P.hidden = false;
     P.innerHTML = '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><h2 style="font-size:28px">' + esc(m.name) + '</h2><p style="color:#6B5A45">' + esc(m.phone) + (m.email ? ' · ' + esc(m.email) : '') + (m.birthday ? ' · Birthday ' + new Date(m.birthday).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' }) : '') + ' · Member since ' + fmtDate(m.created_at) + '</p></div><button class="abtn ghost" type="button" id="cp-close">CLOSE</button></div>' +
       '<div class="kpis">' + stat('POINTS', m.points) + stat('VISITS', b.visits) + stat('TOTAL SPENT', T.peso(b.spent)) + stat('AVERAGE ORDER', b.visits ? T.peso(Math.round(b.spent / b.visits)) : '—') + '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;border-top:1px solid #EFE6D3;padding-top:14px">' +
+        '<form id="cp-tier" style="display:flex;flex-direction:column;gap:8px"><span class="flabel">TBB CARD ' + esc(m.card_no || '') + '</span>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="cp-tierv" style="font:inherit;min-height:42px;padding:6px 12px;border-radius:12px;border:1px solid #CDBF9F"><option value="">Member (no level)</option><option value="silver">Silver</option><option value="gold">Gold</option><option value="platinum">Platinum</option></select><button class="abtn primary" type="submit">SAVE LEVEL</button></div>' +
+          '<small id="cp-tierlog" style="color:#6B5A45">' + (m.tier_since ? 'Since ' + fmtDate(m.tier_since) : '') + '</small></form>' +
+        '<div style="display:flex;flex-direction:column;gap:8px"><span class="flabel">SIGN IN ON A NEW PHONE</span><small style="color:#6B5A45">Check it’s really them (ID or their registered number), then make a one-time code. It works for 15 minutes.</small><div><button class="abtn" type="button" id="cp-code">MAKE SIGN-IN CODE</button></div><b id="cp-codev" style="font-family:Fraunces,Georgia,serif;font-size:30px;letter-spacing:.18em"></b></div>' +
+        '<div style="display:flex;flex-direction:column;gap:6px"><span class="flabel">FAMILY ON THIS CARD</span><div id="cp-family" style="font-size:14px">Loading…</div><span class="flabel" style="padding-top:6px">FINGERPRINT / FACE SIGN-IN</span><div id="cp-pk" style="font-size:14px">…</div></div>' +
+      '</div>' +
       (b.visits ? (function () {
         var H = [], HL = []; for (var h = 6; h <= 23; h++) { H.push(b.hours[h] || 0); HL.push(h % 12 || 12); }
         var D = [0, 1, 2, 3, 4, 5, 6].map(function (i) { return b.days[i] || 0; });
@@ -444,6 +456,32 @@
     sb.from('points_ledger').select('*').eq('customer_id', id).order('created_at', { ascending: false }).limit(50).then(function (r) {
       $('cp-ledger').innerHTML = (r.data || []).map(function (l) { return '<div style="display:flex;justify-content:space-between;border-top:1px solid #EFE6D3;padding:6px 0"><span>' + fmtDate(l.created_at) + ' · ' + esc(l.reason) + '</span><strong style="color:' + (l.delta > 0 ? '#2F4D18' : '#8A2A14') + '">' + (l.delta > 0 ? '+' : '') + l.delta + '</strong></div>'; }).join('') || 'No points yet.';
     });
+    $('cp-tierv').value = m.tier || '';
+    sb.from('tier_log').select('*').eq('customer_id', id).order('changed_at', { ascending: false }).limit(5).then(function (r) {
+      if (r.data && r.data.length) $('cp-tierlog').innerHTML = r.data.map(function (l) { return fmtDate(l.changed_at) + ': ' + (l.old_tier || 'member') + ' → ' + (l.new_tier || 'member'); }).join('<br>');
+    });
+    $('cp-tier').onsubmit = function (e) {
+      e.preventDefault(); var v = $('cp-tierv').value || null;
+      if ((v || null) === (m.tier || null)) { toast('That is already their level.'); return; }
+      if (!window.confirm('Set ' + m.name + '’s TBB card to ' + (v ? v.charAt(0).toUpperCase() + v.slice(1) : 'Member (no level)') + '?')) return;
+      sb.from('customers').update({ tier: v, updated_at: new Date().toISOString() }).eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast('Level saved.'); loadClub(); } });
+    };
+    $('cp-code').onclick = function () {
+      sb.rpc('admin_signin_code', { p_customer: id }).then(function (r) {
+        if (r.error) { toast(r.error.message, true); return; }
+        $('cp-codev').textContent = r.data; toast('Give this code to ' + m.name + '. It works once, for 15 minutes.');
+      });
+    };
+    function family() {
+      Promise.all([sb.from('customer_family').select('id,name,joined_at,invite_expires').eq('customer_id', id).order('created_at'), sb.from('member_passkeys').select('id,family_id,label,created_at,last_used_at').eq('customer_id', id)]).then(function (r) {
+        var fam = r[0].data || [], pks = r[1].data || [];
+        $('cp-family').innerHTML = fam.map(function (f) { return '<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #EFE6D3;padding:4px 0"><span>' + esc(f.name) + ' <small style="color:#6B5A45">' + (f.joined_at ? 'joined ' + fmtDate(f.joined_at) : 'invite not used') + '</small></span><button class="abtn ghost" type="button" data-frm="' + f.id + '">REMOVE</button></div>'; }).join('') || '<span style="color:#6B5A45">None</span>';
+        $('cp-pk').innerHTML = pks.length ? pks.length + ' phone(s) · last used ' + fmtDate(pks.reduce(function (a, k) { return k.last_used_at && k.last_used_at > a ? k.last_used_at : a; }, '') || null) + ' <button class="abtn ghost" type="button" id="cp-pkoff">TURN OFF ALL</button>' : '<span style="color:#6B5A45">Not turned on</span>';
+        Array.prototype.forEach.call(document.querySelectorAll('[data-frm]'), function (b) { b.onclick = function () { if (window.confirm('Remove this family member from the card? They will be signed out.')) sb.from('customer_family').delete().eq('id', b.dataset.frm).then(function (x) { if (x.error) toast(x.error.message, true); else { toast('Removed.'); family(); } }); }; });
+        if ($('cp-pkoff')) $('cp-pkoff').onclick = function () { if (window.confirm('Turn off fingerprint sign-in for this card (for example, a lost phone)?')) sb.from('member_passkeys').delete().eq('customer_id', id).then(function (x) { if (x.error) toast(x.error.message, true); else { toast('Turned off.'); family(); } }); };
+      });
+    }
+    family();
     $('cp-pts').onsubmit = function (e) {
       e.preventDefault(); var d = parseInt($('cp-delta').value, 10), why = $('cp-reason').value.trim();
       if (!d) { toast('Enter the number of points, e.g. 50 or -100.', true); return; }
@@ -466,6 +504,14 @@
   // Counter check-in
   function findMember() {
     var ph = normPh($('v-phone').value); vFound = null; $('v-save').disabled = true;
+    var card = String($('v-phone').value || '').trim().toUpperCase();
+    if (/^TBB-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(card)) {
+      sb.from('customers').select('id,name,points').eq('card_no', card).maybeSingle().then(function (r) {
+        if (!r.data) { $('v-who').textContent = 'No member with that card.'; $('v-who').style.color = '#8A2A14'; return; }
+        vFound = r.data; $('v-who').textContent = '✓ ' + r.data.name + ' · ' + r.data.points + ' points'; $('v-who').style.color = '#2F4D18'; $('v-save').disabled = false;
+      });
+      return;
+    }
     if (!/^09\d{9}$/.test(ph)) { $('v-who').textContent = 'Enter an 11-digit mobile number, e.g. 0917 123 4567.'; $('v-who').style.color = '#8A2A14'; return; }
     sb.from('customers').select('id,name,points').eq('phone', ph).maybeSingle().then(function (r) {
       if (!r.data) { $('v-who').textContent = 'Not a member yet. Ask them to join at thebrewbox.onrender.com — it takes a minute.'; $('v-who').style.color = '#7A4A12'; return; }
@@ -558,4 +604,33 @@
   });
 
   boot();
+
+  /* ---------- Help requests (website Help & Support) ---------- */
+  window.TBBSupport = (function () {
+    var TOP = { order: 'My order', payment: 'Payment', account: 'Account / sign-in', points: 'Points / TBB card', feedback: 'Feedback', other: 'Other' };
+    function load() {
+      var q = sb.from('support_requests').select('*').order('created_at', { ascending: false }).limit(200);
+      if (!$('s-done').checked) q = q.eq('status', 'open');
+      q.then(function (r) {
+        if (r.error) { $('s-list').textContent = 'Could not load: ' + r.error.message; return; }
+        $('s-list').innerHTML = r.data.map(function (x) {
+          return '<div style="border-top:1px solid #EFE6D3;padding:10px 0;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>#' + x.id + ' · ' + esc(TOP[x.topic] || x.topic) + (x.order_ref ? ' · ' + esc(x.order_ref) : '') + '</strong><span class="pill ' + (x.status === 'open' ? 'wait' : 'ok') + '">' + x.status.toUpperCase() + '</span></div>' +
+            '<span>' + esc(x.name) + ' · <a href="tel:' + esc(x.phone) + '">' + esc(x.phone) + '</a>' + (x.customer_id ? ' · member' : '') + ' · ' + new Date(x.created_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) + '</span>' +
+            '<span style="background:#F5EEDF;border-radius:10px;padding:8px 10px">' + esc(x.message) + '</span>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap"><input data-note="' + x.id + '" value="' + esc(x.staff_note || '') + '" maxlength="300" placeholder="Staff note" style="flex:1;min-width:180px;font:inherit;min-height:38px;padding:6px 12px;border-radius:10px;border:1px solid #CDBF9F">' +
+            '<button class="abtn ' + (x.status === 'open' ? 'primary' : '') + '" type="button" data-st="' + x.id + '" data-to="' + (x.status === 'open' ? 'done' : 'open') + '">' + (x.status === 'open' ? 'MARK DONE' : 'REOPEN') + '</button></div></div>';
+        }).join('') || '<p style="color:#6B5A45">Nothing waiting. 🎉</p>';
+        Array.prototype.forEach.call(document.querySelectorAll('[data-st]'), function (b) {
+          b.onclick = function () {
+            var id = b.dataset.st, done = b.dataset.to === 'done';
+            sb.from('support_requests').update({ status: b.dataset.to, staff_note: document.querySelector('[data-note="' + id + '"]').value.trim() || null, handled_at: done ? new Date().toISOString() : null, handled_by: done ? me.id : null }).eq('id', id)
+              .then(function (x) { if (x.error) toast(x.error.message, true); else { toast(done ? 'Marked done.' : 'Reopened.'); load(); badge(); } });
+          };
+        });
+      });
+    }
+    function badge() { sb.from('support_requests').select('id', { count: 'exact', head: true }).eq('status', 'open').then(function (r) { var n = r.count || 0; $('s-badge').textContent = n; $('s-badge').hidden = !n; }); }
+    $('s-done').addEventListener('change', load);
+    return { load: load, badge: badge };
+  })();
 })();

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My Brew Box Club — The Brew Box</title>
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="description" content="Your Brew Box Club points and membership."><meta name="robots" content="noindex">
 <meta property="og:title" content="The Brew Box — Our Story">
 <meta property="og:description" content="How The Brew Box began as a motorcycle pop-up in Jasaan in 2022 — and the Mindanao flavors we serve today.">
@@ -78,31 +79,106 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
   <script>(function(){var h=document.querySelector('.tbbhead');if(!h)return;var r=document.documentElement;function fit(){r.style.setProperty('--hh',h.offsetHeight+'px')}function on(){var s=(window.scrollY||r.scrollTop)>24;if(s!==h.classList.contains('scrolled')){h.classList.toggle('scrolled',s);setTimeout(fit,320)}}window.addEventListener('scroll',on,{passive:true});window.addEventListener('resize',fit);fit();on();})();</script>
 
 
-  <section style="padding: clamp(48px, 8vw, 96px) clamp(16px, 5vw, 72px) 96px">
+  <style>
+  .acard{background:#FFFFFF;border-radius:28px;padding:clamp(24px,4vw,36px);display:flex;flex-direction:column;gap:14px}
+  .kick{font-size:12px;font-weight:700;letter-spacing:.2em;color:#5B3A24}
+  .obtn{background:transparent;color:#182D09;box-shadow:inset 0 0 0 1px #CDBF9F;border:0;cursor:pointer}
+  .dbtn{background:#182D09;color:#F5EEDF;border:0;cursor:pointer}
+  .afield{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:14px}
+  .afield input,.afield select,.afield textarea{font:inherit;font-weight:500;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #CDBF9F;background:#FBF8F2;color:#182D09}
+  .aerr{color:#A3341C;font-size:14px;font-weight:600}
+  .tbbcard{position:relative;border-radius:22px;padding:22px 22px 18px;color:#F5EEDF;background:linear-gradient(135deg,#2F4D18,#182D09);box-shadow:0 18px 40px rgba(24,45,9,.28);overflow:hidden;aspect-ratio:1.586;max-width:440px;width:100%;display:flex;flex-direction:column;justify-content:space-between}
+  .tbbcard[data-tier=silver]{background:linear-gradient(135deg,#E4E6E8,#9EA3A8 55%,#C9CCCF);color:#1E2A14}
+  .tbbcard[data-tier=gold]{background:linear-gradient(135deg,#F3D98B,#C9972E 55%,#E8C468);color:#2A1E06}
+  .tbbcard[data-tier=platinum]{background:linear-gradient(135deg,#3A3F44,#15181B 55%,#4D545A);color:#EEF1F3}
+  .tbbcard .bc{background:#fff;border-radius:10px;padding:8px 10px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;color:#182D09}
+  .tbbcard .bc svg{width:100%;height:46px}
+  .fam{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #E6D7BC;padding:10px 0}
+  .invite{background:#F5EEDF;border-radius:14px;padding:14px;font-size:15px}
+  .invite b{font-family:'Fraunces',Georgia,serif;font-size:28px;letter-spacing:.12em;display:block}
+  </style>
+  <section style="padding: clamp(36px, 6vw, 80px) clamp(16px, 5vw, 72px) 96px">
     <div style="max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px">
       <div id="a-loading" style="text-align: center; padding: 64px 0; color: #6B5A45">Loading your membership…</div>
-      <div id="a-none" hidden style="background: #FFFFFF; border-radius: 28px; padding: clamp(28px, 5vw, 44px); display: flex; flex-direction: column; gap: 14px; align-items: flex-start">
-        <span style="font-size: 12px; font-weight: 700; letter-spacing: .2em; color: #5B3A24">BREW BOX CLUB</span>
-        <h1 style="font-size: clamp(30px, 4vw, 40px); line-height: 1.1">Be a member — it’s free.</h1>
-        <p style="color: #4A3B2C">Get member perks, collect points when our points program is on, and be first to hear about our promos. Already a member on another phone? Give your mobile number at the counter and we’ll check your points.</p>
-        <button class="btn" id="a-join" type="button" style="background: #182D09; color: #F5EEDF; border: 0; cursor: pointer">JOIN THE CLUB</button>
+
+      <div id="a-none" hidden style="display: flex; flex-direction: column; gap: 20px">
+        <div class="acard" style="align-items: flex-start">
+          <span class="kick">BREW BOX CLUB</span>
+          <h1 style="font-size: clamp(30px, 4vw, 40px); line-height: 1.1">Be a member — it’s free.</h1>
+          <p style="color: #4A3B2C">Get your TBB card, collect points when our points program is on, add up to 3 family members, and be first to hear about our promos.</p>
+          <button class="btn" id="a-join" type="button" style="background: #182D09; color: #F5EEDF; border: 0; cursor: pointer">JOIN THE CLUB</button>
+        </div>
+        <div class="acard">
+          <span class="kick">ALREADY A MEMBER?</span>
+          <h2 style="font-size: 26px">Sign in on this phone</h2>
+          <button class="btn dbtn" id="a-pk" type="button" hidden>SIGN IN WITH FINGERPRINT OR FACE</button>
+          <p id="a-pkmsg" class="aerr" hidden aria-live="polite"></p>
+          <details id="a-codebox"><summary style="cursor: pointer; font-weight: 700; padding: 8px 0">I have a sign-in code from the counter</summary>
+            <form id="a-codeform" novalidate style="display: flex; flex-direction: column; gap: 12px; padding-top: 8px">
+              <p style="color: #6B5A45; font-size: 14px">Ask our staff for a 6-digit sign-in code. They’ll check it’s you first. The code works once, for 15 minutes.</p>
+              <label class="afield">Mobile number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567" required></label>
+              <label class="afield">6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+              <p class="aerr" data-e="code" hidden></p>
+              <button class="btn dbtn" type="submit">SIGN IN</button>
+            </form>
+          </details>
+          <details id="a-familybox"><summary style="cursor: pointer; font-weight: 700; padding: 8px 0">I have a family invite code</summary>
+            <form id="a-famform" novalidate style="display: flex; flex-direction: column; gap: 12px; padding-top: 8px">
+              <p style="color: #6B5A45; font-size: 14px">The account holder adds you in their Brew Box Club page and shares an 8-letter code with you.</p>
+              <label class="afield">Family invite code<input name="code" autocomplete="off" autocapitalize="characters" maxlength="9" placeholder="e.g. K7QM-P2XD" required></label>
+              <p class="aerr" data-e="fam" hidden></p>
+              <button class="btn dbtn" type="submit">JOIN MY FAMILY’S ACCOUNT</button>
+            </form>
+          </details>
+        </div>
       </div>
-      <div id="a-card" hidden style="background: #FFFFFF; border-radius: 28px; overflow: hidden">
-        <div style="background: #182D09; color: #F5EEDF; padding: clamp(28px, 5vw, 40px); display: flex; flex-direction: column; gap: 6px">
-          <span style="font-size: 12px; font-weight: 700; letter-spacing: .2em; color: #C9D9A8">BREW BOX CLUB</span>
+
+      <div id="a-card" hidden style="display: flex; flex-direction: column; gap: 20px">
+        <div style="background: #182D09; color: #F5EEDF; border-radius: 28px; padding: clamp(24px, 5vw, 40px); display: flex; flex-direction: column; gap: 14px">
+          <span id="a-hello" style="font-size: 12px; font-weight: 700; letter-spacing: .2em; color: #C9D9A8">WELCOME BACK</span>
           <h1 id="a-name" style="font-size: clamp(30px, 4vw, 40px); color: #F5EEDF"></h1>
           <span id="a-since" style="font-size: 13px; opacity: .8"></span>
-          <div style="display: flex; align-items: baseline; gap: 10px; padding-top: 10px"><b id="a-points" style="font-family: 'Fraunces', Georgia, serif; font-size: 56px; font-weight: 500; line-height: 1"></b><span style="font-weight: 700; letter-spacing: .12em; font-size: 13px">POINTS</span></div>
+          <div class="tbbcard" id="a-tbb" aria-label="Your TBB card">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px">
+              <span style="font-family: 'Fraunces', Georgia, serif; font-size: 20px; letter-spacing: .08em">TBB CARD</span>
+              <span id="a-tier" style="font-size: 12px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase"></span>
+            </div>
+            <div style="display: flex; align-items: baseline; gap: 8px"><b id="a-points" style="font-family: 'Fraunces', Georgia, serif; font-size: 44px; font-weight: 500; line-height: 1"></b><span style="font-weight: 700; letter-spacing: .12em; font-size: 12px">POINTS</span></div>
+            <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 12px">
+              <div style="display: flex; flex-direction: column"><span id="a-cardname" style="font-weight: 700"></span><span id="a-cardno" style="font-size: 14px; letter-spacing: .12em; opacity: .9"></span></div>
+            </div>
+          </div>
+          <div class="bc" id="a-bc" style="display: flex; flex-direction: column; align-items: center; gap: 2px; background: #fff; border-radius: 14px; padding: 10px 12px 6px; max-width: 440px; color: #182D09; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: .14em"></div>
+          <p id="a-benefits" hidden style="background: rgba(245,238,223,.1); border-radius: 14px; padding: 12px 14px; font-size: 14.5px"></p>
         </div>
-        <div style="padding: clamp(24px, 4vw, 36px); display: flex; flex-direction: column; gap: 18px">
+        <div class="acard">
           <p id="a-how" style="color: #4A3B2C"></p>
           <div><h2 style="font-size: 22px; padding-bottom: 6px">Points history</h2><div id="a-hist" style="font-size: 15px"></div></div>
-          <label style="display: flex; gap: 12px; align-items: flex-start; cursor: pointer; border-top: 1px solid #E6D7BC; padding-top: 16px"><input type="checkbox" id="a-mkt" style="width: 22px; height: 22px; accent-color: #182D09; flex: none"><span><strong>Send me promos by SMS or email</strong><br><span style="font-size: 13px; color: #6B5A45">Turn off anytime.</span></span></label>
+        </div>
+        <div class="acard" id="a-family">
+          <span class="kick">FAMILY ON THIS CARD</span>
+          <p id="a-famnote" style="color: #4A3B2C; font-size: 15px"></p>
+          <div id="a-famlist"></div>
+          <form id="a-famadd" novalidate style="display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end">
+            <label class="afield" style="flex: 1; min-width: 200px">Add a family member<input name="name" maxlength="60" placeholder="Their name" required></label>
+            <button class="btn dbtn" type="submit">ADD</button>
+          </form>
+          <div id="a-invite" class="invite" hidden></div>
+        </div>
+        <div class="acard" id="a-bio">
+          <span class="kick">FINGERPRINT OR FACE SIGN-IN</span>
+          <p id="a-biotext" style="color: #4A3B2C; font-size: 15px"></p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap"><button class="btn dbtn" id="a-bioon" type="button">TURN ON</button><button class="btn obtn" id="a-biooff" type="button" hidden>TURN OFF</button></div>
+          <p id="a-biomsg" style="font-size: 14px; font-weight: 600; color: #3F6421" aria-live="polite"></p>
+        </div>
+        <div class="acard">
+          <label id="a-mktwrap" style="display: flex; gap: 12px; align-items: flex-start; cursor: pointer"><input type="checkbox" id="a-mkt" style="width: 22px; height: 22px; accent-color: #182D09; flex: none"><span><strong>Send me promos by SMS or email</strong><br><span style="font-size: 13px; color: #6B5A45">Turn off anytime.</span></span></label>
           <p id="a-msg" style="font-size: 14px; color: #3F6421; font-weight: 600" aria-live="polite"></p>
           <details style="background: #F5EEDF; border-radius: 14px; padding: 4px 16px; font-size: 14px; color: #4A3B2C"><summary style="cursor: pointer; font-weight: 700; padding: 10px 0">Privacy notice</summary><div id="a-privacy"></div></details>
           <div style="display: flex; gap: 10px; flex-wrap: wrap">
             <a class="btn" href="menu.html" style="background: #182D09; color: #F5EEDF">ORDER NOW</a>
-            <button class="btn" id="a-signout" type="button" style="background: transparent; color: #182D09; box-shadow: inset 0 0 0 1px #CDBF9F; border: 0; cursor: pointer">REMOVE FROM THIS PHONE</button>
+            <a class="btn obtn" href="help.html">HELP &amp; SUPPORT</a>
+            <button class="btn obtn" id="a-signout" type="button">SIGN OUT ON THIS PHONE</button>
             <button class="btn" id="a-delete" type="button" style="background: transparent; color: #8A2A14; box-shadow: inset 0 0 0 1px #E0B9AE; border: 0; cursor: pointer">DELETE MEMBERSHIP</button>
           </div>
         </div>
@@ -112,12 +188,14 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
   <footer style="background: #10200A; color: #C9BFA8; padding: 32px clamp(16px, 5vw, 72px); font-size: 13px">
     <div style="max-width: 1296px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px">
       <span>© 2026 The Brew Box · Rooted in Mindanao. Made to Be Shared.</span>
-      <span style="display: flex; gap: 18px; align-items: center"><span style="font-style: italic">Only God. Always with purpose.</span><a href="account.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Brew Box Club</a><a href="admin.html" style="color: #8F9A7E; font-size: 12px; text-decoration: none">Back office</a></span>
+      <span style="display: flex; gap: 18px; align-items: center"><span style="font-style: italic">Only God. Always with purpose.</span><a href="account.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Brew Box Club</a><a href="help.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Help &amp; Support</a><a href="admin.html" style="color: #8F9A7E; font-size: 12px; text-decoration: none">Back office</a></span>
     </div>
   </footer>
 </div>
 <script src="assets/config.js?v=202612062121"></script>
-<script src="assets/club.js?v=202612062121"></script>
-<script src="assets/account.js?v=202612062121"></script>
+<script src="assets/club.js?v=202612070900"></script>
+<script src="assets/passkey.js?v=202612070900"></script>
+<script src="assets/app.js?v=202612070900"></script>
+<script src="assets/account.js?v=202612070900"></script>
 </body>
 </html>
