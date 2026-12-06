@@ -33,6 +33,13 @@ a{color:#3F6421}a:hover{color:#182D09}
 .card:hover .pimg,.card:hover .cut{transform:scale(1.05)}
 .cutimg{display:block;width:100%;height:auto;filter:drop-shadow(0 34px 30px rgba(0,0,0,.45)) drop-shadow(0 6px 8px rgba(0,0,0,.25))}
 .hero-cup{filter:drop-shadow(0 22px 18px rgba(0,0,0,.28))}
+.hlab{position:absolute;bottom:-78px;transform:translateX(-50%);text-align:center;width:32%;z-index:3;pointer-events:none}
+.hlab:before{content:"";display:block;width:28px;height:1px;background:#D9BF8F;margin:0 auto 10px}
+.hname{font-family:Fraunces,Georgia,serif;font-weight:500;font-size:clamp(14px,1.45vw,19px);line-height:1.15;color:#FBF8F2;letter-spacing:.01em}
+.hdesc{margin-top:6px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.18em;color:#C9D9A8}
+.hlab-c .hname{font-size:clamp(16px,1.75vw,23px)}
+.hlab-c:before{width:40px}
+@media (max-width:560px){.hlab{bottom:-70px}.hdesc{font-size:8.5px;letter-spacing:.12em}.hname{font-size:13px}.hlab-c .hname{font-size:15px}}
 .pool{position:absolute;left:50%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),rgba(0,0,0,0));pointer-events:none}
 .bilao{position:absolute;border-radius:50%;background-color:#C9A46A;background-image:radial-gradient(closest-side,rgba(0,0,0,0) 62%,rgba(43,26,14,.55) 100%),url(assets/img/weave.jpg);background-size:auto,220px 220px;box-shadow:0 0 0 10px #A47148,0 0 0 12px rgba(0,0,0,.25),0 40px 70px rgba(0,0,0,.5)}
 .glow{position:absolute;inset:-10%;background:radial-gradient(closest-side at 50% 42%,rgba(201,217,168,.18),rgba(24,45,9,0)),radial-gradient(closest-side at 50% 82%,rgba(228,180,110,.12),rgba(24,45,9,0));pointer-events:none}
@@ -101,21 +108,25 @@ a{color:#3F6421}a:hover{color:#182D09}
       </div>
 
       <!-- Crafted product composition: three signature drinks, pyramid arrangement -->
-      <div style="flex: 1 1 520px; min-width: 0; position: relative; height: clamp(360px, 34vw, 480px); margin-bottom: 48px">
+      <div style="flex: 1 1 520px; min-width: 0; position: relative; height: clamp(360px, 34vw, 480px); margin-bottom: 96px">
         <div class="glow"></div>
         <div style="position: absolute; left: 2%; right: 2%; bottom: 7%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.38), rgba(0,0,0,0)); pointer-events: none"></div>
         <!-- Asin Tibook Caramel (left) -->
         <div class="fB" style="position: absolute; left: 1%; bottom: 13%; width: 32%; z-index: 1">
           <img class="cutimg hero-cup" src="assets/img/hero/asin-tibook.webp" alt="Asin Tibook Caramel latte">
         </div>
-        <!-- Spanish Latte (center, hero) -->
+        <!-- Bean Box Latte (center, hero) -->
         <div class="fA" style="position: absolute; left: 30%; bottom: 12%; width: 40%; z-index: 2">
-          <img class="cutimg hero-cup" src="assets/img/hero/spanish-latte.webp" alt="Iced Spanish Latte, espresso over milk">
+          <img class="cutimg hero-cup" src="assets/img/hero/bean-box-latte.webp" alt="Bean Box Latte, our house signature">
         </div>
-        <!-- Sikwate (right) -->
+        <!-- Sikwate Latte (right) -->
         <div class="fC" style="position: absolute; right: 1.5%; bottom: 13%; width: 31%; z-index: 1">
-          <img class="cutimg hero-cup" src="assets/img/hero/sikwate.webp" alt="Sikwate, native tableya chocolate">
+          <img class="cutimg hero-cup" src="assets/img/hero/sikwate.webp" alt="Sikwate Latte, native tableya cacao">
         </div>
+       <!-- Premium name labels -->
+       <div class="hlab" style="left: 17%"><div class="hname">Asin Tibook Caramel</div><div class="hdesc">Native salt caramel</div></div>
+       <div class="hlab hlab-c" style="left: 50%"><div class="hname">Bean Box Latte</div><div class="hdesc">Our house signature</div></div>
+       <div class="hlab" style="left: 83%"><div class="hname">Sikwate Latte</div><div class="hdesc">Native tableya cacao</div></div>
       </div>
     </div>
     <div class="native" style="height: 22px; margin: 0 calc(-1 * clamp(16px, 5vw, 72px))"></div>
@@ -360,9 +371,9 @@ a{color:#3F6421}a:hover{color:#182D09}
   </footer>
 </div>
 
-<script src="assets/site.js?v=202612030113"></script>
+<script src="assets/site.js?v=202612062109"></script>
 
-<script src="assets/config.js?v=202612030113"></script>
-<script src="assets/club.js?v=202612030113"></script>
+<script src="assets/config.js?v=202612062109"></script>
+<script src="assets/club.js?v=202612062109"></script>
 </body>
 </html>
