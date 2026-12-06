@@ -205,6 +205,14 @@ body.modal-open{overflow:hidden}
           <legend class="flabel" style="padding: 0 0 10px">Payment</legend>
           <label class="payopt" id="pay-online-row"><input type="radio" name="pay" value="online"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 700">Pay online with Maya</span><span style="font-size: 13px; color: #6B5A45">Maya wallet · QR Ph (GCash &amp; any bank app) · Visa / Mastercard</span></span><span class="paybadge">SECURE</span></label>
           <label class="payopt" id="pay-cash-row"><input type="radio" name="pay" value="cash"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 700">Pay at the counter</span><span style="font-size: 13px; color: #6B5A45">Cash or QR at our store when you get your order</span></span></label>
+          <label class="payopt" id="pay-qr-row"><input type="radio" name="pay" value="qr"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 700">Scan our QR (Maya / GCash / bank app)</span><span style="font-size: 13px; color: #6B5A45">Pay now with our InstaPay QR, then type the reference number</span></span><span class="paybadge">QR</span></label>
+          <div id="qr-box" hidden style="background: #FFFFFF; border: 1px solid #CDBF9F; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
+            <img src="assets/img/maya-qr.jpg" alt="The Brew Box InstaPay QR code" style="width: 100%; max-width: 260px; height: auto; border-radius: 10px">
+            <a href="assets/img/maya-qr.jpg" download="TheBrewBox-QR.jpg" style="font-size: 13px; color: #182D09; font-weight: 700">Save QR to phone</a>
+            <p style="font-size: 13.5px; color: #4A3B2C; margin: 0">Open Maya, GCash or your bank app, choose <strong>Scan QR / InstaPay</strong>, scan this code and pay the exact total of <strong id="qr-total"></strong>.</p>
+            <div class="field" style="width: 100%; text-align: left"><label for="co-payref">Reference number from your receipt</label><input id="co-payref" inputmode="text" autocomplete="off" maxlength="30" placeholder="e.g. 1234 5678 9012"><span class="err" id="e-pay_ref" hidden></span></div>
+            <p style="font-size: 12px; color: #6B5A45; margin: 0">Our team checks the payment before preparing your order.</p>
+          </div>
           <span class="err" id="e-payment" hidden></span>
           <p id="pay-online-note" style="font-size: 12.5px; color: #3F6421; font-weight: 600">You’ll be taken to Maya’s secure page to finish paying. Your card or wallet details go straight to Maya — we never see them.</p>
         </fieldset>

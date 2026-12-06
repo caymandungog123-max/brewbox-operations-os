@@ -205,6 +205,7 @@
     $('pay-online-row').hidden = !online; $('pay-online-note').hidden = !online;
     if (TEST) $('pay-online-note').innerHTML = '<span style="display:block;background:#F4E2C4;color:#5B3A24;border-radius:12px;padding:10px 12px;font-weight:500;line-height:1.5"><strong>Test mode: real cards are declined here.</strong> On the Maya page use test card <strong>4123 4501 3100 0508</strong>, expiry <strong>12/30</strong>, CVV <strong>111</strong>, or Maya wallet <strong>09900100900</strong>, password <strong>Password@1</strong>, OTP <strong>123456</strong>.</span>';
     $('pay-cash-row').hidden = !S.accept_cash;
+    $('pay-qr-row').hidden = S.accept_qr === false; $('qr-total').textContent = peso(t.total); showQr();
     var gRow = $('pay-gcash-row');
     if (!gRow) {
       gRow = document.createElement('label'); gRow.id = 'pay-gcash-row'; gRow.className = $('pay-online-row').className; gRow.style.cssText = $('pay-online-row').style.cssText;
@@ -215,12 +216,16 @@
     $('ot-dine').hidden = !S.dine_in; $('ot-take').hidden = !S.take_out;
     if (!otype) setType(S.dine_in ? 'dine_in' : 'take_out');
     var radios = document.querySelectorAll('input[name="pay"]');
-    if (!document.querySelector('input[name="pay"]:checked')) { var first = online ? radios[0] : radios[1]; if (first) first.checked = true; }
+    var cur = document.querySelector('input[name="pay"]:checked'); if (cur && cur.closest('label').hidden) { cur.checked = false; cur = null; }
+    if (!cur) { var first = Array.prototype.filter.call(radios, function (r) { return !r.closest('label').hidden; })[0]; if (first) first.checked = true; }
+    showQr();
     $('co-error').hidden = true;
     try { var me = JSON.parse(localStorage.getItem('tbb_me') || '{}'); if (me.name && !$('co-name').value) $('co-name').value = me.name; if (me.phone && !$('co-phone').value) $('co-phone').value = me.phone; } catch (e) {}
     co.hidden = false; document.body.classList.add('modal-open');
     $('co-name').focus();
   }
+  function showQr() { var el = document.querySelector('input[name="pay"]:checked'); $('qr-box').hidden = !(el && el.value === 'qr'); }
+  document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') showQr(); });
   function closeCheckout() { co.hidden = true; document.body.classList.remove('modal-open'); }
   $('go-checkout').addEventListener('click', openCheckout);
   $('co-close').addEventListener('click', closeCheckout);
@@ -237,13 +242,15 @@
     err('phone', pOk ? '' : 'Enter a valid PH mobile number, e.g. 0917 123 4567.'); if (!pOk) ok = false;
     err('order_type', otype ? '' : 'Choose dine-in or take-out.'); if (!otype) ok = false;
     err('payment', payEl ? '' : 'Choose how you’ll pay.'); if (!payEl) ok = false;
+    var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
+    if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef); err('pay_ref', rOk ? '' : 'Type the reference number from your payment receipt.'); if (!rOk) ok = false; } else err('pay_ref', '');
     if (!ok) return;
     try { localStorage.setItem('tbb_me', JSON.stringify({ name: name, phone: phone })); } catch (e) {}
     busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : payEl.value === 'gcash' ? 'OPENING GCASH…' : 'PLACING ORDER…';
     $('co-error').hidden = true;
     T.post('place-order', {
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),
-      payment: payEl.value, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
+      payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
     }).then(function (r) {
       if (r.redirectUrl || r.next) {
         try { localStorage.setItem('tbb_last_order', JSON.stringify({ ref: r.ref, token: r.token })); } catch (e) {}
