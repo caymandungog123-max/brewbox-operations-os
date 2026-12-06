@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
     }
     return json(req, {
       ref: full.ref, name: String(full.customer_name).split(" ")[0], order_type: full.order_type, table_no: full.table_no,
-      items: full.items, total: full.total, payment_method: full.payment_method, gateway: full.gateway, payment_status: full.payment_status,
+      items: full.items, total: full.total, payment_method: full.payment_method, gateway: full.gateway, payment_status: full.payment_status, paid_with: full.paid_with, qr_ref: full.pay_ref ? true : false,
       status: full.status, created_at: full.created_at, is_test: full.is_test,
       payment_error: friendlyError(full.maya_error), can_retry: full.payment_method === "online" && ["pending", "failed", "expired", "cancelled"].includes(full.payment_status) && full.status !== "cancelled",
     });
