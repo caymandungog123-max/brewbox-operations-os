@@ -25,6 +25,7 @@
     retry.hidden = true; if (!o.can_retry) retry.removeAttribute('data-k');
     var tone = { ok: 'background:#E4ECD5;color:#2F4D18', wait: 'background:#F4E2C4;color:#7A4A12', bad: 'background:#F3D9D2;color:#8A2A14' };
     if (ps === 'paid') { pill.textContent = 'PAID'; pill.style.cssText = tone.ok; head.textContent = 'Salamat, ' + o.name + '! You’re all paid.'; sub.textContent = 'We’re on it. Show this reference at the counter.'; }
+    else if (ps === 'pay_at_counter' && o.qr_ref) { pill.textContent = 'CHECKING QR PAYMENT'; pill.style.cssText = tone.wait; head.textContent = 'Salamat, ' + o.name + '! Your order is in.'; sub.textContent = 'We’re checking your QR payment. If it doesn’t match, our team will ask you at the counter.'; }
     else if (ps === 'pay_at_counter') { pill.textContent = 'PAY AT COUNTER'; pill.style.cssText = tone.wait; head.textContent = 'Salamat, ' + o.name + '! Your order is in.'; sub.textContent = 'Please pay at the counter — just give them your order reference.'; }
     else if (ps === 'pending') { pill.textContent = 'CHECKING PAYMENT'; pill.style.cssText = tone.wait; head.textContent = 'Confirming your payment…'; sub.textContent = ret === 'success' ? 'Maya is confirming your payment. This usually takes a few seconds.' : 'Waiting for your payment to be confirmed by Maya.'; }
     else { pill.textContent = ps === 'expired' ? 'EXPIRED' : ps === 'cancelled' ? 'CANCELLED' : ps === 'refunded' ? 'REFUNDED' : 'NOT PAID'; pill.style.cssText = tone.bad;

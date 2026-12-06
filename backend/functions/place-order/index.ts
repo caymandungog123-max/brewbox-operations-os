@@ -26,7 +26,8 @@ Deno.serve(async (req) => {
     const order_type = b.order_type === "dine_in" ? "dine_in" : b.order_type === "take_out" ? "take_out" : "";
     const table_no = order_type === "dine_in" ? clean(b.table_no, 10) || null : null;
     const notes = clean(b.notes, 300) || null;
-    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : "";
+    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : "";
+    const pay_ref = payment === "qr" ? clean(b.pay_ref, 40).replace(/\s+/g, "") : null;
     const errs: Record<string, string> = {};
     if (name.length < 2) errs.name = "Please enter your name.";
     if (!/^(09\d{9}|\+639\d{9})$/.test(ph)) errs.phone = "Enter a valid PH mobile number, e.g. 0917 123 4567.";
@@ -34,10 +35,12 @@ Deno.serve(async (req) => {
     else if (order_type === "dine_in" && !st.dine_in) errs.order_type = "Dine-in orders are paused right now.";
     else if (order_type === "take_out" && !st.take_out) errs.order_type = "Take-out orders are paused right now.";
     if (!payment) errs.payment = "Choose how you’ll pay.";
+    if (payment === "qr" && !/^[A-Za-z0-9-]{6,30}$/.test(pay_ref || "")) errs.pay_ref = "Type the reference number from your payment receipt.";
     if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
 
     const ps = await paySettings(db);
     const testMode = ps.env === "sandbox";
+    if (payment === "qr" && st.accept_qr === false) return json(req, { error: "QR payment is not available right now. Please choose another way to pay." }, 409);
     if (payment === "cash" && !st.accept_cash) return json(req, { error: "Pay-at-counter is not available right now." }, 409);
     if (payment === "online" && !st.accept_online && !(testMode && b.test === true))
       return json(req, { error: "Online payment isn’t switched on yet. Please choose pay at the counter." }, 409);
@@ -88,13 +91,15 @@ Deno.serve(async (req) => {
     const ref = "TBB-" + manilaYmd() + "-" + rand(4);
     const { data: order, error: oe } = await db.from("orders").insert({
       ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total,
-      payment_method: payment === "cash" ? "cash" : "online", gateway: payment === "cash" ? null : payment === "gcash" ? "xendit" : "maya", payment_status: payment === "cash" ? "pay_at_counter" : "pending", is_test: payment === "gcash" ? gTest : testMode && payment === "online", customer_id,
+      // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
+      payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
+      ...(payment === "qr" ? { paid_with: "qrph", pay_ref } : {}), is_test: payment === "gcash" ? gTest : testMode && payment === "online", customer_id,
     }).select("ref, access_token").single();
     if (oe || !order) throw new Error("Could not save order: " + (oe?.message || ""));
 
     const site = siteFor(req);
     const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(ref)}&t=${order.access_token}&r=${r}`;
-    if (payment === "cash") return json(req, { ref, token: order.access_token, next: back("placed") });
+    if (payment === "cash" || payment === "qr") return json(req, { ref, token: order.access_token, next: back("placed") });
 
     const { data: full } = await db.from("orders").select("*").eq("ref", ref).single();
     try {

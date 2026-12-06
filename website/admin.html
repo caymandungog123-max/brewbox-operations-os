@@ -130,6 +130,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <button class="fbtn" data-f="unpaid" aria-pressed="false" type="button">Unpaid</button>
         <button class="fbtn" data-f="all" aria-pressed="false" type="button">All</button>
         <label class="fbtn" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">Day <input id="o-day" type="date" style="font:inherit;border:0;background:transparent;color:inherit;min-height:0"></label>
+        <button class="fbtn" id="o-export" type="button" title="Download every order as a spreadsheet (CSV)">⬇ Export all orders</button>
         <button class="abtn primary" id="past-open" type="button" style="margin-left:auto">+ ADD PAST ORDER</button>
       </div>
       <p style="font-size:13px;color:#6B5A45;margin-top:-10px">Live · new orders chime and appear here automatically. Pick a day on the calendar to see any past date.</p>
@@ -218,7 +219,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 
       <div class="card" style="display:flex;flex-direction:column;gap:12px">
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between"><h2 style="font-size:24px">Members</h2>
-          <input id="c-search" placeholder="Search name, mobile or card no." style="font:inherit;min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid #CDBF9F;max-width:280px;width:100%"></div>
+          <input id="c-search" placeholder="Search name, mobile or card no." style="font:inherit;min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid #CDBF9F;max-width:280px;width:100%"><button class="fbtn" id="c-export" type="button" title="Download every customer with points as a spreadsheet (CSV)" style="margin-left:8px">⬇ Export all customers</button></div>
         <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:640px">
           <thead><tr style="text-align:left;color:#6B5A45;font-size:12px;letter-spacing:.08em"><th style="padding:8px">NAME</th><th>MOBILE</th><th>LEVEL</th><th>POINTS</th><th>VISITS</th><th>SPENT</th><th>LAST SEEN</th><th>PROMOS</th></tr></thead>
           <tbody id="c-rows"></tbody></table></div>
