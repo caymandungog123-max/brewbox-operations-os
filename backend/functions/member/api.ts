@@ -1,0 +1,162 @@
+import { json, siteFor } from "./shared.ts";
+import {
+  generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
+} from "npm:@simplewebauthn/server@13.3.3";
+import { isoBase64URL } from "npm:@simplewebauthn/server@13.3.3/helpers";
+
+// Brew Box Club accounts: join, view card and points, promo consent, family (up to 3), sign-in on another phone
+// (fingerprint / face passkey, or a 6-digit code from the counter), Help & Support, delete.
+// Customers never get table access: every action goes through public.member_api (service role) with their private token.
+// Passkeys: the fingerprint or face never leaves the phone; we keep only the passkey's public key.
+
+export type Db = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: any; error: { message: string } | null }> };
+
+const CONSENT_VERSION = "2026-12-02";
+const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
+const normPhone = (p: string) => { const d = p.replace(/[\s-]/g, ""); return d.startsWith("+63") ? "0" + d.slice(3) : d; };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOPICS = ["order", "payment", "account", "points", "feedback", "other"];
+const NOT_FOUND = "Membership not found.";
+
+const MSG: Record<string, [string, number]> = {
+  not_found: [NOT_FOUND, 404],
+  exists: ["This mobile number is already a member — your points are safe. To use it on this phone, sign in with your fingerprint or face, or ask our counter for a sign-in code.", 409],
+  bad_code: ["That code didn’t work. Check it and try again, or ask our counter for a new one.", 400],
+  family_full: ["Your account already has the most family members allowed.", 409],
+  owner_only: ["Only the account holder can do that.", 403],
+  too_many: ["Too many requests. Please try again later or call us.", 429],
+  expired: ["That took too long. Please try again.", 400],
+  mismatch: ["Please try again.", 400],
+};
+
+async function api(db: Db, p: Record<string, unknown>) {
+  const { data, error } = await db.rpc("member_api", { p });
+  if (error) throw new Error(error.message);
+  return data as Record<string, any>;
+}
+function reply(req: Request, r: Record<string, any>) {
+  if (r && r.error) { const [m, s] = MSG[r.error] || ["Something went wrong. Please try again.", 400]; return json(req, { error: m, code: r.error }, s); }
+  return json(req, r);
+}
+function rp(req: Request) { const origin = siteFor(req); return { origin, rpID: new URL(origin).hostname }; }
+function bytes(n: number) { const a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+function uuidBytes(u: string) { const h = u.replace(/-/g, ""); return new Uint8Array(h.match(/../g)!.map((x) => parseInt(x, 16))); }
+
+export async function handle(req: Request, db: Db): Promise<Response> {
+  const b = await req.json().catch(() => ({})) as Record<string, any>;
+  const a = String(b.action || "");
+  const token = UUID.test(String(b.token || "")) ? String(b.token) : undefined;
+
+  if (a === "join") {
+    const name = clean(b.name, 60), phone = normPhone(clean(b.phone, 20)), email = clean(b.email, 120).toLowerCase() || null;
+    const birthday = /^\d{4}-\d{2}-\d{2}$/.test(String(b.birthday || "")) ? String(b.birthday) : null;
+    const errs: Record<string, string> = {};
+    if (name.length < 2) errs.name = "Please enter your name.";
+    if (!/^09\d{9}$/.test(phone)) errs.phone = "Enter a valid PH mobile number, e.g. 0917 123 4567.";
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errs.email = "That email doesn’t look right.";
+    if (b.agree !== true) errs.agree = "Please read and agree to the privacy notice to join.";
+    if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
+    const r = await api(db, { action: "join", name, phone, email, birthday, marketing: b.marketing === true, consent_version: CONSENT_VERSION });
+    if (r.error === "exists") return json(req, { error: MSG.exists[0], fields: { phone: "Already a member." } }, 409);
+    return reply(req, r);
+  }
+
+  if (a === "code_signin") {
+    const phone = normPhone(clean(b.phone, 20)), code = clean(b.code, 10);
+    if (!/^09\d{9}$/.test(phone) || !/^\d{6}$/.test(code)) return reply(req, { error: "bad_code" });
+    return reply(req, await api(db, { action: "code_signin", phone, code }));
+  }
+
+  if (a === "family_join") {
+    const code = clean(b.code, 12).toUpperCase().replace(/[\s-]/g, "");
+    if (!/^[A-Z2-9]{8}$/.test(code)) return reply(req, { error: "bad_code" });
+    return reply(req, await api(db, { action: "family_join", code }));
+  }
+
+  if (a === "support") {
+    const name = clean(b.name, 80), phone = normPhone(clean(b.phone, 20)), topic = String(b.topic || ""), message = clean(String(b.message || "").replace(/\r?\n/g, " "), 1000);
+    const order_ref = clean(b.order_ref, 30).toUpperCase();
+    const errs: Record<string, string> = {};
+    if (name.length < 2) errs.name = "Please enter your name.";
+    if (!/^09\d{9}$/.test(phone)) errs.phone = "Enter a valid PH mobile number, e.g. 0917 123 4567.";
+    if (!TOPICS.includes(topic)) errs.topic = "Choose what this is about.";
+    if (message.length < 5) errs.message = "Tell us a little more.";
+    if (order_ref && !/^[A-Z0-9-]{4,30}$/.test(order_ref)) errs.order_ref = "That order number doesn’t look right.";
+    if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
+    return reply(req, await api(db, { action: "support", token, name, phone, topic, message, order_ref }));
+  }
+
+  // ----- fingerprint / face (passkeys) -----
+  if (a === "pk_auth_options") {
+    const { rpID } = rp(req);
+    const options = await generateAuthenticationOptions({ rpID, userVerification: "required", challenge: bytes(32) });
+    const r = await api(db, { action: "challenge_new", kind: "auth", challenge: options.challenge });
+    return json(req, { options, cid: r.id });
+  }
+  if (a === "pk_auth_verify") {
+    const resp = b.response, cid = String(b.cid || "");
+    if (!resp || typeof resp.id !== "string" || !UUID.test(cid)) return reply(req, { error: "expired" });
+    const ch = await api(db, { action: "challenge_take", id: cid });
+    if (ch.error || ch.kind !== "auth") return reply(req, { error: "expired" });
+    const k = await api(db, { action: "pk_get", id: clean(resp.id, 512) });
+    if (k.error) return json(req, { error: "This phone’s fingerprint sign-in isn’t on file any more. Sign in with a code from our counter, then turn it on again.", code: "pk_unknown" }, 404);
+    const { origin, rpID } = rp(req);
+    let v;
+    try {
+      v = await verifyAuthenticationResponse({
+        response: resp, expectedChallenge: ch.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
+        credential: { id: resp.id, publicKey: isoBase64URL.toBuffer(k.public_key), counter: Number(k.counter) || 0, transports: k.transports || undefined },
+      });
+    } catch (_e) { return json(req, { error: "We couldn’t confirm your fingerprint or face. Please try again.", code: "pk_failed" }, 401); }
+    if (!v.verified) return json(req, { error: "We couldn’t confirm your fingerprint or face. Please try again.", code: "pk_failed" }, 401);
+    return reply(req, await api(db, { action: "pk_touch", id: resp.id, counter: v.authenticationInfo.newCounter, token: k.token }));
+  }
+
+  // ----- everything below needs the member's token -----
+  if (!token) return reply(req, { error: "not_found" });
+
+  if (a === "me" || a === "pk_clear") return reply(req, await api(db, { action: a, token }));
+  if (a === "marketing") return reply(req, await api(db, { action: "marketing", token, marketing: b.marketing === true }));
+  if (a === "delete") return reply(req, await api(db, { action: "delete", token }));
+  if (a === "family_add") {
+    const name = clean(b.name, 60);
+    if (name.length < 2) return json(req, { error: "Please enter their name.", fields: { name: "Please enter their name." } }, 422);
+    return reply(req, await api(db, { action: "family_add", token, name }));
+  }
+  if (a === "family_remove") {
+    if (!UUID.test(String(b.id || ""))) return reply(req, { error: "not_found" });
+    return reply(req, await api(db, { action: "family_remove", token, id: String(b.id) }));
+  }
+
+  if (a === "pk_reg_options") {
+    const challenge = isoBase64URL.fromBuffer(bytes(32));
+    const r = await api(db, { action: "challenge_new", kind: "reg", token, challenge });
+    if (r.error) return reply(req, r);
+    const { rpID } = rp(req);
+    const options = await generateRegistrationOptions({
+      rpName: "The Brew Box", rpID, userName: r.me_name, userDisplayName: r.me_name,
+      userID: uuidBytes(r.family_id || r.customer_id), challenge: isoBase64URL.toBuffer(challenge), attestationType: "none",
+      authenticatorSelection: { residentKey: "required", userVerification: "required" },
+    });
+    return json(req, { options, cid: r.id });
+  }
+  if (a === "pk_reg_verify") {
+    const resp = b.response, cid = String(b.cid || "");
+    if (!resp || !UUID.test(cid)) return reply(req, { error: "expired" });
+    const ch = await api(db, { action: "challenge_take", id: cid });
+    if (ch.error || ch.kind !== "reg") return reply(req, { error: "expired" });
+    const { origin, rpID } = rp(req);
+    let v;
+    try {
+      v = await verifyRegistrationResponse({ response: resp, expectedChallenge: ch.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true });
+    } catch (_e) { return json(req, { error: "We couldn’t turn on fingerprint sign-in. Please try again.", code: "pk_failed" }, 400); }
+    if (!v.verified || !v.registrationInfo) return json(req, { error: "We couldn’t turn on fingerprint sign-in. Please try again.", code: "pk_failed" }, 400);
+    const c = v.registrationInfo.credential;
+    return reply(req, await api(db, {
+      action: "pk_add", token, ch_customer: ch.customer_id, ch_family: ch.family_id,
+      id: c.id, public_key: isoBase64URL.fromBuffer(c.publicKey), counter: c.counter, transports: c.transports || [], label: clean(b.label, 60),
+    }));
+  }
+
+  return json(req, { error: "Unknown action" }, 400);
+}

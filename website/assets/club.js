@@ -11,7 +11,7 @@
     '<p><strong>Who we are.</strong> The Brew Box, Del Pilar Street, Upper Jasaan, Jasaan, Misamis Oriental.</p>' +
     '<p><strong>What we collect.</strong> Your name and mobile number, and your email and birthday if you give them. We also keep a record of what you order, when, and how you pay, online and at our store.</p>' +
     '<p><strong>Why.</strong> To run your membership and points, recognise you at the counter, and learn what our customers love so we can improve our menu and service. We send you promos by SMS or email <em>only</em> if you tick the promo box.</p>' +
-    '<p><strong>Who sees it.</strong> Only our team and the services that run this website (hosting, database and messaging), and only for the reasons above. We never sell your information. Card details are handled by Maya and never reach us.</p>' +
+    '<p><strong>Who sees it.</strong> Only our team and the services that run this website (hosting, database and messaging), and only for the reasons above. We never sell your information. Card details are handled by Maya and never reach us. Fingerprint or face sign-in happens on your phone: we never receive your fingerprint or face, only a security key your phone makes for our website.</p>' +
     '<p><strong>How long.</strong> While you are a member. You can stop promos or delete your membership anytime on the <a href="account.html">My Brew Box Club</a> page. Order records may be kept as long as the law requires for our books.</p>' +
     '<p><strong>Your rights.</strong> Under the Data Privacy Act of 2012 (RA 10173) you can be informed, access, correct or erase your data, object to its use, and complain to the National Privacy Commission. Questions: call 0926 288 6064 or ask us at the counter.</p>';
   window.TBB_PRIVACY = PRIVACY;
@@ -31,6 +31,8 @@
     '.club-priv{background:#fff;border:1px solid #E6D7BC;border-radius:14px;padding:4px 16px;font-size:13.5px;line-height:1.55;color:#4A3B2C}' +
     '.club-priv p{margin:8px 0}.club-err{color:#A3341C;font-size:13px;font-weight:600}' +
     '@media (min-width:700px){.club-chip{left:auto !important;right:24px;bottom:24px !important}}' +
+    '.club-hello{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;background:#F5EEDF;color:#182D09;padding:12px clamp(16px,5vw,72px);font:500 15px/1.45 Manrope,system-ui,sans-serif;border-bottom:1px solid #E6D7BC}' +
+    '.club-hello a{color:inherit}' +
     '.club-chip{position:fixed;left:16px;bottom:16px;z-index:55;background:#182D09;color:#F5EEDF;border-radius:999px;padding:10px 16px;font:700 13px Manrope,system-ui,sans-serif;text-decoration:none;box-shadow:0 10px 30px rgba(0,0,0,.25)}' +
     'body.club-open{overflow:hidden}';
   document.head.appendChild(css);
@@ -38,7 +40,7 @@
   function perk() {
     if (PROG && PROG.enabled && PROG.welcome_points > 0) return 'Join free and get <strong>' + PROG.welcome_points + ' welcome points</strong>, plus points on every order.';
     if (PROG && PROG.enabled) return 'Join free and earn <strong>points on every order</strong>' + (PROG.redeem_note ? ' — ' + esc(PROG.redeem_note) : '') + '.';
-    return 'Join free to get member perks and be first to hear about our promos.';
+    return 'Join free to get your TBB card, member perks and be first to hear about our promos.';
   }
 
   function invite() {
@@ -103,8 +105,37 @@
   function chip(r) {
     if (/account\.html/.test(location.pathname)) return;
     var c = document.querySelector('.club-chip') || document.createElement('a');
-    c.className = 'club-chip'; if (/menu\.html/.test(location.pathname)) c.style.bottom = '92px'; c.href = 'account.html'; c.textContent = '★ ' + (r.points || 0) + ' pts · My Club';
+    c.className = 'club-chip'; if (/menu\.html/.test(location.pathname)) c.style.bottom = '92px'; c.href = 'account.html'; c.textContent = '★ ' + (r.tier_label ? r.tier_label + ' · ' : '') + (r.points || 0) + ' pts · My Club';
     document.body.appendChild(c);
+    hello(r);
+  }
+  /* Front page: greet the signed-in member by name (once per visit) */
+  function isHome() { return /(^\/$|index\.html$)/.test(location.pathname); }
+  function bar(html) {
+    if (!isHome() || document.querySelector('.club-hello')) return null;
+    var b = document.createElement('div'); b.className = 'club-hello'; b.setAttribute('role', 'status');
+    b.innerHTML = html + '<button class="club-x" type="button" aria-label="Close" style="position:static;color:#182D09">×</button>';
+    var h = document.querySelector('.tbbhead'); if (h && h.parentNode) h.parentNode.insertBefore(b, h.nextSibling); else document.body.insertBefore(b, document.body.firstChild);
+    b.querySelector('.club-x').onclick = function () { try { sessionStorage.setItem('tbb_hello', '1'); } catch (e) {} b.remove(); };
+    return b;
+  }
+  function hello(r) {
+    try { if (sessionStorage.getItem('tbb_hello')) return; } catch (e) {}
+    var hr = new Date(Date.now() + 8 * 3600e3).getUTCHours(), g = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+    bar('<span><strong>' + g + ', ' + esc(r.first_name || String(r.name || '').split(' ')[0]) + '!</strong> ' + (r.tier_label ? esc(r.tier_label) + ' member · ' : '') + (r.points || 0) + ' points on your TBB card.</span>' +
+      '<span style="display:flex;gap:8px;flex-wrap:wrap"><a class="club-btn" href="menu.html" style="background:#182D09;color:#F5EEDF;text-decoration:none;display:inline-flex;align-items:center;min-height:40px">ORDER</a><a class="club-btn" href="account.html" style="background:transparent;color:#182D09;box-shadow:inset 0 0 0 1px #182D09;text-decoration:none;display:inline-flex;align-items:center;min-height:40px">MY CARD</a></span>');
+  }
+  /* Signed out, but this phone used fingerprint sign-in before: offer it on the front page */
+  function welcomeBack() {
+    var P = window.TBBPasskey; if (!P || !P.flag() || !P.supported()) return false;
+    var b = bar('<span><strong>Welcome back!</strong> Sign in with your fingerprint or face.</span><span style="display:flex;gap:8px"><button class="club-btn club-pk" type="button" style="background:#182D09;color:#F5EEDF;min-height:40px">SIGN IN</button></span>');
+    if (!b) return true;
+    b.querySelector('.club-pk').onclick = function () {
+      var btn = this; btn.disabled = true;
+      P.signIn().then(function (m) { b.remove(); try { localStorage.setItem('tbb_me', JSON.stringify({ name: m.me_name || m.name })); } catch (x) {} chip(m); })
+        .catch(function (e) { btn.disabled = false; if (!P.cancelled(e)) { var sp = b.querySelector('span'); sp.innerHTML = esc(e.message) + ' <a href="account.html?code=1">Use a code from the counter</a>'; } });
+    };
+    return true;
   }
 
   window.TBBClub = { token: function () { return get(KEY); }, join: join, privacy: PRIVACY };
@@ -116,6 +147,7 @@
       T.post('member', { action: 'me', token: tok }).then(function (r) { if (r.token) chip(r); else if (r._status === 404) set(KEY, null); });
       return;
     }
+    if (welcomeBack()) return;
     var d = Number(get(DISMISS) || 0);
     if (!PROG || !PROG.popup_enabled || /account\.html|order\.html/.test(location.pathname) || Date.now() - d < 3 * 864e5) return;
     setTimeout(invite, (PROG.popup_delay_s || 8) * 1000);

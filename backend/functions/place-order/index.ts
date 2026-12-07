@@ -82,6 +82,10 @@ Deno.serve(async (req) => {
     if (/^[0-9a-f-]{36}$/i.test(String(b.member || ""))) {
       const { data: m } = await db.from("customers").select("id").eq("member_token", String(b.member)).maybeSingle();
       customer_id = m?.id ?? null;
+      if (!customer_id) { // a family member on the account (shares the card and points)
+        const { data: f } = await db.from("customer_family").select("customer_id").eq("token", String(b.member)).maybeSingle();
+        customer_id = f?.customer_id ?? null;
+      }
     }
     if (!customer_id) { const { data: m } = await db.from("customers").select("id").eq("phone", p09).maybeSingle(); customer_id = m?.id ?? null; }
     const ref = "TBB-" + manilaYmd() + "-" + rand(4);
