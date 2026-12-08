@@ -10,6 +10,10 @@
   if (standalone) document.documentElement.classList.add('in-app');
 
   var MAX_CLOSES = 2, DELAY_MS = 6000;
+  var ua = navigator.userAgent || '';
+  var isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var iosSafari = isIOS && /safari/i.test(ua) && !/crios|fxios|edgios|opios|fbav|fban|instagram|line\//i.test(ua);
+  if (navigator.standalone) standalone = true;
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (x) { return null; } }
   function ss(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (x) { return null; } }
   function closes() { return Number(ls('tbb_install_closes') || 0); }
@@ -66,15 +70,16 @@
   }
 
   function show() {
-    if (!ask || bar || blocked()) return;
+    if ((!ask && !iosSafari) || bar || blocked() || /\/app\.html$/.test(location.pathname)) return;
     if (narrow() && clubOpen()) { timer = setTimeout(show, 3000); return; }
     ss('tbb_install_seen', '1');
     bar = document.createElement('div'); bar.className = 'app-install'; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', 'Install the Brew Box app');
-    bar.innerHTML = '<img class="ai-ic" src="/assets/img/favicon.svg" alt="">' +
+    bar.innerHTML = '<img class="ai-ic" src="/assets/img/icon-192.png?v=2" alt="">' +
       '<span class="ai-tx"><b>Get the Brew Box app</b><span>Faster ordering, your TBB card in one tap</span></span>' +
-      '<button type="button" class="ai-go">INSTALL</button><button type="button" class="ai-x" aria-label="Not now">×</button>';
+      '<button type="button" class="ai-go">' + (ask ? 'INSTALL' : 'HOW TO') + '</button><button type="button" class="ai-x" aria-label="Not now">×</button>';
     document.body.appendChild(bar);
     bar.querySelector('.ai-go').onclick = function () {
+      if (!ask) { location.href = '/app.html'; return; }
       var a = ask; ask = null; hideBar();
       if (!a) return;
       try { a.prompt(); } catch (x) {}
@@ -98,8 +103,22 @@
     setTimeout(function () { b.remove(); }, 450);
   }
 
+  window.TBBInstall = {
+    standalone: function () { return standalone; },
+    platform: function () { return isIOS ? (iosSafari ? 'ios-safari' : 'ios-other') : (/android/i.test(ua) ? 'android' : 'desktop'); },
+    canPrompt: function () { return !!ask; },
+    prompt: function () {
+      if (!ask) return Promise.resolve('unavailable');
+      var a = ask; ask = null; hideBar();
+      try { a.prompt(); } catch (x) { return Promise.resolve('unavailable'); }
+      return (a.userChoice || Promise.resolve({})).then(function (c) { if (c && c.outcome === 'accepted') ls('tbb_noinstall', '1'); return c && c.outcome || 'dismissed'; });
+    }
+  };
+  if (iosSafari && !blocked()) timer = setTimeout(show, DELAY_MS);
+
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault(); ask = e;
+    document.dispatchEvent(new Event('tbb:installable'));
     if (blocked() || bar) return;
     clearTimeout(timer);
     timer = setTimeout(show, Math.max(0, DELAY_MS - (Date.now() - loaded)));

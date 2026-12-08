@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get the app — The Brew Box</title>
+<link rel="manifest" href="manifest.webmanifest?v=2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Brew Box">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="description" content="Install The Brew Box app on your phone: order faster, keep your TBB card and points one tap away. Free, no app store needed.">
+<meta property="og:title" content="Get The Brew Box app">
+<meta property="og:description" content="Install The Brew Box on your phone in seconds. Free, no app store needed.">
+<meta property="og:image" content="https://thebrewbox.onrender.com/assets/img/og-image.jpg?v=3">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Brew Box motorcycle logo on dark green">
+<meta name="theme-color" content="#182D09">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF8F2}
+a{color:#3F6421}a:hover{color:#182D09}
+.tbb *{box-sizing:border-box}
+.tbb h1,.tbb h2,.tbb h3{font-family:'Fraunces',Georgia,serif;font-weight:500;letter-spacing:-0.015em;margin:0}
+.tbb p{margin:0}
+.navlink{color:#F5EEDF;text-decoration:none;font-size:15px;padding:12px 2px;opacity:.82;transition:opacity .3s ease}
+.navlink:hover{opacity:1;color:#FFFFFF}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 28px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.12em;text-decoration:none;transition:transform .4s ease}
+.btn:hover{transform:translateY(-2px)}
+.weave{background-color:#D9BF8F;background-image:url(assets/img/weave.jpg);background-size:360px 360px;background-repeat:repeat;background-position:center}
+.weave-dark{background-color:#1F3810;background-image:linear-gradient(rgba(24,45,9,.78),rgba(24,45,9,.78)),url(assets/img/weave.jpg);background-size:auto,360px 360px;background-repeat:repeat;background-position:center}
+.photo{position:relative;overflow:hidden}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cutimg{display:block;width:100%;height:auto;filter:drop-shadow(0 28px 26px rgba(0,0,0,.45))}
+.ph{position:relative;overflow:hidden}
+.ph-tag{position:absolute;left:14px;bottom:14px;display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(251,248,242,.94);color:#182D09;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.fade{animation:fadeUp 1.2s cubic-bezier(.2,.7,.2,1) both}
+@media (prefers-reduced-motion: reduce){.tbb *{animation:none !important;transition:none !important}}
+[hidden]{display:none !important}
+</style>
+
+<link rel="stylesheet" href="/assets/mfit.css?v=1">
+</head>
+<body>
+<div class="tbb" style="min-height: 100vh; background: #FBF8F2; color: #182D09; font-family: 'Manrope', system-ui, sans-serif; font-size: 16px; line-height: 1.6">
+
+  <style>
+.tbbhead{position:sticky;top:0;z-index:60;transition:box-shadow .3s ease,background-color .3s ease}
+.tbbhead>div{transition:min-height .3s ease,padding .3s ease}
+.tbbhead.scrolled{background:#182D09 !important;box-shadow:0 1px 0 rgba(217,191,143,.22)}
+.tbbhead.scrolled>div{min-height:64px !important;padding:8px 0 !important}
+html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
+@media (max-width:820px){
+.tbbhead>div{gap:8px 16px !important}
+.tbbhead .mainnav{order:3;width:100%;flex-wrap:nowrap !important;overflow-x:auto;gap:4px 22px !important;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tbbhead .mainnav::-webkit-scrollbar{display:none}
+.tbbhead .mainnav a{white-space:nowrap;flex:0 0 auto}
+.tbbhead .btn{padding:9px 14px !important;font-size:11px !important;letter-spacing:.08em !important}
+.tbbhead>div>a:first-child span{font-size:17px !important}
+.tbbhead>div>a:first-child svg{width:30px;height:30px}
+.tbbhead>div>a:first-child{gap:9px !important}
+}
+</style>
+<header class="tbbhead" style="background: #182D09; padding: 0 clamp(16px, 5vw, 72px)">
+    <div style="max-width: 1296px; margin: 0 auto; min-height: 84px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; padding: 12px 0">
+      <a href="index.html" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #F5EEDF">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="#F5EEDF" stroke-width="1.6" aria-hidden="true"><rect x="5" y="9" width="26" height="22" rx="3"></rect><path d="M5 15h26M12 9V5h12v4"></path><path d="M14 22c2-3 6-3 8 0"></path></svg>
+        <span style="font-family: 'Fraunces', Georgia, serif; font-size: 22px; letter-spacing: .06em; font-weight: 500">THE BREW BOX</span>
+      </a>
+      <nav class="mainnav" aria-label="Main" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px">
+        <a class="navlink" href="index.html">Home</a>
+        <a class="navlink" href="story.html">Our Story</a>
+        <a class="navlink" href="menu.html">Our Menu</a>
+        <a class="navlink" href="roots.html">Our Roots</a>
+        <a class="navlink" href="store.html">Our Store</a>
+        <a class="navlink" href="store.html#contact">Contact Us</a>
+      </nav>
+      <a class="btn" href="menu.html" style="background: #F5EEDF; color: #182D09">ORDER NOW</a>
+    </div>
+  </header>
+  <script>(function(){var h=document.querySelector('.tbbhead');if(!h)return;var r=document.documentElement;function fit(){r.style.setProperty('--hh',h.offsetHeight+'px')}function on(){var s=(window.scrollY||r.scrollTop)>24;if(s!==h.classList.contains('scrolled')){h.classList.toggle('scrolled',s);setTimeout(fit,320)}}window.addEventListener('scroll',on,{passive:true});window.addEventListener('resize',fit);fit();on();})();</script>
+  <style>
+  .ap-wrap{max-width:1100px;margin:0 auto;padding:clamp(28px,6vw,72px) clamp(16px,5vw,72px);display:flex;flex-direction:column;gap:28px}
+  .ap-hero{background:#182D09;color:#F5EEDF;border-radius:32px;padding:clamp(28px,5vw,56px);display:grid;grid-template-columns:auto 1fr;gap:clamp(20px,4vw,44px);align-items:center}
+  .ap-hero img{width:clamp(96px,18vw,168px);height:auto;border-radius:24%;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+  .ap-kick{font-size:12px;font-weight:700;letter-spacing:.2em;color:#D9BF8F}
+  .ap-hero h1{font-family:Fraunces,Georgia,serif;font-weight:500;font-size:clamp(32px,5vw,54px);line-height:1.05;margin:8px 0 10px}
+  .ap-hero p{color:rgba(245,238,223,.85);max-width:520px}
+  .ap-btn{display:inline-flex;align-items:center;gap:10px;margin-top:20px;background:#F5EEDF;color:#182D09;border:0;border-radius:999px;padding:16px 28px;font:800 14px Manrope,system-ui,sans-serif;letter-spacing:.08em;cursor:pointer;text-decoration:none}
+  .ap-btn[disabled]{opacity:.6;cursor:default}
+  .ap-note{margin-top:12px;font-size:13px;color:#C9D9A8}
+  .ap-perks{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+  .ap-perk{background:#FFFFFF;border-radius:22px;padding:20px 22px;display:flex;flex-direction:column;gap:6px}
+  .ap-perk b{font-size:16px;color:#182D09}.ap-perk span{font-size:14px;color:#4A3B2C}
+  .ap-steps{background:#FFFFFF;border-radius:28px;padding:clamp(22px,4vw,36px);display:flex;flex-direction:column;gap:14px}
+  .ap-steps h2{font-family:Fraunces,Georgia,serif;font-weight:500;font-size:clamp(24px,3vw,32px);color:#182D09}
+  .ap-tabs{display:flex;gap:8px;flex-wrap:wrap}
+  .ap-tabs button{border:1px solid #CDBF9F;background:#FBF8F2;color:#182D09;border-radius:999px;padding:9px 16px;font:700 13px Manrope,system-ui,sans-serif;cursor:pointer}
+  .ap-tabs button[aria-selected="true"]{background:#182D09;color:#F5EEDF;border-color:#182D09}
+  .ap-steps ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px;color:#2E2418;font-size:15.5px;line-height:1.5}
+  .ap-ico{display:inline-flex;vertical-align:-5px;width:22px;height:22px;border-radius:6px;background:#EFE6D3;align-items:center;justify-content:center;margin:0 2px}
+  .ap-qr{display:flex;gap:18px;align-items:center;background:#F5EEDF;border-radius:20px;padding:16px}
+  .ap-qr img{width:120px;height:120px;border-radius:10px;background:#fff;padding:6px}
+  .ap-ok{display:none;background:#E4ECD5;color:#182D09;border-radius:20px;padding:16px 18px;font-weight:700}
+  .in-app .ap-ok{display:block}.in-app .ap-btn,.in-app .ap-note{display:none}
+  @media (max-width:600px){.ap-hero{grid-template-columns:1fr;text-align:center;justify-items:center}.ap-hero p{margin:0 auto}.ap-qr{display:none}}
+  </style>
+  <main class="ap-wrap">
+    <section class="ap-hero">
+      <img src="assets/img/icon-512.png?v=2" alt="The Brew Box app icon" width="168" height="168">
+      <div>
+        <div class="ap-kick">FREE · NO APP STORE NEEDED</div>
+        <h1>The Brew Box, right on your phone.</h1>
+        <p>Install it once and it sits on your home screen like any app. Open it to order, check your TBB card and points, and find us in Jasaan.</p>
+        <button class="ap-btn" id="ap-install" type="button">INSTALL THE APP</button>
+        <div class="ap-note" id="ap-note">Takes 5 seconds. Uses almost no storage.</div>
+        <div class="ap-ok" id="ap-ok">You’re using the Brew Box app. Welcome home!</div>
+      </div>
+    </section>
+
+    <section class="ap-perks">
+      <div class="ap-perk"><b>Order in a few taps</b><span>Your favourites, sizes and notes, straight to our counter.</span></div>
+      <div class="ap-perk"><b>Your TBB card</b><span>Points, rewards and family in one place. Show it at the counter.</span></div>
+      <div class="ap-perk"><b>Opens full screen</b><span>No browser bars. Starts from your home screen icon.</span></div>
+      <div class="ap-perk"><b>Always up to date</b><span>Menu and prices update on their own. Nothing to download again.</span></div>
+    </section>
+
+    <section class="ap-steps" id="how">
+      <h2>How to install</h2>
+      <div class="ap-tabs" role="tablist">
+        <button type="button" role="tab" data-p="android" aria-selected="true">Android</button>
+        <button type="button" role="tab" data-p="ios" aria-selected="false">iPhone</button>
+      </div>
+      <ol data-for="android">
+        <li>Open <strong>thebrewbox.onrender.com</strong> in <strong>Chrome</strong>.</li>
+        <li>Tap <strong>Install the app</strong> above, then <strong>Install</strong>.</li>
+        <li>No button? Tap Chrome’s menu <span class="ap-ico" aria-hidden="true">⋮</span> at the top right, then <strong>Add to Home screen</strong> or <strong>Install app</strong>.</li>
+        <li>Find the Brew Box icon on your home screen and open it.</li>
+      </ol>
+      <ol data-for="ios" hidden>
+        <li>Open <strong>thebrewbox.onrender.com</strong> in <strong>Safari</strong>. Other iPhone browsers can’t install apps.</li>
+        <li>Tap the <strong>Share</strong> button <span class="ap-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#182D09" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span> at the bottom of the screen.</li>
+        <li>Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+        <li>Find the Brew Box icon on your home screen and open it.</li>
+      </ol>
+      <div class="ap-qr">
+        <img src="assets/img/qr-app.png" alt="QR code for the Get the app page">
+        <span><strong>On a computer?</strong><br>Scan this with your phone camera to open this page on your phone.</span>
+      </div>
+    </section>
+  </main>
+  <script>
+  (function () {
+    var btn = document.getElementById('ap-install'), note = document.getElementById('ap-note');
+    var tabs = document.querySelectorAll('.ap-tabs button');
+    function pick(p) {
+      tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.p === p)); });
+      document.querySelectorAll('.ap-steps ol').forEach(function (o) { o.hidden = o.dataset.for !== p; });
+    }
+    tabs.forEach(function (t) { t.addEventListener('click', function () { pick(t.dataset.p); }); });
+    function api() { return window.TBBInstall; }
+    function refresh() {
+      var a = api(); if (!a) return;
+      if (a.standalone()) { document.documentElement.classList.add('in-app'); return; }
+      var pf = a.platform();
+      if (pf.indexOf('ios') === 0) {
+        pick('ios'); btn.textContent = 'SHOW ME HOW';
+        note.textContent = pf === 'ios-safari' ? 'On iPhone, installing is done from Safari’s Share button.' : 'Open this page in Safari to install on iPhone.';
+      } else if (a.canPrompt()) { btn.textContent = 'INSTALL THE APP'; note.textContent = 'Takes 5 seconds. Uses almost no storage.'; }
+      else { btn.textContent = 'SHOW ME HOW'; note.textContent = pf === 'desktop' ? 'Best on your phone. Scan the QR code below.' : 'Use Chrome’s menu ⋮ → Add to Home screen.'; }
+    }
+    btn.addEventListener('click', function () {
+      var a = api();
+      if (a && a.canPrompt()) {
+        btn.disabled = true;
+        a.prompt().then(function (r) { btn.disabled = false; if (r === 'accepted') { note.textContent = 'Installed! Look for the Brew Box icon on your home screen.'; btn.hidden = true; } else refresh(); });
+      } else document.getElementById('how').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    document.addEventListener('tbb:installable', refresh);
+    window.addEventListener('appinstalled', function () { note.textContent = 'Installed! Look for the Brew Box icon on your home screen.'; btn.hidden = true; });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh); else refresh();
+    setTimeout(refresh, 400);
+  })();
+  </script>
+  <footer style="background: #10200A; color: #C9BFA8; padding: 32px clamp(16px, 5vw, 72px); font-size: 13px">
+    <div style="max-width: 1296px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px">
+      <span>© 2026 The Brew Box · Rooted in Mindanao. Made to Be Shared.</span>
+      <span style="display: flex; gap: 18px; align-items: center"><span style="font-style: italic">Only God. Always with purpose.</span><a href="account.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Brew Box Club</a><a href="app.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Get the app</a><a href="help.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Help &amp; Support</a><a href="admin.html" style="color: #8F9A7E; font-size: 12px; text-decoration: none">Back office</a></span>
+    </div>
+  </footer>
+</div>
+<script src="assets/config.js?v=202612081600"></script>
+<script src="assets/club.js?v=202612071640"></script>
+<script src="assets/passkey.js?v=202612071640"></script>
+<script src="assets/app.js?v=202612081830"></script>
+</body>
+</html>
