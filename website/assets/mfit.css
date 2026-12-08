@@ -1,0 +1,31 @@
+/* The Brew Box — phone fit: compact, nothing fills the whole screen */
+@media (max-width: 600px) {
+  /* two-up grids (home video cards, story photos) */
+  .m-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; }
+  .m-grid2 > * { border-radius: 18px !important; }
+  /* swipe rows: one card plus a peek of the next */
+  .m-swipe { display: flex !important; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px !important;
+    margin: 0 calc(-1 * clamp(16px, 5vw, 72px)); padding: 2px clamp(16px, 5vw, 72px) 8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .m-swipe::-webkit-scrollbar { display: none; }
+  .m-swipe > * { flex: 0 0 74%; min-width: 0; scroll-snap-align: start; }
+  .m-swipe h3 { font-size: 20px !important; }
+  .m-swipe p { font-size: 14px !important; }
+  .m-swipe .ph { aspect-ratio: 1 / 1 !important; }
+  .m-swipe > a > div:last-child { padding: 16px 18px 18px !important; }
+  .m-swipe .photo { aspect-ratio: 4 / 3 !important; height: auto !important; }
+  /* big single photos stay under half a screen */
+  .photo { max-height: 46vh; min-height: 0 !important; }
+  .m-grid2 .photo { max-height: none; }
+  /* menu: two products per row */
+  #grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; }
+  #grid .pcard { border-radius: 16px; }
+  #grid .pcard > div:last-child { padding: 10px 12px 12px !important; gap: 3px !important; }
+  #grid .pcard > div:last-child > span:first-child { font-size: 15.5px !important; }
+  #grid .pcard > div:last-child > span:nth-child(2) { font-size: 12px !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #grid .pcard > div:last-child > div { padding-top: 6px !important; font-size: 13.5px; }
+  #grid .pcard > div:last-child > div > span:last-child { width: 30px !important; height: 30px !important; font-size: 18px !important; }
+  #grid .pcard .vmedia > div:not(.soldout) { top: 8px !important; left: 8px !important; font-size: 9px !important; padding: 4px 8px !important; }
+}
+/* dialogs always sit above the sticky header */
+#detail.scrim { z-index: 80 !important; }
+#checkout.scrim { z-index: 85 !important; }
