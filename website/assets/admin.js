@@ -38,17 +38,49 @@
       me = session.user;
       sb.from('admins').select('*').eq('user_id', me.id).maybeSingle().then(function (r) {
         if (!r.data) { show('v-login'); $('login-err').textContent = 'This account has no back-office access.'; $('login-err').hidden = false; sb.auth.signOut(); return; }
+        if (r.data.active === false) { show('v-login'); $('login-err').textContent = 'This login has been switched off by the owner.'; $('login-err').hidden = false; sb.auth.signOut(); return; }
         if (r.data.must_change_password) return show('v-pass');
+        acct = r.data;
         $('me-email').textContent = me.email; $('me-email-2').textContent = me.email;
-        show('v-app'); tab(location.hash.replace('#', '') || 'orders');
-        loadOrders(); loadProducts(); loadSettings(); loadPayment(); loadClub(); subscribe(); if (window.TBBSupport) window.TBBSupport.badge();
+        $('me-role').textContent = acct.role === 'owner' ? 'Owner (full access)' : (ROLE_NAME[acct.role] || 'Staff') + ' · ' + (acct.perms || []).map(function (k) { return AREAS[k] ? AREAS[k][0] : k; }).join(', ');
+        applyAccess();
+        show('v-app'); tab(location.hash.replace('#', '') || firstTab());
+        if (can('orders') || can('backdate')) { loadOrders(); subscribe(); }
+        loadProducts(); loadSettings();
+        if (isOwner()) { loadPayment(); loadTeam(); }
+        if (can('customers') || can('exports')) { loadClub(); if (window.TBBSupport) window.TBBSupport.badge(); }
       });
     });
   }
 
+  /* ---------- access ---------- */
+  var acct = null;
+  var AREAS = {
+    orders: ['Live orders', 'See orders, update status, mark paid'],
+    backdate: ['Past orders', 'Add backdated orders with the calendar'],
+    menu: ['Menu & prices', 'Edit products, prices, sold-out'],
+    customers: ['Customers & points', 'Members, points, store visits, points rules'],
+    store: ['Store settings', 'Ordering on/off, dine-in, take-out, payment options'],
+    exports: ['CSV exports', 'Download orders and customers']
+  };
+  var ROLE_NAME = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', marketing: 'Marketing', custom: 'Custom' };
+  var PRESETS = { manager: ['orders', 'backdate', 'menu', 'store', 'customers', 'exports'], cashier: ['orders'], marketing: ['customers', 'exports'], custom: [] };
+  function isOwner() { return !!acct && acct.role === 'owner'; }
+  function can(p) { return isOwner() || (!!acct && (acct.perms || []).indexOf(p) >= 0); }
+  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
+  function allowed(name) { return TABNEED[name] ? TABNEED[name]() : false; }
+  function firstTab() { var order = ['orders', 'customers', 'support', 'menu', 'store', 'payments', 'team', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
+  function applyAccess() {
+    Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.hidden = !allowed(b.dataset.tab); });
+    var hide = function (id, yes) { var el = $(id); if (el) el.hidden = !!yes; };
+    hide('past-open', !can('backdate')); hide('o-export', !can('exports')); hide('c-export', !can('exports'));
+    document.body.classList.toggle('no-orders-edit', !can('orders'));
+    document.body.classList.toggle('no-cust-edit', !can('customers'));
+  }
+
   /* ---------- tabs ---------- */
   function tab(name) {
-    if (!$('t-' + name)) name = 'orders';
+    if (!$('t-' + name) || !allowed(name)) name = firstTab();
     Array.prototype.forEach.call(document.querySelectorAll('.tabpanel'), function (p) { p.hidden = p.id !== 't-' + name; });
     Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.setAttribute('aria-current', String(b.dataset.tab === name)); });
     history.replaceState(null, '', '#' + name);
@@ -675,4 +707,103 @@
     $('s-done').addEventListener('change', load);
     return { load: load, badge: badge };
   })();
+  /* ---------- team (owner) ---------- */
+  var team = [];
+  function areaBoxes(el, picked, prefix) {
+    el.innerHTML = Object.keys(AREAS).map(function (k) {
+      return '<label class="area"><input type="checkbox" data-area="' + k + '" id="' + prefix + k + '"' + (picked.indexOf(k) >= 0 ? ' checked' : '') + '><span><strong>' + esc(AREAS[k][0]) + '</strong><small>' + esc(AREAS[k][1]) + '</small></span></label>';
+    }).join('');
+  }
+  function picked(el) { return Array.prototype.filter.call(el.querySelectorAll('input[data-area]'), function (i) { return i.checked; }).map(function (i) { return i.dataset.area; }); }
+  function sameSet(a, b) { return a.length === b.length && a.every(function (x) { return b.indexOf(x) >= 0; }); }
+  function roleFor(perms, current) { for (var r in PRESETS) if (r !== 'custom' && sameSet(perms, PRESETS[r])) return r; return current === 'custom' || !PRESETS[current] || !sameSet(perms, PRESETS[current]) ? 'custom' : current; }
+  if ($('tm-form')) {
+    areaBoxes($('tm-areas'), PRESETS.manager, 'tm-a-');
+    $('tm-role').addEventListener('change', function () { if ($('tm-role').value !== 'custom') areaBoxes($('tm-areas'), PRESETS[$('tm-role').value], 'tm-a-'); });
+    $('tm-areas').addEventListener('change', function () { $('tm-role').value = roleFor(picked($('tm-areas')), $('tm-role').value); });
+    $('tm-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var err = $('tm-err'); err.hidden = true;
+      var body = { name: $('tm-name').value.trim(), email: $('tm-email').value.trim(), role: $('tm-role').value, perms: picked($('tm-areas')) };
+      if (!body.name) { err.textContent = 'Enter the person’s name.'; err.hidden = false; return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(body.email)) { err.textContent = 'Enter a valid email address.'; err.hidden = false; return; }
+      if (!body.perms.length) { err.textContent = 'Tick at least one area.'; err.hidden = false; return; }
+      var btn = $('tm-create'); btn.disabled = true; btn.textContent = 'CREATING…';
+      api('team_create', body).then(function (d) {
+        btn.disabled = false; btn.textContent = 'CREATE LOGIN';
+        if (d.error) { err.textContent = d.error; err.hidden = false; return; }
+        $('tm-name').value = ''; $('tm-email').value = '';
+        showSecret('Login ready for ' + body.name, d.email, d.temp_password);
+        loadTeam();
+      }).catch(function () { btn.disabled = false; btn.textContent = 'CREATE LOGIN'; err.textContent = 'Could not reach the server. Try again.'; err.hidden = false; });
+    });
+    $('tm-copy').addEventListener('click', function () {
+      var txt = 'The Brew Box back office\nLink: https://thebrewbox.onrender.com/admin.html\nEmail: ' + $('tm-r-email').textContent + '\nTemporary password: ' + $('tm-r-pass').textContent + '\nYou will set your own password when you first sign in.';
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast('Copied. Send it to them privately.'); }, function () { toast('Select the password and copy it by hand.', true); });
+    });
+    $('tm-done').addEventListener('click', function () { $('tm-result').hidden = true; $('tm-r-pass').textContent = ''; });
+  }
+  function showSecret(title, email, pass) { $('tm-r-title').textContent = title; $('tm-r-email').textContent = email; $('tm-r-pass').textContent = pass; $('tm-result').hidden = false; $('tm-result').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  function loadTeam() {
+    if (!isOwner() || !$('tm-list')) return;
+    api('team_list').then(function (d) { if (d.error) { $('tm-list').innerHTML = '<p class="err">' + esc(d.error) + '</p>'; return; } team = d.team || []; drawTeam(); });
+  }
+  function drawTeam() {
+    $('tm-list').innerHTML = team.map(function (m) {
+      var owner = m.role === 'owner';
+      var status = owner ? '<span class="pill ok">OWNER</span>' : m.active === false ? '<span class="pill bad">SWITCHED OFF</span>' : m.must_change_password ? '<span class="pill wait">WAITING FOR FIRST SIGN-IN</span>' : '<span class="pill ok">ACTIVE</span>';
+      var chips = owner ? '<span class="chip">Everything, including payments and team</span>' : (m.perms || []).map(function (k) { return '<span class="chip">' + esc(AREAS[k] ? AREAS[k][0] : k) + '</span>'; }).join('');
+      var seen = m.last_sign_in_at ? 'Last sign-in ' + new Date(m.last_sign_in_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never signed in';
+      return '<div class="tm" data-id="' + m.user_id + '">' +
+        '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><strong style="font-size:16px">' + esc(m.name || m.email) + '</strong> <span style="color:#6B5A45;font-size:13px">' + esc(ROLE_NAME[m.role] || m.role) + '</span><div style="font-size:13px;color:#4A3B2C">' + esc(m.email) + ' · ' + seen + '</div></div>' + status + '</div>' +
+        '<div>' + chips + '</div>' +
+        (owner ? '' : '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn" data-act="edit" type="button">EDIT ACCESS</button><button class="abtn" data-act="reset" type="button">NEW TEMPORARY PASSWORD</button><button class="abtn ghost" data-act="toggle" type="button">' + (m.active === false ? 'SWITCH ON' : 'SWITCH OFF') + '</button><button class="abtn ghost" data-act="remove" type="button" style="color:#8A2A14">REMOVE</button></div>' +
+          '<div class="tm-edit" hidden style="display:flex;flex-direction:column;gap:10px;background:#FBF8F2;border-radius:14px;padding:14px"><div class="grid2"><div class="field"><label>Name</label><input data-f="name" maxlength="60" value="' + esc(m.name || '') + '"></div><div class="field"><label>Role</label><select data-f="role">' + ['manager', 'cashier', 'marketing', 'custom'].map(function (r) { return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_NAME[r] + '</option>'; }).join('') + '</select></div></div><div class="areas" data-f="areas"></div><div style="display:flex;gap:8px"><button class="abtn primary" data-act="save" type="button">SAVE ACCESS</button><button class="abtn ghost" data-act="cancel" type="button">CANCEL</button></div></div>') +
+        '</div>';
+    }).join('') || '<p style="color:#6B5A45">No one yet.</p>';
+    Array.prototype.forEach.call($('tm-list').querySelectorAll('.tm-edit'), function (ed) {
+      var id = ed.closest('.tm').dataset.id, m = team.filter(function (x) { return x.user_id === id; })[0];
+      var box = ed.querySelector('[data-f="areas"]'); areaBoxes(box, m.perms || [], 'e-' + id.slice(0, 8) + '-');
+      var sel = ed.querySelector('[data-f="role"]');
+      sel.addEventListener('change', function () { if (sel.value !== 'custom') areaBoxes(box, PRESETS[sel.value], 'e-' + id.slice(0, 8) + '-'); });
+      box.addEventListener('change', function () { sel.value = roleFor(picked(box), sel.value); });
+    });
+  }
+  if ($('tm-list')) $('tm-list').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-act]'); if (!b) return;
+    var row = b.closest('.tm'), id = row.dataset.id, m = team.filter(function (x) { return x.user_id === id; })[0], ed = row.querySelector('.tm-edit');
+    var who = m.name || m.email, act = b.dataset.act;
+    var done = function (d, msg) { if (d.error) { toast(d.error, true); return false; } if (msg) toast(msg); loadTeam(); return true; };
+    if (act === 'edit') { ed.hidden = false; return; }
+    if (act === 'cancel') { ed.hidden = true; return; }
+    if (act === 'save') {
+      var perms = picked(ed.querySelector('[data-f="areas"]'));
+      if (!perms.length) { toast('Tick at least one area, or switch the person off instead.', true); return; }
+      b.disabled = true;
+      api('team_update', { user_id: id, name: ed.querySelector('[data-f="name"]').value.trim(), role: ed.querySelector('[data-f="role"]').value, perms: perms }).then(function (d) { b.disabled = false; done(d, 'Access saved for ' + who + '. It applies right away.'); });
+      return;
+    }
+    if (act === 'toggle') {
+      var on = m.active === false;
+      if (!on && !confirmIn(row, 'Switch off ' + who + '? They are locked out right away. You can switch them back on later.', b)) return;
+      api('team_update', { user_id: id, active: on }).then(function (d) { done(d, on ? who + ' can sign in again.' : who + ' is switched off.'); });
+      return;
+    }
+    if (act === 'reset') {
+      if (!confirmIn(row, 'Make a new temporary password for ' + who + '? Their old password stops working.', b)) return;
+      api('team_reset', { user_id: id }).then(function (d) { if (done(d)) showSecret('New temporary password for ' + who, d.email, d.temp_password); });
+      return;
+    }
+    if (act === 'remove') {
+      if (!confirmIn(row, 'Remove ' + who + ' and delete their login for good? Orders they handled stay in your records.', b)) return;
+      api('team_remove', { user_id: id }).then(function (d) { done(d, who + ' was removed.'); });
+    }
+  });
+  // two-tap confirm: first tap arms the button, second tap within 4 s runs it (no browser dialogs)
+  function confirmIn(row, msg, b) {
+    if (b.dataset.armed === '1') { b.dataset.armed = ''; return true; }
+    b.dataset.armed = '1'; var old = b.textContent; b.textContent = 'TAP AGAIN TO CONFIRM'; toast(msg);
+    setTimeout(function () { if (b.dataset.armed === '1') { b.dataset.armed = ''; b.textContent = old; } }, 4000);
+    return false;
+  }
 })();

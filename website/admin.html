@@ -67,6 +67,15 @@ code{background:#F5EEDF;border-radius:8px;padding:2px 6px;font-size:13px;word-br
 .auth{min-height:100vh;display:grid;place-items:center;padding:24px;background:#182D09}
 .auth .card{width:100%;max-width:420px;display:flex;flex-direction:column;gap:16px}
 ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;color:#4A3B2C}
+.areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
+.area{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid #E6D7BC;border-radius:12px;cursor:pointer;font-size:14px}
+.area input{width:20px;height:20px;accent-color:#182D09;margin-top:1px;flex:none}
+.area small{display:block;color:#6B5A45;font-size:12.5px}
+.chip{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:#EFE6D3;color:#4A3B2C;margin:2px 4px 2px 0}
+.tm{border-top:1px solid #EFE6D3;padding:14px 0;display:flex;flex-direction:column;gap:10px}
+.tm:first-child{border-top:0}
+.no-orders-edit #orders button{display:none}
+.secret{font-family:ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.06em;background:#F5EEDF;border-radius:12px;padding:10px 14px;word-break:break-all}
 </style>
 </head>
 <body>
@@ -111,6 +120,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
       <button class="tabbtn" data-tab="store" type="button">Store settings</button>
       <button class="tabbtn" data-tab="payments" type="button">Payments (Maya · GCash)</button>
+      <button class="tabbtn" data-tab="team" type="button">Team</button>
       <button class="tabbtn" data-tab="account" type="button">Account</button>
     </nav></div>
   </header>
@@ -317,11 +327,41 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
     </section>
 
+
+    <!-- Team -->
+    <section id="t-team" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:20px;max-width:900px">
+      <div class="card" style="display:flex;flex-direction:column;gap:14px">
+        <h2 style="font-size:28px">Team</h2>
+        <p style="color:#4A3B2C">Give each person their own login. They only see and change the areas you tick, and the database blocks the rest. Payment keys and this Team page stay with you, the owner.</p>
+        <form id="tm-form" novalidate style="display:flex;flex-direction:column;gap:14px;border-top:1px solid #EFE6D3;padding-top:16px">
+          <h3 style="font-size:20px">Add a person</h3>
+          <div class="grid2">
+            <div class="field"><label for="tm-name">Name</label><input id="tm-name" maxlength="60" autocomplete="off" placeholder="e.g. Rhoyd"></div>
+            <div class="field"><label for="tm-email">Email (their login)</label><input id="tm-email" type="email" autocomplete="off" placeholder="name@example.com"></div>
+            <div class="field"><label for="tm-role">Role</label><select id="tm-role"><option value="manager">Manager</option><option value="cashier">Cashier</option><option value="marketing">Marketing</option><option value="custom">Custom</option></select></div>
+          </div>
+          <div><span class="flabel">What they can do</span><div class="areas" id="tm-areas" style="margin-top:8px"></div></div>
+          <span class="err" id="tm-err" hidden></span>
+          <div><button class="btn" id="tm-create" type="submit">CREATE LOGIN</button></div>
+        </form>
+        <div id="tm-result" hidden style="background:#E4ECD5;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px">
+          <strong id="tm-r-title">Login ready</strong>
+          <p style="font-size:14px">Give these to <strong id="tm-r-email"></strong>. They sign in at <code>thebrewbox.onrender.com/admin.html</code> and must choose their own password right away. This temporary password is shown only once.</p>
+          <div class="secret" id="tm-r-pass"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn primary" id="tm-copy" type="button">COPY LOGIN DETAILS</button><button class="abtn ghost" id="tm-done" type="button">DONE</button></div>
+        </div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:4px">
+        <h3 style="font-size:20px;padding-bottom:6px">People with access</h3>
+        <div id="tm-list"><p style="color:#6B5A45">Loading…</p></div>
+      </div>
+    </section>
+
     <!-- Account -->
     <section id="t-account" class="tabpanel" hidden>
       <div class="card" style="max-width:520px;display:flex;flex-direction:column;gap:14px">
         <h2 style="font-size:28px">Account</h2>
-        <p style="color:#4A3B2C">Signed in as <strong id="me-email-2"></strong>. Bookmark this page: <code>thebrewbox.onrender.com/admin.html</code></p>
+        <p style="color:#4A3B2C">Signed in as <strong id="me-email-2"></strong> · <span id="me-role"></span>. Bookmark this page: <code>thebrewbox.onrender.com/admin.html</code></p>
         <button class="abtn ghost" type="button" onclick="document.getElementById('v-app').hidden=true;document.getElementById('v-pass').hidden=false">CHANGE PASSWORD</button>
         <button class="abtn signout" type="button">SIGN OUT</button>
       </div>
@@ -332,6 +372,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 
 <script src="assets/supabase-2.45.4.js?v=202612071640"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612071640"></script>
+<script src="assets/admin.js?v=202612081630"></script>
 </body>
 </html>

@@ -13,10 +13,101 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(jwt);
     if (!u?.user) return json(req, { error: "Please sign in again." }, 401);
-    const { data: isAdmin } = await db.from("admins").select("user_id").eq("user_id", u.user.id).maybeSingle();
-    if (!isAdmin) return json(req, { error: "This account has no back-office access." }, 403);
+    const { data: meRow } = await db.from("admins").select("*").eq("user_id", u.user.id).maybeSingle();
+    if (!meRow || meRow.active === false) return json(req, { error: "This account has no back-office access." }, 403);
+    const isOwner = meRow.role === "owner";
 
     const b = await req.json().catch(() => ({}));
+
+    /* ---------- team (owner only) ---------- */
+    if (String(b.action || "").startsWith("team_")) {
+      if (!isOwner) return json(req, { error: "Only the owner can manage the team." }, 403);
+      const PRESETS: Record<string, string[]> = {
+        manager: ["orders", "backdate", "menu", "store", "customers", "exports"],
+        cashier: ["orders"],
+        marketing: ["customers", "exports"],
+      };
+      const ALLOWED = ["orders", "backdate", "menu", "customers", "store", "exports"];
+      const cleanPerms = (role: string, perms: unknown) => {
+        const list = Array.isArray(perms) ? perms.map(String) : PRESETS[role] || [];
+        return [...new Set(list.filter((x) => ALLOWED.includes(x)))];
+      };
+      const cleanRole = (r: unknown) => (["manager", "cashier", "marketing", "custom"].includes(String(r)) ? String(r) : "custom");
+      const tempPass = () => {
+        const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+        const bytes = crypto.getRandomValues(new Uint8Array(14));
+        let out = ""; for (const x of bytes) out += abc[x % abc.length];
+        return out.slice(0, 5) + "-" + out.slice(5, 10) + "-" + out.slice(10);
+      };
+      const target = async (id: string) => {
+        const { data } = await db.from("admins").select("*").eq("user_id", id).maybeSingle();
+        if (!data) throw new Error("That team member no longer exists.");
+        if (data.role === "owner") throw new Error("The owner account can’t be changed here.");
+        return data;
+      };
+
+      if (b.action === "team_list") {
+        const { data, error } = await db.from("admins").select("user_id,email,name,role,perms,active,must_change_password,created_at").order("created_at");
+        if (error) throw error;
+        const out = [];
+        for (const r of data || []) {
+          const { data: au } = await db.auth.admin.getUserById(r.user_id);
+          out.push({ ...r, last_sign_in_at: au?.user?.last_sign_in_at || null, me: r.user_id === u.user.id });
+        }
+        return json(req, { team: out, presets: PRESETS });
+      }
+
+      if (b.action === "team_create") {
+        const email = String(b.email || "").trim().toLowerCase();
+        const name = String(b.name || "").trim().slice(0, 60);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(req, { error: "Enter a valid email address." }, 422);
+        if (!name) return json(req, { error: "Enter the person’s name." }, 422);
+        const role = cleanRole(b.role), perms = cleanPerms(role, b.perms);
+        if (!perms.length) return json(req, { error: "Tick at least one area this person can work on." }, 422);
+        const { data: dupe } = await db.from("admins").select("user_id").eq("email", email).maybeSingle();
+        if (dupe) return json(req, { error: "That email is already on the team." }, 409);
+        const password = tempPass();
+        const { data: cu, error: ce } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name } });
+        if (ce) return json(req, { error: /already/i.test(ce.message) ? "That email already has an account here. Use a different email for this staff login." : ce.message }, 409);
+        const { error: ie } = await db.from("admins").insert({ user_id: cu.user!.id, email, name, role, perms, active: true, must_change_password: true, created_by: u.user.id });
+        if (ie) { await db.auth.admin.deleteUser(cu.user!.id); throw ie; }
+        return json(req, { ok: true, email, temp_password: password });
+      }
+
+      if (b.action === "team_update") {
+        const t = await target(String(b.user_id));
+        const role = b.role ? cleanRole(b.role) : t.role;
+        const perms = b.perms ? cleanPerms(role, b.perms) : t.perms;
+        if (!perms.length) return json(req, { error: "Tick at least one area, or switch the person off instead." }, 422);
+        const upd: Record<string, unknown> = { role, perms };
+        if (typeof b.name === "string" && b.name.trim()) upd.name = b.name.trim().slice(0, 60);
+        if (typeof b.active === "boolean") upd.active = b.active;
+        const { error } = await db.from("admins").update(upd).eq("user_id", t.user_id);
+        if (error) throw error;
+        return json(req, { ok: true });
+      }
+
+      if (b.action === "team_reset") {
+        const t = await target(String(b.user_id));
+        const password = tempPass();
+        const { error } = await db.auth.admin.updateUserById(t.user_id, { password });
+        if (error) throw error;
+        await db.from("admins").update({ must_change_password: true }).eq("user_id", t.user_id);
+        return json(req, { ok: true, email: t.email, temp_password: password });
+      }
+
+      if (b.action === "team_remove") {
+        const t = await target(String(b.user_id));
+        const { error } = await db.from("admins").delete().eq("user_id", t.user_id);
+        if (error) throw error;
+        await db.auth.admin.deleteUser(t.user_id);
+        return json(req, { ok: true });
+      }
+      return json(req, { error: "Unknown action" }, 400);
+    }
+
+    /* ---------- payment keys (owner only) ---------- */
+    if (!isOwner) return json(req, { error: "Only the owner can see or change payment settings." }, 403);
     const ps = await paySettings(db);
     const view = (p: typeof ps) => ({ env: p.env, public_key: p.public_key, secret_key_masked: mask(p.secret_key), has_secret: !!p.secret_key, shared_test_keys: p.public_key === SHARED_SANDBOX_PK, webhook_url: WEBHOOK, webhook_registered_at: p.webhook_registered_at,
       gcash: { secret_masked: mask(p.xendit_secret_key), has_secret: !!p.xendit_secret_key, has_token: !!p.xendit_callback_token, mode: !p.xendit_secret_key ? null : p.xendit_secret_key.startsWith("xnd_production_") ? "live" : "test", webhook_url: XWEBHOOK } });
