@@ -1,4 +1,4 @@
-import { admin, json, cors, mayaBase, basic, paySettings } from "./shared.ts";
+import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup } from "./shared.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
@@ -102,6 +102,67 @@ Deno.serve(async (req) => {
         if (error) throw error;
         await db.auth.admin.deleteUser(t.user_id);
         return json(req, { ok: true });
+      }
+      return json(req, { error: "Unknown action" }, 400);
+    }
+
+
+    /* ---------- settlement: payment ledger + discrepancy check (owner, or staff with CSV exports) ---------- */
+    if (String(b.action || "").startsWith("settlement_")) {
+      const canSee = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("exports"));
+      if (!canSee) return json(req, { error: "You don’t have access to the settlement log." }, 403);
+      if (b.action === "settlement_list") {
+        const from = new Date(String(b.from || "")), to = new Date(String(b.to || ""));
+        if (isNaN(+from) || isNaN(+to) || to <= from) return json(req, { error: "Pick a valid date range." }, 422);
+        if (+to - +from > 400 * 864e5) return json(req, { error: "Pick a range of about a year or less." }, 422);
+        const { data: rows, error } = await db.from("orders")
+          .select("id,ref,created_at,customer_name,phone,total,payment_method,payment_status,gateway,paid_with,pay_ref,maya_payment_id,maya_fund_source,xendit_charge_id,gateway_receipt,paid_amount,paid_at,checkout_opened_at,recheck_at,maya_error,is_test,entry_source,pay_terms_version,pay_terms_at,status")
+          .gte("created_at", from.toISOString()).lt("created_at", to.toISOString()).order("created_at", { ascending: false }).limit(3000);
+        if (error) throw error;
+        const refs = (rows || []).map((r: any) => r.ref);
+        const hooks: Record<string, any[]> = {};
+        for (let i = 0; i < refs.length; i += 300) {
+          const { data: ev } = await db.from("webhook_events").select("received_at,event_name,rrn,payload").in("rrn", refs.slice(i, i + 300));
+          for (const e of ev || []) (hooks[e.rrn] ||= []).push(e);
+        }
+        const refCount: Record<string, number> = {};
+        for (const r of rows || []) if (r.pay_ref) refCount[r.pay_ref] = (refCount[r.pay_ref] || 0) + 1;
+        const now = Date.now();
+        const out = (rows || []).map((r: any) => {
+          const ev = (hooks[r.ref] || []).sort((a, b) => String(b.received_at).localeCompare(String(a.received_at)));
+          const okEv = ev.find((e) => /SUCCESS|SUCCEEDED|PAID/i.test(e.event_name || "") || e.payload?.isPaid === true || e.payload?.data?.status === "SUCCEEDED");
+          const evAmt = okEv ? Number(okEv.payload?.amount ?? okEv.payload?.totalAmount?.value ?? okEv.payload?.data?.capture_amount ?? okEv.payload?.data?.charge_amount ?? NaN) : NaN;
+          const evRef = okEv ? (okEv.payload?.receiptNumber || okEv.payload?.data?.id || null) : null;
+          const flags: string[] = [];
+          const age = (now - +new Date(r.created_at)) / 60000;
+          const online = r.payment_method === "online";
+          if (r.is_test) flags.push("test");
+          if (online && r.payment_status === "pending" && age > 30) flags.push("stuck_pending");
+          if (online && ["failed", "expired", "cancelled"].includes(r.payment_status)) flags.push("failed");
+          if (okEv && r.payment_status !== "paid") flags.push("paid_at_gateway_not_marked");
+          const amt = Number.isFinite(evAmt) ? Math.round(evAmt) : r.paid_amount;
+          if (r.payment_status === "paid" && amt != null && amt !== r.total) flags.push("amount_mismatch");
+          if (online && r.payment_status === "paid" && !(r.maya_payment_id || r.xendit_charge_id)) flags.push("no_gateway_reference");
+          if (r.pay_ref && refCount[r.pay_ref] > 1) flags.push("duplicate_reference");
+          if (r.paid_with === "qrph" && r.payment_status !== "paid" && age > 120 && r.status !== "cancelled") flags.push("qr_not_verified");
+          return { ...r, gateway_amount: amt ?? null, webhook_receipt: evRef, webhook_events: ev.length, last_webhook: ev[0]?.event_name || null, last_webhook_at: ev[0]?.received_at || null, flags };
+        });
+        return json(req, { rows: out, env: (await paySettings(db)).env });
+      }
+      if (b.action === "settlement_recheck") {
+        const { data: o } = await db.from("orders").select("*").eq("ref", String(b.ref || "")).maybeSingle();
+        if (!o) return json(req, { error: "Order not found." }, 404);
+        if (o.payment_method !== "online") return json(req, { error: "This order wasn’t paid through Maya or GCash. Check the reference in your Maya app instead." }, 422);
+        const look = await gatewayLookup(db, o);
+        let after = o;
+        if (o.payment_status !== "paid" && o.payment_status !== "refunded") after = (await syncOrder(db, o.ref)) || o;
+        else if (look.found) {
+          const upd: Record<string, unknown> = { recheck_at: new Date().toISOString() };
+          if (look.amount != null) upd.paid_amount = look.amount;
+          if (look.receipt) upd.gateway_receipt = String(look.receipt).slice(0, 60);
+          const { data: o2 } = await db.from("orders").update(upd).eq("id", o.id).select().single(); after = o2 || o;
+        }
+        return json(req, { gateway: look, order: { ref: after.ref, payment_status: after.payment_status, paid_amount: after.paid_amount, gateway_receipt: after.gateway_receipt, total: after.total } });
       }
       return json(req, { error: "Unknown action" }, 400);
     }

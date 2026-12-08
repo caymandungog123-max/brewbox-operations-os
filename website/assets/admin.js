@@ -67,9 +67,9 @@
   var PRESETS = { manager: ['orders', 'backdate', 'menu', 'store', 'customers', 'exports'], cashier: ['orders'], marketing: ['customers', 'exports'], custom: [] };
   function isOwner() { return !!acct && acct.role === 'owner'; }
   function can(p) { return isOwner() || (!!acct && (acct.perms || []).indexOf(p) >= 0); }
-  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
+  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
   function allowed(name) { return TABNEED[name] ? TABNEED[name]() : false; }
-  function firstTab() { var order = ['orders', 'customers', 'support', 'menu', 'store', 'payments', 'team', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
+  function firstTab() { var order = ['orders', 'customers', 'support', 'menu', 'store', 'settle', 'payments', 'team', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
   function applyAccess() {
     Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.hidden = !allowed(b.dataset.tab); });
     var hide = function (id, yes) { var el = $(id); if (el) el.hidden = !!yes; };
@@ -85,6 +85,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.setAttribute('aria-current', String(b.dataset.tab === name)); });
     history.replaceState(null, '', '#' + name);
     if (name === 'support' && window.TBBSupport) window.TBBSupport.load();
+    if (name === 'settle' && !stLoaded) { stLoaded = true; stQuick('7'); }
   }
   Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.addEventListener('click', function () { tab(b.dataset.tab); }); });
 
@@ -805,5 +806,103 @@
     b.dataset.armed = '1'; var old = b.textContent; b.textContent = 'TAP AGAIN TO CONFIRM'; toast(msg);
     setTimeout(function () { if (b.dataset.armed === '1') { b.dataset.armed = ''; b.textContent = old; } }, 4000);
     return false;
+  }
+
+  /* ---------- settlement (owner / CSV-export staff) ---------- */
+  var stRows = [], stFilter = 'all', stLoaded = false, peso = T.peso;
+  var FLAG = {
+    stuck_pending: ['Stuck pending', 'Customer opened Maya/GCash over 30 min ago and no result came back. Press Recheck.'],
+    failed: ['Failed at bank', 'The bank or wallet declined or the payment expired. See the error.'],
+    paid_at_gateway_not_marked: ['Paid but not marked', 'Maya/GCash reported success but the order is not Paid. Press Recheck.'],
+    amount_mismatch: ['Amount mismatch', 'The amount received is different from the order total.'],
+    no_gateway_reference: ['No reference', 'Marked paid online but there is no Maya/GCash transaction ID.'],
+    duplicate_reference: ['Duplicate reference', 'The same InstaPay reference was used on more than one order.'],
+    qr_not_verified: ['QR not verified', 'Customer sent an InstaPay reference over 2 hours ago and nobody marked it paid. Check your Maya app.'],
+    test: ['Test', 'Test-mode payment, no real money.']
+  };
+  function method(r) {
+    if (r.paid_with === 'qrph' && r.payment_method === 'cash') return 'InstaPay QR';
+    if (r.gateway === 'xendit') return 'GCash';
+    if (r.payment_method === 'online') { var f = String(r.maya_fund_source || r.paid_with || '').toLowerCase(); return 'Maya' + (/card|visa|master/.test(f) ? ' · card' : /qr/.test(f) ? ' · QR Ph' : /wallet|maya/.test(f) ? ' · wallet' : ''); }
+    return r.paid_with === 'card' ? 'Card (counter)' : 'Cash';
+  }
+  function mkey(r) { var m = method(r); return /^Maya/.test(m) ? 'maya' : m === 'GCash' ? 'gcash' : m === 'InstaPay QR' ? 'qr' : 'cash'; }
+  function refs(r) { return [r.maya_payment_id && 'Maya ID ' + r.maya_payment_id, r.gateway_receipt && r.gateway_receipt !== r.xendit_charge_id && 'Receipt ' + r.gateway_receipt, r.webhook_receipt && r.webhook_receipt !== r.gateway_receipt && 'Receipt ' + r.webhook_receipt, r.xendit_charge_id && 'GCash ' + r.xendit_charge_id, r.pay_ref && 'InstaPay ' + r.pay_ref].filter(Boolean); }
+  function d0(d) { return new Date(d.getTime() + 8 * 3600e3).toISOString().slice(0, 10); }
+  function stQuick(q) {
+    var now = new Date(Date.now() + 8 * 3600e3), y = now.getUTCFullYear(), m = now.getUTCMonth(), from, to = d0(new Date());
+    if (q === 'today') from = to;
+    else if (q === 'month') from = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+    else if (q === 'lastmonth') { from = new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10); to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }
+    else from = d0(new Date(Date.now() - (Number(q) - 1) * 864e5));
+    $('st-from').value = from; $('st-to').value = to; stLoad();
+  }
+  function stLoad() {
+    var f = $('st-from').value, t = $('st-to').value;
+    if (!f || !t) { toast('Pick both dates.', true); return; }
+    var from = new Date(f + 'T00:00:00+08:00'), to = new Date(new Date(t + 'T00:00:00+08:00').getTime() + 864e5);
+    $('st-rows').innerHTML = '<tr><td colspan="11" style="color:#6B5A45">Loading…</td></tr>';
+    api('settlement_list', { from: from.toISOString(), to: to.toISOString() }).then(function (d) {
+      if (d.error) { $('st-rows').innerHTML = '<tr><td colspan="11" class="err">' + esc(d.error) + '</td></tr>'; return; }
+      stRows = d.rows || []; stDraw();
+    }).catch(function () { $('st-rows').innerHTML = '<tr><td colspan="11" class="err">Could not reach the server.</td></tr>'; });
+  }
+  function real(r) { return r.flags.filter(function (x) { return x !== 'test'; }); }
+  function stDraw() {
+    var q = ($('st-search').value || '').trim().toLowerCase();
+    var list = stRows.filter(function (r) {
+      if (stFilter === 'flagged' && !real(r).length) return false;
+      if (['maya', 'gcash', 'qr', 'cash'].indexOf(stFilter) >= 0 && mkey(r) !== stFilter) return false;
+      if (q && [r.ref, r.customer_name, r.phone, r.pay_ref, r.maya_payment_id, r.xendit_charge_id, r.gateway_receipt].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    var live = stRows.filter(function (r) { return !r.is_test && r.status !== 'cancelled'; });
+    var paid = live.filter(function (r) { return r.payment_status === 'paid'; });
+    var sum = function (a) { return a.reduce(function (s, r) { return s + (r.paid_amount != null ? r.paid_amount : r.total); }, 0); };
+    var byM = {}; paid.forEach(function (r) { var k = method(r).split(' · ')[0]; byM[k] = (byM[k] || 0) + (r.paid_amount != null ? r.paid_amount : r.total); });
+    var flagged = stRows.filter(function (r) { return real(r).length; }).length;
+    $('st-kpi').innerHTML = '<div><b>' + peso(sum(paid)) + '</b><span>Received · ' + paid.length + ' paid orders</span></div>' +
+      Object.keys(byM).map(function (k) { return '<div><b>' + peso(byM[k]) + '</b><span>' + esc(k) + '</span></div>'; }).join('') +
+      '<div><b style="color:' + (flagged ? '#8A2A14' : '#3F6421') + '">' + flagged + '</b><span>Need attention</span></div>';
+    $('st-badge').hidden = !flagged; $('st-badge').textContent = flagged;
+    $('st-rows').innerHTML = list.map(function (r) {
+      var fl = r.flags.map(function (k) { return '<span class="pill ' + (k === 'test' ? '' : 'bad') + '" title="' + esc((FLAG[k] || [k, ''])[1]) + '">' + esc((FLAG[k] || [k])[0]) + '</span>'; }).join(' ');
+      var st = r.payment_status === 'paid' ? 'ok' : ['failed', 'expired', 'cancelled'].indexOf(r.payment_status) >= 0 ? 'bad' : 'wait';
+      var recv = r.payment_status === 'paid' ? peso(r.gateway_amount != null ? r.gateway_amount : (r.paid_amount != null ? r.paid_amount : r.total)) : '—';
+      var dur = r.paid_at && (r.checkout_opened_at || r.created_at) ? Math.max(0, Math.round((new Date(r.paid_at) - new Date(r.checkout_opened_at || r.created_at)) / 60000)) + ' min' : '';
+      return '<tr class="' + (real(r).length ? 'flag' : '') + '"><td>' + esc(stamp(r.created_at)) + (r.entry_source === 'backdated' ? '<br><span class="pill">Backdated</span>' : '') + '</td>' +
+        '<td><strong>' + esc(r.ref) + '</strong></td><td>' + esc(r.customer_name || '') + '<br><span style="color:#6B5A45">' + esc(phTxt(r.phone || '')) + '</span></td>' +
+        '<td>' + esc(method(r)) + (r.pay_terms_version ? '<br><span style="color:#6B5A45;font-size:12px">Terms ' + esc(r.pay_terms_version) + '</span>' : '') + '</td>' +
+        '<td>' + (refs(r).map(function (x) { return '<code>' + esc(x) + '</code>'; }).join('<br>') || '<span style="color:#6B5A45">—</span>') + (r.maya_error ? '<br><span class="err" style="font-size:12px">' + esc(r.maya_error) + '</span>' : '') + '</td>' +
+        '<td>' + peso(r.total) + '</td><td>' + recv + '</td>' +
+        '<td><span class="pill ' + st + '">' + esc(String(r.payment_status).replace(/_/g, ' ').toUpperCase()) + '</span>' + (r.last_webhook ? '<br><span style="color:#6B5A45;font-size:12px">Maya/GCash said: ' + esc(r.last_webhook) + '</span>' : '') + '</td>' +
+        '<td>' + esc(stamp(r.paid_at)) + (dur ? '<br><span style="color:#6B5A45;font-size:12px">' + dur + ' to pay</span>' : '') + '</td>' +
+        '<td>' + (fl || '<span class="pill ok">OK</span>') + (r.recheck_at ? '<br><span style="color:#6B5A45;font-size:11px">Checked ' + esc(stamp(r.recheck_at)) + '</span>' : '') + '</td>' +
+        '<td>' + (r.payment_method === 'online' ? '<button class="abtn" data-recheck="' + esc(r.ref) + '" type="button">RECHECK</button>' : '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="11" style="color:#6B5A45">No payments match.</td></tr>';
+  }
+  if ($('t-settle')) {
+    $('st-load').addEventListener('click', stLoad);
+    $('st-quick').addEventListener('click', function (e) { var b = e.target.closest('[data-q]'); if (b) stQuick(b.dataset.q); });
+    $('st-filters').addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (!b) return; stFilter = b.dataset.f; Array.prototype.forEach.call(document.querySelectorAll('#st-filters [data-f]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); stDraw(); });
+    $('st-search').addEventListener('input', stDraw);
+    $('st-rows').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-recheck]'); if (!b) return;
+      b.disabled = true; b.textContent = 'CHECKING…';
+      api('settlement_recheck', { ref: b.dataset.recheck }).then(function (d) {
+        if (d.error) { toast(d.error, true); b.disabled = false; b.textContent = 'RECHECK'; return; }
+        var g = d.gateway || {};
+        toast(!g.found ? 'Maya/GCash has no payment for ' + d.order.ref + ' yet.' : 'Maya/GCash says: ' + (g.status || '?') + (g.amount != null ? ' · ' + peso(g.amount) : '') + '. Order is now ' + String(d.order.payment_status).toUpperCase() + '.', !g.found || !g.paid);
+        stLoad();
+      }).catch(function () { toast('Could not reach the server.', true); b.disabled = false; b.textContent = 'RECHECK'; });
+    });
+    $('st-export').addEventListener('click', function () {
+      if (!stRows.length) { toast('Load a date range first.', true); return; }
+      var head = ['Ordered (PH time)', 'Order no.', 'Customer', 'Mobile', 'Method', 'Maya payment ID', 'Receipt no.', 'GCash charge ID', 'InstaPay reference', 'Order total', 'Amount received', 'Payment status', 'Checkout opened', 'Paid at', 'Bank / wallet error', 'Last Maya/GCash event', 'Checks', 'Terms accepted', 'Test', 'Backdated'];
+      download('brewbox-settlement-' + $('st-from').value + '-to-' + $('st-to').value, head, stRows.map(function (r) {
+        return [stamp(r.created_at), r.ref, r.customer_name, r.phone, method(r), r.maya_payment_id || '', r.gateway_receipt || r.webhook_receipt || '', r.xendit_charge_id || '', r.pay_ref || '', r.total, r.payment_status === 'paid' ? (r.gateway_amount != null ? r.gateway_amount : (r.paid_amount != null ? r.paid_amount : r.total)) : '', r.payment_status, stamp(r.checkout_opened_at), stamp(r.paid_at), r.maya_error || '', r.last_webhook || '', r.flags.map(function (k) { return (FLAG[k] || [k])[0]; }).join('; '), r.pay_terms_version ? r.pay_terms_version + ' at ' + stamp(r.pay_terms_at) : '', r.is_test ? 'yes' : '', r.entry_source === 'backdated' ? 'yes' : ''];
+      }));
+      toast(stRows.length + ' payments exported.');
+    });
   }
 })();

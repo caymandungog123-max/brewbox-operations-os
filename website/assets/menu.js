@@ -218,13 +218,45 @@
     var radios = document.querySelectorAll('input[name="pay"]');
     var cur = document.querySelector('input[name="pay"]:checked'); if (cur && cur.closest('label').hidden) { cur.checked = false; cur = null; }
     if (!cur) { var first = Array.prototype.filter.call(radios, function (r) { return !r.closest('label').hidden; })[0]; if (first) first.checked = true; }
+    applyPref(!cur); loadPref();
     showQr();
     $('co-error').hidden = true;
     try { var me = JSON.parse(localStorage.getItem('tbb_me') || '{}'); if (me.name && !$('co-name').value) $('co-name').value = me.name; if (me.phone && !$('co-phone').value) $('co-phone').value = me.phone; } catch (e) {}
     co.hidden = false; document.body.classList.add('modal-open');
     $('co-name').focus();
   }
-  function showQr() { var el = document.querySelector('input[name="pay"]:checked'); $('qr-box').hidden = !(el && el.value === 'qr'); }
+  var busy = false;
+  var PAY_TERMS = '2026-12-08', PAY_NAMES = { online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', qr: 'our InstaPay QR', cash: 'pay at the counter' };
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  var payPref = { pay: ls('tbb_pay'), terms: ls('tbb_terms'), terms_at: ls('tbb_terms_at') }, prefAsked = false;
+  function loadPref() { // the member's remembered payment type follows them to any phone
+    if (prefAsked || !window.TBBClub || !window.TBBClub.token()) return; prefAsked = true;
+    T.post('member', { action: 'pay_pref', token: window.TBBClub.token() }).then(function (r) {
+      if (!r || r.error) return;
+      if (r.preferred_payment && !ls('tbb_pay')) payPref.pay = r.preferred_payment;
+      if (r.pay_terms_version === PAY_TERMS) { payPref.terms = PAY_TERMS; payPref.terms_at = r.pay_terms_at; }
+      if (!co.hidden) { applyPref(true); showQr(); }
+    }).catch(function () {});
+  }
+  function applyPref(select) {
+    var usual = $('pay-usual'), r = payPref.pay && document.querySelector('input[name="pay"][value="' + payPref.pay + '"]');
+    if (select && r && !r.closest('label').hidden) r.checked = true;
+    var ok = r && !r.closest('label').hidden;
+    usual.hidden = !ok;
+    if (ok) usual.textContent = '★ Your usual: ' + PAY_NAMES[payPref.pay] + (payPref.pay === 'online' || payPref.pay === 'gcash' ? '. Place order takes you straight to its secure page.' : '.');
+    if (payPref.terms === PAY_TERMS && !$('co-terms').dataset.touched) {
+      $('co-terms').checked = true;
+      $('terms-when').textContent = payPref.terms_at ? 'You accepted this on ' + new Date(payPref.terms_at).toLocaleDateString('en-PH', { dateStyle: 'medium' }) + '.' : '';
+    }
+  }
+  function showQr() {
+    var el = document.querySelector('input[name="pay"]:checked'), v = el && el.value;
+    $('qr-box').hidden = v !== 'qr';
+    $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr');
+    if (S.accept_online || TEST) $('pay-online-note').hidden = v !== 'online';
+    var t = drawCart(), btn = $('co-submit');
+    if (!busy) btn.textContent = v === 'online' ? 'PAY ' + peso(t.total) + ' WITH MAYA' : v === 'gcash' ? 'PAY ' + peso(t.total) + ' WITH GCASH' : 'PLACE ORDER';
+  }
   document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') showQr(); });
   function closeCheckout() { co.hidden = true; document.body.classList.remove('modal-open'); }
   $('go-checkout').addEventListener('click', openCheckout);
@@ -232,7 +264,7 @@
   co.addEventListener('click', function (e) { if (e.target === co) closeCheckout(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (!co.hidden) closeCheckout(); else if (!dlg.hidden) closeDetail(); } });
 
-  var busy = false;
+  $('co-terms').addEventListener('change', function () { $('co-terms').dataset.touched = '1'; err('pay_terms', ''); });
   $('co-form').addEventListener('submit', function (ev) {
     ev.preventDefault(); if (busy) return;
     var name = $('co-name').value.trim(), phone = $('co-phone').value.trim(), payEl = document.querySelector('input[name="pay"]:checked');
@@ -244,13 +276,16 @@
     err('payment', payEl ? '' : 'Choose how you’ll pay.'); if (!payEl) ok = false;
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
     if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef); err('pay_ref', rOk ? '' : 'Type the reference number from your payment receipt.'); if (!rOk) ok = false; } else err('pay_ref', '');
+    var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr');
+    if (needTerms && !$('co-terms').checked) { err('pay_terms', 'Please tick to accept the Payment Terms & Privacy Policy to pay this way.'); ok = false; } else err('pay_terms', '');
     if (!ok) return;
+    ls('tbb_pay', payEl.value); if (needTerms) { ls('tbb_terms', PAY_TERMS); ls('tbb_terms_at', new Date().toISOString()); }
     try { localStorage.setItem('tbb_me', JSON.stringify({ name: name, phone: phone })); } catch (e) {}
     busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : payEl.value === 'gcash' ? 'OPENING GCASH…' : 'PLACING ORDER…';
     $('co-error').hidden = true;
     T.post('place-order', {
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),
-      payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
+      payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
     }).then(function (r) {
       if (r.redirectUrl || r.next) {
         try { localStorage.setItem('tbb_last_order', JSON.stringify({ ref: r.ref, token: r.token })); } catch (e) {}
@@ -263,7 +298,7 @@
       if (r._status === 409) refresh();
     }).catch(function () {
       $('co-error').textContent = 'We couldn’t reach our ordering system. Check your connection and try again.'; $('co-error').hidden = false;
-    }).then(function () { busy = false; btn.disabled = false; btn.textContent = 'PLACE ORDER'; });
+    }).then(function () { busy = false; btn.disabled = false; showQr(); });
   });
 
   /* ---------- live data ---------- */

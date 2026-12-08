@@ -8,6 +8,8 @@ function rand(n: number) {
   const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const b = crypto.getRandomValues(new Uint8Array(n));
   return Array.from(b, (x) => a[x % a.length]).join("");
 }
+// Current Payment Terms & Privacy version (website/payments.html). Bump both together when the text changes.
+const PAY_TERMS = "2026-12-08";
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
 
 Deno.serve(async (req) => {
@@ -36,6 +38,8 @@ Deno.serve(async (req) => {
     else if (order_type === "take_out" && !st.take_out) errs.order_type = "Take-out orders are paused right now.";
     if (!payment) errs.payment = "Choose how you’ll pay.";
     if (payment === "qr" && !/^[A-Za-z0-9-]{6,30}$/.test(pay_ref || "")) errs.pay_ref = "Type the reference number from your payment receipt.";
+    const needsTerms = payment === "online" || payment === "gcash" || payment === "qr";
+    if (needsTerms && b.pay_terms !== PAY_TERMS) errs.pay_terms = "Please read and accept the Payment Terms & Privacy Policy to pay this way.";
     if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
 
     const ps = await paySettings(db);
@@ -77,7 +81,7 @@ Deno.serve(async (req) => {
     }
     const total = subtotal;
     // Link to a Brew Box Club member: their private token first, then their mobile number.
-    let customer_id: string | null = null;
+    let customer_id: string | null = null, byToken = false;
     const p09 = ph.startsWith("+63") ? "0" + ph.slice(3) : ph;
     if (/^[0-9a-f-]{36}$/i.test(String(b.member || ""))) {
       const { data: m } = await db.from("customers").select("id").eq("member_token", String(b.member)).maybeSingle();
@@ -86,6 +90,7 @@ Deno.serve(async (req) => {
         const { data: f } = await db.from("customer_family").select("customer_id").eq("token", String(b.member)).maybeSingle();
         customer_id = f?.customer_id ?? null;
       }
+      byToken = !!customer_id;
     }
     if (!customer_id) { const { data: m } = await db.from("customers").select("id").eq("phone", p09).maybeSingle(); customer_id = m?.id ?? null; }
     const ref = "TBB-" + manilaYmd() + "-" + rand(4);
@@ -93,9 +98,16 @@ Deno.serve(async (req) => {
       ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total,
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
       payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
-      ...(payment === "qr" ? { paid_with: "qrph", pay_ref } : {}), is_test: payment === "gcash" ? gTest : testMode && payment === "online", customer_id,
+      ...(payment === "qr" ? { paid_with: "qrph", pay_ref } : {}),
+      ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : testMode && payment === "online", customer_id,
     }).select("ref, access_token").single();
     if (oe || !order) throw new Error("Could not save order: " + (oe?.message || ""));
+    // Remember the member's payment choice (the type only — never card or wallet numbers) and their terms acceptance.
+    if (customer_id && byToken) { // only for the signed-in member, not someone typing their number
+      const upd: Record<string, unknown> = { preferred_payment: payment };
+      if (needsTerms) { upd.pay_terms_version = PAY_TERMS; upd.pay_terms_at = new Date().toISOString(); }
+      await db.from("customers").update(upd).eq("id", customer_id);
+    }
 
     const site = siteFor(req);
     const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(ref)}&t=${order.access_token}&r=${r}`;

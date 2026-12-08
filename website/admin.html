@@ -76,6 +76,15 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 .tm:first-child{border-top:0}
 .no-orders-edit #orders button{display:none}
 .secret{font-family:ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.06em;background:#F5EEDF;border-radius:12px;padding:10px 14px;word-break:break-all}
+.stbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:1100px}
+.stbl th{text-align:left;font-size:11px;letter-spacing:.08em;color:#6B5A45;padding:8px 10px;border-bottom:1px solid #E6D7BC;white-space:nowrap;position:sticky;top:0;background:#FFFFFF}
+.stbl td{padding:10px;border-bottom:1px solid #F0E6D3;vertical-align:top}
+.stbl tr.flag td{background:#FDF3EF}
+.stbl code{font-size:12px;background:#F5EEDF;padding:2px 6px;border-radius:6px;word-break:break-all}
+.skpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.skpi>div{background:#FBF8F2;border-radius:14px;padding:12px 14px}.skpi b{display:block;font-size:22px;color:#182D09}.skpi span{font-size:12px;color:#6B5A45}
+.fchip{border:1px solid #CDBF9F;background:#FFFFFF;border-radius:999px;padding:6px 12px;font:700 12px Manrope,system-ui,sans-serif;cursor:pointer;color:#182D09}
+.fchip[aria-pressed="true"]{background:#182D09;color:#F5EEDF;border-color:#182D09}
 </style>
 </head>
 <body>
@@ -119,6 +128,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="support" type="button">Help requests <span id="s-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
       <button class="tabbtn" data-tab="store" type="button">Store settings</button>
+      <button class="tabbtn" data-tab="settle" type="button">Settlement <span id="st-badge" class="pill bad" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="payments" type="button">Payments (Maya · GCash)</button>
       <button class="tabbtn" data-tab="team" type="button">Team</button>
       <button class="tabbtn" data-tab="account" type="button">Account</button>
@@ -328,6 +338,39 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     </section>
 
 
+
+    <!-- Settlement -->
+    <section id="t-settle" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
+      <div class="card" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end">
+          <div><h2 style="font-size:28px">Settlement</h2><p style="color:#4A3B2C;font-size:14px">Every payment with its method, Maya / GCash / InstaPay reference, amounts and times. Problems are flagged automatically so you can trace them with the bank.</p></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <div class="field"><label for="st-from">From</label><input id="st-from" type="date"></div>
+            <div class="field"><label for="st-to">To</label><input id="st-to" type="date"></div>
+            <button class="abtn primary" id="st-load" type="button">LOAD</button>
+            <button class="abtn" id="st-export" type="button">DOWNLOAD CSV</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap" id="st-quick">
+          <button class="fchip" data-q="today" type="button">Today</button><button class="fchip" data-q="7" type="button">Last 7 days</button><button class="fchip" data-q="30" type="button">Last 30 days</button><button class="fchip" data-q="month" type="button">This month</button><button class="fchip" data-q="lastmonth" type="button">Last month</button>
+        </div>
+        <div class="skpi" id="st-kpi"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap" id="st-filters">
+          <button class="fchip" data-f="all" aria-pressed="true" type="button">All</button>
+          <button class="fchip" data-f="flagged" aria-pressed="false" type="button">Needs attention</button>
+          <button class="fchip" data-f="maya" aria-pressed="false" type="button">Maya</button>
+          <button class="fchip" data-f="gcash" aria-pressed="false" type="button">GCash</button>
+          <button class="fchip" data-f="qr" aria-pressed="false" type="button">InstaPay QR</button>
+          <button class="fchip" data-f="cash" aria-pressed="false" type="button">Cash</button>
+          <input id="st-search" placeholder="Search order no., reference, name, mobile" style="flex:1;min-width:220px;min-height:36px;border:1px solid #CDBF9F;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px">
+        </div>
+        <div style="overflow:auto;max-height:70vh;border:1px solid #EFE6D3;border-radius:14px"><table class="stbl"><thead><tr>
+          <th>ORDERED</th><th>ORDER NO.</th><th>CUSTOMER</th><th>METHOD</th><th>REFERENCE</th><th>TOTAL</th><th>RECEIVED</th><th>STATUS</th><th>PAID AT</th><th>CHECKS</th><th></th>
+        </tr></thead><tbody id="st-rows"><tr><td colspan="11" style="color:#6B5A45">Pick dates and press Load.</td></tr></tbody></table></div>
+        <p style="font-size:12px;color:#6B5A45">References: Maya payment ID and receipt no. · GCash charge ID (Xendit) · InstaPay reference typed by the customer. “Recheck” asks Maya or GCash directly and fixes the status if they say it was paid. Times are Philippine time.</p>
+      </div>
+    </section>
+
     <!-- Team -->
     <section id="t-team" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:20px;max-width:900px">
       <div class="card" style="display:flex;flex-direction:column;gap:14px">
@@ -372,6 +415,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 
 <script src="assets/supabase-2.45.4.js?v=202612071640"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612081630"></script>
+<script src="assets/admin.js?v=202612082330"></script>
 </body>
 </html>

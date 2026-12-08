@@ -65,7 +65,11 @@ export async function syncOrder(db: SupabaseClient, ref: string) {
     const amt = Number(p.amount ?? p.totalAmount?.value ?? p.totalAmount?.amount ?? 0);
     payment_status = amt + 0.001 >= o.total ? "paid" : "pending";
   } else if (MAP[st]) payment_status = MAP[st];
-  const upd: Record<string, unknown> = { payment_status, maya_payment_id: p.id || o.maya_payment_id };
+  const upd: Record<string, unknown> = { payment_status, maya_payment_id: p.id || o.maya_payment_id, recheck_at: new Date().toISOString() };
+  const gAmt = Number(p.amount ?? p.totalAmount?.value ?? p.totalAmount?.amount ?? NaN);
+  if (success && Number.isFinite(gAmt)) upd.paid_amount = Math.round(gAmt);
+  const rcpt = p.receiptNumber || p.receipt?.receiptNo || p.approvalCode || null;
+  if (rcpt) upd.gateway_receipt = String(rcpt).slice(0, 60);
   upd.maya_error = payment_status === "paid" ? null : (p.errorMessage ? String(p.errorMessage).slice(0, 200) : (payment_status === "pending" ? null : o.maya_error));
   const fs = p.fundSource?.type || p.paymentScheme || p.fundSource?.details?.scheme;
   if (fs) upd.maya_fund_source = String(fs);
@@ -114,7 +118,7 @@ export async function createCheckout(db: SupabaseClient, o: any, site: string) {
     console.error("maya checkout failed", r.status, JSON.stringify(out).slice(0, 500));
     throw new Error("We couldn’t open Maya checkout. Please try again or pay at the counter.");
   }
-  await db.from("orders").update({ maya_checkout_id: out.checkoutId || null, payment_status: "pending", maya_error: null }).eq("id", o.id);
+  await db.from("orders").update({ maya_checkout_id: out.checkoutId || null, payment_status: "pending", maya_error: null, checkout_opened_at: new Date().toISOString() }).eq("id", o.id);
   return { redirectUrl: out.redirectUrl as string, test: ps.env === "sandbox" };
 }
 
@@ -144,7 +148,7 @@ export async function createGcash(db: SupabaseClient, o: any, site: string) {
     console.error("xendit charge failed", r.status, JSON.stringify(out).slice(0, 500));
     throw new Error("We couldn’t open GCash. Please try again or pay at the counter.");
   }
-  await db.from("orders").update({ xendit_charge_id: out.id, gateway: "xendit", payment_status: "pending", maya_error: null }).eq("id", o.id);
+  await db.from("orders").update({ xendit_charge_id: out.id, gateway: "xendit", payment_status: "pending", maya_error: null, checkout_opened_at: new Date().toISOString() }).eq("id", o.id);
   return { redirectUrl: url as string, test: xenditTest(ps.xendit_secret_key) };
 }
 
@@ -157,9 +161,37 @@ export async function syncXendit(db: SupabaseClient, o: any) {
   const c = await r.json().catch(() => ({}));
   let payment_status = XMAP[String(c.status)] || o.payment_status;
   if (payment_status === "paid" && Number(c.capture_amount ?? c.charge_amount ?? 0) + 0.001 < o.total) payment_status = "pending";
-  const upd: Record<string, unknown> = { payment_status };
+  const upd: Record<string, unknown> = { payment_status, recheck_at: new Date().toISOString() };
+  const xAmt = Number(c.capture_amount ?? c.charge_amount ?? NaN);
+  if (XMAP[String(c.status)] === "paid" && Number.isFinite(xAmt)) upd.paid_amount = Math.round(xAmt);
+  if (c.id) upd.gateway_receipt = String(c.id).slice(0, 60);
   if (payment_status === "paid") { upd.paid_with = "gcash"; upd.maya_error = null; if (!o.paid_at) upd.paid_at = new Date().toISOString(); }
   else if (c.failure_code) upd.maya_error = ("GCash: " + String(c.failure_code)).slice(0, 200);
   const { data: o2 } = await db.from("orders").update(upd).eq("id", o.id).select().single();
   return o2 || o;
+}
+
+// Read-only look at what Maya / Xendit hold for an order (used by the back office settlement check).
+export async function gatewayLookup(db: SupabaseClient, o: any): Promise<{ found: boolean; status?: string; paid?: boolean; amount?: number; receipt?: string | null; error?: string | null; fund?: string | null }> {
+  const ps = await paySettings(db);
+  if (o.gateway === "xendit") {
+    if (!o.xendit_charge_id || !ps.xendit_secret_key) return { found: false };
+    const r = await fetch(XENDIT + "/ewallets/charges/" + encodeURIComponent(o.xendit_charge_id), { headers: { Authorization: basic(ps.xendit_secret_key) } });
+    if (!r.ok) return { found: false, error: `GCash lookup failed (${r.status})` };
+    const c = await r.json().catch(() => ({}));
+    const amt = Number(c.capture_amount ?? c.charge_amount ?? NaN);
+    return { found: true, status: String(c.status || ""), paid: c.status === "SUCCEEDED", amount: Number.isFinite(amt) ? Math.round(amt) : undefined, receipt: c.id || null, error: c.failure_code || null, fund: "GCash" };
+  }
+  if (!ps.secret_key) return { found: false };
+  const r = await fetch(mayaBase(ps.env) + "/payments/v1/payment-rrns/" + encodeURIComponent(o.ref), { headers: { Authorization: basic(ps.secret_key), Accept: "application/json" } });
+  if (!r.ok) return { found: false, error: r.status === 404 ? null : `Maya lookup failed (${r.status})` };
+  const list = await r.json().catch(() => []);
+  const pays: any[] = Array.isArray(list) ? list : (list ? [list] : []);
+  if (!pays.length) return { found: false };
+  pays.sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")));
+  const ok = pays.find((p) => PAID.includes(String(p.status)));
+  const p = ok || pays[0];
+  const amt = Number(p.amount ?? p.totalAmount?.value ?? p.totalAmount?.amount ?? NaN);
+  return { found: true, status: String(p.status || ""), paid: !!ok, amount: Number.isFinite(amt) ? Math.round(amt) : undefined,
+    receipt: p.receiptNumber || p.approvalCode || null, error: p.errorMessage || null, fund: p.fundSource?.type || p.paymentScheme || null };
 }

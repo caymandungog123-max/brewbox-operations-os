@@ -115,6 +115,11 @@ export async function handle(req: Request, db: Db): Promise<Response> {
   // ----- everything below needs the member's token -----
   if (!token) return reply(req, { error: "not_found" });
 
+  if (a === "pay_pref") { // remembered payment type only (e.g. "gcash") — never card or wallet numbers
+    const { data, error } = await db.rpc("member_pay_pref", { p_token: token });
+    if (error) throw new Error(error.message);
+    return json(req, data || {});
+  }
   if (a === "me" || a === "pk_clear") return reply(req, await api(db, { action: a, token }));
   if (a === "marketing") return reply(req, await api(db, { action: "marketing", token, marketing: b.marketing === true }));
   if (a === "delete") return reply(req, await api(db, { action: "delete", token }));
