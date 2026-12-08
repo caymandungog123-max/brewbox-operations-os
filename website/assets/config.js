@@ -12,7 +12,7 @@ window.TBB = {
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; }); });
   },
   media: function (slug) {
-    return { poster: 'assets/img/poster/' + slug + '.jpg', video: 'assets/vid/' + slug + '.mp4', img: 'assets/img/cut/' + slug + '.webp' };
+    return { poster: 'assets/img/poster/' + slug + '.jpg', video: 'assets/vid/' + slug + '.mp4?v=2', img: 'assets/img/cut/' + slug + '.webp' };
   },
   peso: function (n) { return '₱' + Number(n).toLocaleString('en-PH'); }
 };
