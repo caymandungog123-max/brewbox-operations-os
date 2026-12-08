@@ -115,6 +115,64 @@
     }
   };
   if (iosSafari && !blocked()) timer = setTimeout(show, DELAY_MS);
+  /* ---------- "Download the app" buttons: header (every page) + any .js-install ---------- */
+  var DL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>';
+  var css2 = document.createElement('style');
+  css2.textContent =
+    '.tbb-dl{display:inline-flex;align-items:center;gap:8px;background:transparent;color:#F5EEDF;border:1px solid rgba(245,238,223,.55);border-radius:999px;padding:12px 18px;font:800 12px Manrope,system-ui,sans-serif;letter-spacing:.1em;cursor:pointer;text-decoration:none;white-space:nowrap}' +
+    '.tbb-dl:hover{background:rgba(245,238,223,.1)}' +
+    '.in-app .tbb-dl,.in-app .js-install{display:none !important}' +
+    '.tbb-navdl{display:none}' +
+    '@media (max-width:819px){.tbbhead .tbb-dl{display:none}.tbb-navdl{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:0 0 auto;color:#F5EEDF !important;border:1px solid rgba(245,238,223,.45);border-radius:999px;padding:4px 12px;text-decoration:none;font-weight:700}}' +
+    '.tbb-sheet{position:fixed;inset:0;z-index:95;background:rgba(16,32,10,.55);display:flex;align-items:flex-end;justify-content:center;padding:12px}' +
+    '.tbb-sheet>div{background:#FBF8F2;color:#182D09;border-radius:24px;padding:22px 22px 18px;width:100%;max-width:440px;box-shadow:0 20px 50px rgba(0,0,0,.35);font:500 15px Manrope,system-ui,sans-serif;animation:tbbup .35s cubic-bezier(.2,.8,.2,1)}' +
+    '@keyframes tbbup{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}' +
+    '.tbb-sheet h3{font:500 24px Fraunces,Georgia,serif;margin:0 0 4px}.tbb-sheet p{margin:0 0 14px;color:#4A3B2C;font-size:14px}' +
+    '.tbb-sheet ol{margin:0 0 16px;padding-left:22px;display:flex;flex-direction:column;gap:10px;line-height:1.45}' +
+    '.tbb-sheet .ic{display:inline-flex;vertical-align:-5px;width:24px;height:24px;border-radius:7px;background:#EFE6D3;align-items:center;justify-content:center}' +
+    '.tbb-sheet button{width:100%;background:#182D09;color:#F5EEDF;border:0;border-radius:999px;padding:14px;font:800 13px Manrope,system-ui,sans-serif;letter-spacing:.08em;cursor:pointer}';
+  document.head.appendChild(css2);
+
+  function iosSheet() {
+    var el = document.createElement('div'); el.className = 'tbb-sheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Install on iPhone');
+    var share = '<span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#182D09" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span>';
+    el.innerHTML = '<div><h3>Add Brew Box to your iPhone</h3>' +
+      (iosSafari ? '<p>iPhone installs apps from Safari’s Share button. Three taps:</p>' : '<p>Open this page in <strong>Safari</strong> first. Other iPhone browsers can’t install apps.</p>') +
+      '<ol><li>Tap ' + share + ' <strong>Share</strong> at the bottom of Safari.</li><li>Scroll down and tap <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong>. The Brew Box icon appears on your home screen.</li></ol>' +
+      '<button type="button">GOT IT</button></div>';
+    document.body.appendChild(el);
+    var close = function () { el.remove(); };
+    el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') close(); });
+  }
+  // One tap: Android/Chrome opens the install window right away; iPhone gets the 3-step sheet; anything else the Get-the-app page.
+  function install(e) {
+    if (e) e.preventDefault();
+    if (standalone) return;
+    if (ask) { window.TBBInstall.prompt(); return; }
+    if (isIOS) { iosSheet(); return; }
+    location.href = '/app.html';
+  }
+  function wire() {
+    if (standalone) return;
+    var row = document.querySelector('.tbbhead > div');
+    if (row && !row.querySelector('.tbb-dl') && !/\/admin\.html$/.test(location.pathname)) {
+      var btns = row.querySelectorAll('a.btn'), target = btns[btns.length - 1];
+      var b = document.createElement('a'); b.className = 'tbb-dl'; b.href = '/app.html'; b.setAttribute('aria-label', 'Download the app');
+      b.innerHTML = DL + '<span>GET THE APP</span>';
+      var wrap = target && target.parentNode;
+      if (target && wrap === row) {
+        var g = document.createElement('span'); g.style.cssText = 'display:flex;align-items:center;gap:10px';
+        row.insertBefore(g, target); g.appendChild(b); g.appendChild(target);
+      } else if (target) wrap.insertBefore(b, target);
+      else row.appendChild(b);
+    }
+    var nav = document.querySelector('.tbbhead .mainnav');
+    if (nav && !nav.querySelector('.tbb-navdl')) { var n = document.createElement('a'); n.className = 'tbb-navdl js-install'; n.href = '/app.html'; n.innerHTML = DL + 'Get the app'; nav.insertBefore(n, nav.firstChild); }
+    Array.prototype.forEach.call(document.querySelectorAll('.tbb-dl, .js-install'), function (x) { if (!x.dataset.wired) { x.dataset.wired = '1'; x.addEventListener('click', install); } });
+  }
+  window.TBBInstall.open = install;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
+
 
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault(); ask = e;
