@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moments with TBB — Coffee Bar Catering · The Brew Box</title>
+<meta name="description" content="Bring The Brew Box coffee bar to your wedding, birthday or company event. Espresso pulled on site by our baristas, styled to your theme. Send your event details for a quote.">
+<meta property="og:title" content="Moments with TBB — Coffee Bar Catering">
+<meta property="og:description" content="Bring The Brew Box coffee bar to your wedding, birthday or company event. Espresso pulled on site by our baristas, styled to your theme. Send your event details for a quote.">
+<meta property="og:image" content="https://thebrewbox.onrender.com/assets/img/og-image.jpg?v=3">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Brew Box motorcycle logo on dark green">
+<meta name="theme-color" content="#182D09">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest?v=2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Brew Box">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png?v=2">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF8F2}
+a{color:#3F6421}a:hover{color:#182D09}
+.tbb *{box-sizing:border-box}
+.tbb h1,.tbb h2,.tbb h3{font-family:'Fraunces',Georgia,serif;font-weight:500;letter-spacing:-0.015em;margin:0}
+.tbb p{margin:0}
+.navlink{color:#F5EEDF;text-decoration:none;font-size:15px;padding:12px 2px;opacity:.82;transition:opacity .3s ease}
+.navlink:hover{opacity:1;color:#FFFFFF}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 28px;border-radius:999px;border:0;font-family:inherit;cursor:pointer;font-weight:700;font-size:13px;letter-spacing:.12em;text-decoration:none;transition:transform .4s ease}
+.btn:hover{transform:translateY(-2px)}
+.weave{background-color:#D9BF8F;background-image:url(assets/img/weave.jpg);background-size:360px 360px;background-repeat:repeat;background-position:center}
+.weave-dark{background-color:#1F3810;background-image:linear-gradient(rgba(24,45,9,.78),rgba(24,45,9,.78)),url(assets/img/weave.jpg);background-size:auto,360px 360px;background-repeat:repeat;background-position:center}
+.native{background-image:url(assets/img/native-strip.jpg);background-repeat:repeat-x;background-size:auto 100%;background-position:center}
+.photo{position:relative;overflow:hidden}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cutimg{display:block;width:100%;height:auto;filter:drop-shadow(0 28px 26px rgba(0,0,0,.45))}
+.ph{position:relative;overflow:hidden}
+.ph-tag{position:absolute;left:14px;bottom:14px;padding:7px 12px;border-radius:999px;background:rgba(251,248,242,.94);color:#182D09;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;font-weight:700}
+.field input,.field textarea{font:inherit;font-size:16px;min-height:50px;padding:12px 16px;border-radius:14px;border:1px solid #CDBF9F;background:#FFFFFF;color:#182D09}
+.err{font-size:13px;color:#A3341C;font-weight:600}
+.row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid #E6D7BC;font-size:15px}
+@media (prefers-reduced-motion: reduce){.tbb *{animation:none !important;transition:none !important}}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 16px;border-radius:999px;border:1px solid #CDBF9F;background:#FFFFFF;color:#182D09;font:600 14px Manrope,system-ui,sans-serif;cursor:pointer;transition:background .2s,border-color .2s}
+.chip[aria-pressed="true"]{background:#182D09;border-color:#182D09;color:#F5EEDF}
+.chip:focus-visible,.btn:focus-visible{outline:3px solid #C9A24A;outline-offset:2px}
+.field select{font:inherit;font-size:16px;min-height:50px;padding:12px 16px;border-radius:14px;border:1px solid #CDBF9F;background:#FFFFFF;color:#182D09}
+.field .hint{font-size:12.5px;color:#6B5A45;font-weight:500}
+.step{background:#FFFFFF;border:1px solid #EADFC9;border-radius:26px;padding:clamp(20px,3vw,32px);display:flex;flex-direction:column;gap:18px}
+.step-h{display:flex;align-items:center;gap:14px}
+.step-n{width:38px;height:38px;border-radius:50%;background:#182D09;color:#F5EEDF;display:grid;place-items:center;font-weight:800;flex:0 0 auto}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.hl{display:flex;gap:14px;align-items:flex-start;padding:18px 0;border-top:1px solid rgba(245,238,223,.18)}
+.hl b{color:#C9A24A;font-family:'Fraunces',Georgia,serif;font-size:22px;line-height:1}
+.pk{background:#FBF8F2;border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:8px;border:1px solid #EADFC9}
+[hidden]{display:none !important}
+</style>
+
+<link rel="stylesheet" href="/assets/mfit.css?v=1">
+</head>
+<body>
+
+
+<div class="tbb" style="min-height: 100vh; background: #FBF8F2; color: #182D09; font-family: 'Manrope', system-ui, sans-serif; font-size: 16px; line-height: 1.6">
+
+  <style>
+.tbbhead{position:sticky;top:0;z-index:60;transition:box-shadow .3s ease,background-color .3s ease}
+.tbbhead>div{transition:min-height .3s ease,padding .3s ease}
+.tbbhead.scrolled{background:#182D09 !important;box-shadow:0 1px 0 rgba(217,191,143,.22)}
+.tbbhead.scrolled>div{min-height:64px !important;padding:8px 0 !important}
+html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
+@media (max-width:820px){
+.tbbhead>div{gap:8px 16px !important}
+.tbbhead .mainnav{order:3;width:100%;flex-wrap:nowrap !important;overflow-x:auto;gap:4px 22px !important;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tbbhead .mainnav::-webkit-scrollbar{display:none}
+.tbbhead .mainnav a{white-space:nowrap;flex:0 0 auto}
+.tbbhead .btn{padding:9px 14px !important;font-size:11px !important;letter-spacing:.08em !important}
+.tbbhead>div>a:first-child span{font-size:17px !important}
+.tbbhead>div>a:first-child svg,.tbbhead>div>a:first-child img{width:46px !important;height:46px !important}
+.tbbhead>div>a:first-child{gap:9px !important}
+}
+</style>
+<header class="tbbhead" style="background: #182D09; padding: 0 clamp(16px, 5vw, 72px)">
+    <div style="max-width: 1296px; margin: 0 auto; min-height: 84px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; padding: 12px 0">
+      <a href="index.html" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #F5EEDF">
+        <img src="assets/img/logo-mark.svg" width="60" height="60" alt="The Brew Box logo" style="display:block;width:60px;height:60px">
+        <span style="font-family: 'Fraunces', Georgia, serif; font-size: 22px; letter-spacing: .06em; font-weight: 500">THE BREW BOX</span>
+      </a>
+      <nav class="mainnav" aria-label="Main" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px">
+        <a class="navlink" href="index.html">Home</a>
+        <a class="navlink" href="story.html">Our Story</a>
+        <a class="navlink" href="menu.html">Our Menu</a>
+        <a class="navlink" href="roots.html">Our Roots</a>
+        <a class="navlink" href="store.html">Our Store</a>
+        <a class="navlink" href="catering.html" style="opacity: 1; border-bottom: 1px solid #F5EEDF">Catering</a>
+        <a class="navlink" href="store.html#contact">Contact Us</a>
+      </nav>
+      <a class="btn" href="menu.html" style="background: #F5EEDF; color: #182D09">ORDER NOW</a>
+    </div>
+  </header>
+  <script>(function(){var h=document.querySelector('.tbbhead');if(!h)return;var r=document.documentElement;function fit(){r.style.setProperty('--hh',h.offsetHeight+'px')}function on(){var s=(window.scrollY||r.scrollTop)>24;if(s!==h.classList.contains('scrolled')){h.classList.toggle('scrolled',s);setTimeout(fit,320)}}window.addEventListener('scroll',on,{passive:true});window.addEventListener('resize',fit);fit();on();})();</script>
+
+
+  
+  <div class="native" style="height: 22px" role="presentation"></div>
+
+  <!-- Hero -->
+  <section class="weave-dark" style="color: #F5EEDF; padding: clamp(56px, 8vw, 112px) clamp(16px, 5vw, 72px)">
+    <div style="max-width: 1296px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: clamp(32px, 5vw, 72px); align-items: center">
+      <div style="display: flex; flex-direction: column; gap: 22px">
+        <div style="font-size: 12px; font-weight: 700; letter-spacing: .26em; color: #C9A24A">CATERING · EVENTS</div>
+        <h1 id="ct-headline" style="font-size: clamp(46px, 6.4vw, 88px); line-height: .98">Moments with TBB</h1>
+        <p id="ct-tagline" style="font-family: 'Fraunces', Georgia, serif; font-style: italic; font-size: clamp(19px, 2vw, 24px); color: #E8DCC2">Rooted in Mindanao. Made to Be Shared.</p>
+        <p id="ct-intro" style="font-size: 18px; color: #DCD3BF; max-width: 560px">We bring The Brew Box coffee bar to your celebration — espresso pulled on site by our baristas, styled to your theme, and served to every guest.</p>
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; padding-top: 6px">
+          <a class="btn" href="#plan" style="background: #F5EEDF; color: #182D09">PLAN YOUR EVENT</a>
+          <a class="btn" href="tel:+639262886064" style="background: transparent; color: #F5EEDF; box-shadow: inset 0 0 0 1px rgba(245,238,223,.5)">CALL 0926 288 6064</a>
+        </div>
+      </div>
+      <div class="photo" style="border-radius: 32px; aspect-ratio: 4 / 5; box-shadow: 0 30px 60px rgba(0,0,0,.35)">
+        <img src="assets/img/photo/catering-cart.jpg" alt="The Brew Box coffee cart at an event: espresso machine, grinder, flowers and our glowing logo" style="object-position: center 40%">
+        <div class="ph-tag">Our coffee bar, at your event</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- What you get -->
+  <section style="background: #182D09; color: #F5EEDF; padding: clamp(56px, 7vw, 96px) clamp(16px, 5vw, 72px)">
+    <div style="max-width: 1296px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: clamp(32px, 5vw, 72px); align-items: center">
+      <div class="photo" style="border-radius: 28px; aspect-ratio: 1 / 1"><img src="assets/img/photo/catering-espresso.jpg" alt="A double espresso shot pulling into a glass on our machine"></div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="font-size: 12px; font-weight: 700; letter-spacing: .22em; color: #C9A24A">WHAT WE BRING</div>
+        <h2 style="font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; padding-bottom: 14px">Real espresso. Real baristas. Your moment.</h2>
+        <div id="ct-highlights"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Packages -->
+  <section id="ct-pk-wrap" hidden style="padding: clamp(56px, 7vw, 96px) clamp(16px, 5vw, 72px) 0">
+    <div style="max-width: 1296px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px">
+      <h2 style="font-size: clamp(30px, 3.4vw, 44px)">Packages</h2>
+      <div id="ct-packages" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px"></div>
+    </div>
+  </section>
+
+  <!-- Plan form -->
+  <section id="plan" style="padding: clamp(56px, 7vw, 96px) clamp(16px, 5vw, 72px)">
+    <div style="max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px">
+      <div style="display: flex; flex-direction: column; gap: 12px; text-align: center; align-items: center">
+        <div style="font-size: 12px; font-weight: 700; letter-spacing: .22em; color: #5B3A24">PLAN YOUR EVENT</div>
+        <h2 style="font-size: clamp(32px, 3.8vw, 50px); line-height: 1.06">Tell us about your moment</h2>
+        <p style="font-size: 17px; color: #4A3B2C; max-width: 560px">Share the details and our team will call you to confirm everything and send a quote. Nothing is booked or charged yet.</p>
+        <p id="ct-rules" hidden style="font-size: 14px; color: #3F6421; font-weight: 700"></p>
+      </div>
+      <div id="ct-closed" hidden style="background: #F4E2C4; color: #5B3A24; border-radius: 20px; padding: 18px 20px; text-align: center; font-weight: 600">We’re not taking catering requests online right now. Please call <a href="tel:+639262886064">0926 288 6064</a>.</div>
+
+      <form id="ct-form" novalidate style="display: flex; flex-direction: column; gap: 18px">
+        <fieldset class="step" style="margin:0"><legend class="step-h" style="padding:0;float:left;width:100%"><span class="step-n">1</span><h3 style="font-size: 24px">The occasion</h3></legend>
+          <div class="field" style="clear:both"><label id="l-type">What are we celebrating?</label><div class="chips" id="ct-types" role="group" aria-labelledby="l-type"></div><span class="err" id="e-event_type" hidden></span></div>
+          <div class="g2">
+            <div class="field"><label for="ct-celebrants">Who is it for? <span class="hint">(e.g. the couple, the celebrant, your company)</span></label><input id="ct-celebrants" maxlength="120" autocomplete="off"></div>
+            <div class="field"><label for="ct-concept">Concept or theme <span class="hint">(colors, motif, mood)</span></label><input id="ct-concept" maxlength="300" placeholder="e.g. rustic garden, blush and sage"></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="step" style="margin:0"><legend class="step-h" style="padding:0;float:left;width:100%"><span class="step-n">2</span><h3 style="font-size: 24px">When and where</h3></legend>
+          <div class="g2" style="clear:both">
+            <div class="field"><label for="ct-date">Event date</label><input id="ct-date" type="date"><span class="err" id="e-event_date" hidden></span></div>
+            <div class="field"><label for="ct-time">Coffee service starts</label><input id="ct-time" type="time"></div>
+            <div class="field"><label for="ct-hours">Service hours</label><select id="ct-hours"><option value="">Not sure yet</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select><span class="err" id="e-hours" hidden></span></div>
+          </div>
+          <div class="g2">
+            <div class="field"><label for="ct-venue">Venue</label><input id="ct-venue" maxlength="200" placeholder="Venue name and address"><span class="err" id="e-venue" hidden></span></div>
+            <div class="field"><label for="ct-city">City / town</label><input id="ct-city" maxlength="80" placeholder="e.g. Jasaan, Cagayan de Oro"></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="step" style="margin:0"><legend class="step-h" style="padding:0;float:left;width:100%"><span class="step-n">3</span><h3 style="font-size: 24px">Guests and drinks</h3></legend>
+          <div class="g2" style="clear:both">
+            <div class="field"><label for="ct-pax">Number of guests (pax)</label><input id="ct-pax" type="number" inputmode="numeric" min="1" max="10000"><span class="err" id="e-pax" hidden></span></div>
+            <div class="field" id="ct-pkg-field" hidden><label for="ct-pkg">Package</label><select id="ct-pkg"><option value="">Help me choose</option></select></div>
+          </div>
+          <div class="field"><label id="l-drinks">Drinks and flavors you’d love <span class="hint">(pick any — from our menu)</span></label><div class="chips" id="ct-drinks" role="group" aria-labelledby="l-drinks"><span class="hint">Loading our menu…</span></div></div>
+          <div class="field"><label id="l-sizes">Cup sizes</label><div class="chips" id="ct-sizes" role="group" aria-labelledby="l-sizes"></div></div>
+          <div class="field"><label for="ct-custom">Customizations</label><textarea id="ct-custom" rows="3" maxlength="1000" placeholder="e.g. names or monogram on cups, sugar level, non-dairy milk, signage, a signature drink named after you"></textarea></div>
+        </fieldset>
+
+        <fieldset class="step" style="margin:0"><legend class="step-h" style="padding:0;float:left;width:100%"><span class="step-n">4</span><h3 style="font-size: 24px">Your details</h3></legend>
+          <div class="g2" style="clear:both">
+            <div class="field"><label for="ct-name">Your name</label><input id="ct-name" maxlength="80" autocomplete="name"><span class="err" id="e-name" hidden></span></div>
+            <div class="field"><label for="ct-phone">Mobile number</label><input id="ct-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"><span class="err" id="e-phone" hidden></span></div>
+            <div class="field"><label for="ct-email">Email <span class="hint">(optional)</span></label><input id="ct-email" type="email" autocomplete="email"><span class="err" id="e-email" hidden></span></div>
+          </div>
+          <div class="field"><label for="ct-notes">Anything else? <span class="hint">(optional)</span></label><textarea id="ct-notes" rows="2" maxlength="1000"></textarea></div>
+          <label style="display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 1.5"><input type="checkbox" id="ct-agree" style="width: 22px; height: 22px; margin-top: 2px; accent-color: #182D09; flex: 0 0 auto"><span>I agree that The Brew Box may keep these details and contact me to plan and quote this event. We use them only for that, never share them for marketing, and delete them when you ask (<a href="payments.html#privacy" target="_blank" rel="noopener">your privacy rights</a>).</span></label>
+          <span class="err" id="e-agree" hidden></span>
+        </fieldset>
+
+        <p id="ct-err" hidden role="alert" style="color: #A3341C; font-weight: 700; text-align: center"></p>
+        <button type="submit" class="btn" id="ct-send" style="background: #182D09; color: #F5EEDF; min-height: 58px; font-size: 14px; align-self: center; padding: 0 40px">SEND MY EVENT DETAILS</button>
+      </form>
+
+      <div id="ct-done" hidden role="status" tabindex="-1" style="background: #182D09; color: #F5EEDF; border-radius: 28px; padding: clamp(28px, 4vw, 44px); text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center">
+        <div style="font-size: 44px" aria-hidden="true">☕</div>
+        <h3 style="font-size: clamp(28px, 3vw, 38px)">Thank you, <span id="ct-done-name"></span>!</h3>
+        <p style="color: #DCD3BF; max-width: 520px">We’ve received your event details. Our team will call you to confirm everything and send your quote.</p>
+        <div style="background: #F5EEDF; color: #182D09; border-radius: 14px; padding: 10px 18px; font-weight: 800; letter-spacing: .06em">Reference: <span id="ct-done-ref"></span></div>
+        <p style="font-size: 14px; color: #C9D9A8">Questions in the meantime? Call or text <a href="tel:+639262886064" style="color: #F5EEDF">0926 288 6064</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer style="background: #10200A; color: #C9BFA8; padding: 32px clamp(16px, 5vw, 72px); font-size: 13px">
+    <div style="max-width: 1296px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px">
+      <span>© 2026 The Brew Box · Rooted in Mindanao. Made to Be Shared.</span>
+      <span style="display: flex; gap: 18px; align-items: center; flex-wrap: wrap"><span style="font-style: italic">Only God. Always with purpose.</span><a href="catering.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Catering</a><a href="account.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Brew Box Club</a><a href="app.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Get the app</a><a href="payments.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Payment Terms</a><a href="help.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Help &amp; Support</a><a href="admin.html" style="color: #8F9A7E; font-size: 12px; text-decoration: none">Back office</a></span>
+    </div>
+  </footer>
+</div>
+
+<script src="assets/site.js?v=202612071258"></script>
+<script src="assets/config.js?v=202612081600"></script>
+<script src="assets/catering.js?v=202612091900"></script>
+<script src="assets/club.js?v=202612071640"></script>
+<script src="assets/passkey.js?v=202612071640"></script>
+<script src="assets/app.js?v=202612091700"></script>
+</body>
+</html>

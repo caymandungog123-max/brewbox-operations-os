@@ -93,6 +93,8 @@ export async function handle(req: Request, db: Db): Promise<Response> {
     return reply(req, r);
   }
 
+  if (a === "catering") return catering(req, db as any, b, token);
+
   // ----- fingerprint / face (passkeys) -----
   if (a === "pk_auth_options") {
     const { rpID } = rp(req);
@@ -171,4 +173,51 @@ export async function handle(req: Request, db: Db): Promise<Response> {
   }
 
   return json(req, { error: "Unknown action" }, 400);
+}
+
+// ----- "Moments with TBB" catering inquiries -----
+const CATERING_TERMS = "2026-12-09";
+const list = (v: unknown, max: number, len: number) => (Array.isArray(v) ? v : []).map((x) => clean(x, len)).filter(Boolean).slice(0, max);
+function phDate(offsetDays = 0) { return new Date(Date.now() + 8 * 3600e3 + offsetDays * 864e5).toISOString().slice(0, 10); }
+async function catering(req: Request, db: any, b: Record<string, any>, token?: string) {
+  const { data: st } = await db.from("catering_settings").select("*").eq("id", 1).single();
+  if (!st?.accepting) return json(req, { error: "We’re not taking new catering bookings online right now. Please call 0926 288 6064." }, 409);
+  const name = clean(b.name, 80), phone = normPhone(clean(b.phone, 20)), email = clean(b.email, 120).toLowerCase() || null;
+  const event_type = clean(b.event_type, 60), concept = clean(b.concept, 300) || null, celebrants = clean(b.celebrants, 120) || null;
+  const event_date = String(b.event_date || ""), start_time = /^\d{2}:\d{2}$/.test(String(b.start_time || "")) ? String(b.start_time) : null;
+  const hours = b.hours === "" || b.hours == null ? null : Number(b.hours), pax = Math.round(Number(b.pax));
+  const venue = clean(b.venue, 200), city = clean(b.city, 80) || null;
+  const drinks = list(b.drinks, 40, 60), sizes = list(b.sizes, 12, 30), pkg = clean(b.package, 80) || null;
+  const customizations = clean(String(b.customizations || "").replace(/\r?\n/g, " "), 1000) || null, notes = clean(String(b.notes || "").replace(/\r?\n/g, " "), 1000) || null;
+  const errs: Record<string, string> = {};
+  if (name.length < 2) errs.name = "Please enter your name.";
+  if (!/^09\d{9}$/.test(phone)) errs.phone = "Enter a valid PH mobile number, e.g. 0917 123 4567.";
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errs.email = "That email doesn’t look right.";
+  if (event_type.length < 2) errs.event_type = "Choose the type of event.";
+  const minDate = phDate(Number(st.lead_days) || 0), maxDate = phDate(730);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(event_date) || isNaN(Date.parse(event_date))) errs.event_date = "Pick the event date.";
+  else if (event_date < minDate) errs.event_date = st.lead_days ? `Please book at least ${st.lead_days} days ahead, or call us for rush events.` : "Pick a date from today onward.";
+  else if (event_date > maxDate) errs.event_date = "We can book up to two years ahead.";
+  if (hours != null && !(hours >= 0.5 && hours <= 24)) errs.hours = "Service hours should be between 0.5 and 24.";
+  if (!(pax >= 1 && pax <= 10000)) errs.pax = "How many guests are you expecting?";
+  else if (st.min_pax && pax < st.min_pax) errs.pax = `Our catering starts at ${st.min_pax} guests.`;
+  if (venue.length < 3) errs.venue = "Tell us where the event is.";
+  if (b.agree !== true) errs.agree = "Please agree to the privacy notice so we can contact you.";
+  if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
+  const { count } = await db.from("catering_inquiries").select("id", { count: "exact", head: true }).eq("phone", phone).gte("created_at", new Date(Date.now() - 3600e3).toISOString());
+  if ((count || 0) >= 3) return json(req, { error: "We already have your requests — our team will call you soon. For anything urgent, call 0926 288 6064." }, 429);
+  const { data: cust } = await db.from("customers").select("id").eq("phone", phone).maybeSingle();
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", rnd = crypto.getRandomValues(new Uint8Array(4));
+  const ref = "CAT-" + phDate().slice(2).replace(/-/g, "") + "-" + Array.from(rnd, (x) => abc[x % abc.length]).join("");
+  const row = { ref, customer_id: cust?.id || null, name, phone, email, event_type, concept, celebrants, event_date, start_time, hours, venue, city, pax, drinks, sizes, package: pkg, customizations, notes, consent_at: new Date().toISOString(), consent_version: CATERING_TERMS };
+  const { error } = await db.from("catering_inquiries").insert(row);
+  if (error) { console.error("catering insert", error); return json(req, { error: "We couldn’t send your request. Please try again or call 0926 288 6064." }, 500); }
+  const e = emailTeam(db, `Catering inquiry ${ref}: ${event_type}, ${pax} pax, ${event_date}`, [
+    ["Reference", ref], ["From", `${name} · ${phone}${email ? " · " + email : ""}`], ["Event", `${event_type}${celebrants ? " — " + celebrants : ""}`], ["Concept", concept || "—"],
+    ["Date & time", `${event_date}${start_time ? " " + start_time : ""}${hours ? " · " + hours + " hrs" : ""}`], ["Venue", `${venue}${city ? ", " + city : ""}`], ["Guests", String(pax)],
+    ["Drinks", drinks.join(", ") || "—"], ["Sizes", sizes.join(", ") || "—"], ["Package", pkg || "—"], ["Customizations", customizations || "—"], ["Notes", notes || "—"],
+  ], email).catch((x) => console.error(x));
+  // @ts-ignore EdgeRuntime is provided by Supabase (absent in local tests)
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(e);
+  return json(req, { ok: true, ref });
 }

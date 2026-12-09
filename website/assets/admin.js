@@ -45,7 +45,7 @@
         $('me-role').textContent = acct.role === 'owner' ? 'Owner (full access)' : (ROLE_NAME[acct.role] || 'Staff') + ' · ' + (acct.perms || []).map(function (k) { return AREAS[k] ? AREAS[k][0] : k; }).join(', ');
         applyAccess();
         show('v-app'); tab(location.hash.replace('#', '') || firstTab());
-        if (can('orders') || can('backdate')) { loadOrders(); subscribe(); if (can('orders')) { subscribeMsgs(); setTimeout(soundCheck, 500); } }
+        if (can('orders') || can('backdate')) { loadOrders(); subscribe(); if (can('orders')) { subscribeMsgs(); setTimeout(soundCheck, 500); } } if (can('customers')) catWatch();
         loadProducts(); loadSettings();
         if (isOwner()) { loadPayment(); loadTeam(); api('get_email').then(emailView).catch(function () {}); }
         if (can('customers') || can('exports')) { loadClub(); if (window.TBBSupport) window.TBBSupport.badge(); }
@@ -67,9 +67,9 @@
   var PRESETS = { manager: ['orders', 'backdate', 'menu', 'store', 'customers', 'exports'], cashier: ['orders'], marketing: ['customers', 'exports'], custom: [] };
   function isOwner() { return !!acct && acct.role === 'owner'; }
   function can(p) { return isOwner() || (!!acct && (acct.perms || []).indexOf(p) >= 0); }
-  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
+  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, catering: function () { return can('customers') || can('store'); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
   function allowed(name) { return TABNEED[name] ? TABNEED[name]() : false; }
-  function firstTab() { var order = ['orders', 'customers', 'support', 'menu', 'store', 'settle', 'payments', 'team', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
+  function firstTab() { var order = ['orders', 'customers', 'catering', 'support', 'menu', 'store', 'settle', 'payments', 'team', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
   function applyAccess() {
     Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.hidden = !allowed(b.dataset.tab); });
     var hide = function (id, yes) { var el = $(id); if (el) el.hidden = !!yes; };
@@ -85,6 +85,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.setAttribute('aria-current', String(b.dataset.tab === name)); });
     history.replaceState(null, '', '#' + name);
     if (name === 'support' && window.TBBSupport) window.TBBSupport.load();
+    if (name === 'catering') catLoad();
     if (name === 'settle' && !stLoaded) { stLoaded = true; stQuick('7'); }
   }
   Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.addEventListener('click', function () { tab(b.dataset.tab); }); });
@@ -119,14 +120,20 @@
     var ae = document.activeElement;
     if (ae && ae.closest && ae.closest('.ochat') && ae.value) { if (!drawPending) { drawPending = true; ae.addEventListener('blur', function () { drawPending = false; setTimeout(drawOrders, 150); }, { once: true }); } return; }
     var list = orders.filter(function (o) {
+      if (filter === 'archived') return !!o.archived_at;
+      if (o.archived_at) return false;
       if (filter === 'today') return o.status !== 'completed' && o.status !== 'cancelled';
       if (filter === 'cancelled') return o.status === 'cancelled';
       if (filter === 'active') return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && o.payment_status !== 'failed' && o.payment_status !== 'expired' && o.payment_status !== 'cancelled';
-      if (filter === 'unpaid') return o.payment_status === 'pay_at_counter' || o.payment_status === 'pending';
+      if (filter === 'unpaid') return ['paid', 'refunded'].indexOf(o.payment_status) < 0 && o.status !== 'cancelled';
       return true;
     });
     if (filter === 'cancelled') list.sort(function (a, b) { return String(b.cancelled_at || b.updated_at || '').localeCompare(String(a.cancelled_at || a.updated_at || '')); });
-    $('orders-hint').textContent = filter === 'today' ? 'Open orders today. Completed and cancelled orders move off this list — find them under All, Cancelled orders, or pick a day.' : filter === 'cancelled' ? 'Cancelled orders, newest first, with who cancelled and why.' : '';
+    var arch = list.filter(archivable);
+    $('o-archive-all').hidden = !((filter === 'unpaid' || filter === 'cancelled') && arch.length && can('orders'));
+    $('o-archive-all').textContent = '🗄 ARCHIVE ALL ' + arch.length + (filter === 'unpaid' ? ' UNPAID' : ' CANCELLED');
+    $('o-archive-all').onclick = function () { if (confirmBox('Archive ' + arch.length + ' order' + (arch.length > 1 ? 's' : '') + '? They leave this list but stay saved under Archived, in exports and in customer history.')) archive(arch, true); };
+    $('orders-hint').textContent = filter === 'unpaid' ? 'Orders not paid yet. Today’s open orders can’t be archived until they’re finished or cancelled.' : filter === 'archived' ? 'Archived orders are kept for records and customer insights. Unarchive to bring one back.' : filter === 'today' ? 'Open orders today. Completed and cancelled orders move off this list — find them under All, Cancelled orders, or pick a day.' : filter === 'cancelled' ? 'Cancelled orders, newest first, with who cancelled and why.' : '';
     var paid = orders.filter(function (o) { return o.payment_status === 'paid' && !o.is_test && o.created_at >= startOfToday(); });
     $('k-today').textContent = orders.filter(function (o) { return o.created_at >= startOfToday() && !o.is_test; }).length;
     $('k-sales').textContent = T.peso(paid.reduce(function (t, o) { return t + o.total; }, 0));
@@ -141,7 +148,7 @@
       var card = document.createElement('article'); card.className = 'ocard' + (o.status === 'new' && canWork ? ' isnew' : '');
       card.innerHTML =
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong style="font-size:18px;letter-spacing:.03em">' + esc(o.ref) + '</strong><span class="otype ' + (o.order_type === 'dine_in' ? 'dine">🍽 DINE-IN' + (o.table_no ? ' · TABLE ' + esc(o.table_no) : '') : 'take">🥡 TAKE-OUT') + '</span></span><span style="color:#6B5A45;font-size:13px">' + time + '</span></div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (o.pay_ref && o.payment_status === 'pay_at_counter' ? 'CHECK QR PAYMENT' : PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (o.pay_ref && o.payment_status === 'pay_at_counter' ? 'CHECK QR PAYMENT' : PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + (o.archived_at ? '<span class="pill">ARCHIVED</span>' : '') + '</div>' +
         '<div style="font-size:15px"><strong>' + esc(o.customer_name) + '</strong> · <a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + '</a></div>' +
         '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:8px">' + (o.items || []).map(function (l) { var m = [l.size, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span>' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
         (o.maya_error && o.payment_status !== 'paid' ? '<div style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px">' + (o.gateway === 'xendit' ? '' : 'Maya: ') + esc(o.maya_error) + '</div>' : '') +
@@ -161,6 +168,8 @@
       btn('💬 CHAT' + (mm.length ? ' (' + mm.length + ')' : ''), function () { toggleChat(card, o); }, un ? 'primary' : '');
       if (un) { var badge = document.createElement('span'); badge.className = 'unread'; badge.textContent = un + ' new'; acts.lastChild.appendChild(badge); }
       if (o.receipt_path) btn('🧾 RECEIPT', function () { sb.storage.from('receipts').createSignedUrl(o.receipt_path, 600).then(function (r) { if (r.error) toast('Could not open the receipt: ' + r.error.message, true); else window.open(r.data.signedUrl, '_blank', 'noopener'); }); });
+      if (can('orders') && o.archived_at) btn('↩ UNARCHIVE', function () { archive([o], false); }, 'ghost');
+      else if (can('orders') && archivable(o)) btn('🗄 ARCHIVE', function () { archive([o], true); }, 'ghost');
       btn('EXPORT', function () { exportOrder(o); }, 'ghost');
       if (o.status !== 'cancelled' && o.status !== 'completed') btn('CANCEL', function () { if (confirmBox('Cancel order ' + o.ref + '?' + (o.payment_status === 'paid' && o.payment_method === 'online' ? ' It was paid online — refund it in Maya Business Manager.' : ''))) upd(o, { status: 'cancelled', cancelled_by: 'store' }); }, 'ghost');
       box.appendChild(card);
@@ -169,6 +178,19 @@
     tick();
   }
   function confirmBox(msg) { return window.confirm(msg); }
+  // Unpaid or cancelled orders can be archived; open orders from today stay until finished or cancelled.
+  function archivable(o) {
+    if (o.archived_at || o.payment_status === 'paid' || o.payment_status === 'refunded') return false;
+    if (o.status === 'cancelled' || o.status === 'completed') return true;
+    return o.created_at < startOfToday() || ['failed', 'expired', 'cancelled'].indexOf(o.payment_status) > -1;
+  }
+  function archive(list, on) {
+    var ids = list.map(function (o) { return o.id; }); if (!ids.length) return;
+    sb.from('orders').update(on ? { archived_at: new Date().toISOString(), archived_by: me.id } : { archived_at: null, archived_by: null }).in('id', ids).select('id').then(function (r) {
+      if (r.error) return toast('Could not ' + (on ? 'archive' : 'unarchive') + ': ' + r.error.message, true);
+      toast((on ? 'Archived ' : 'Restored ') + r.data.length + ' order' + (r.data.length === 1 ? '' : 's') + '.'); loadOrders();
+    });
+  }
   /* ---------- exports (CSV opens in Excel / Google Sheets) ---------- */
   function cell(v) { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   function download(name, head, rows) {
@@ -1048,4 +1070,125 @@
       api('test_email').then(function (d) { if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Sent! Check ' + d.notify_email + ' (and the Spam folder the first time).'; emailView(d); });
     });
   }
+
+  /* ---------- Catering: "Moments with TBB" inquiries + page content ---------- */
+  var cats = [], catFilter = 'active', catSet = null, catWatching = false;
+  var CSTAT = { new: 'New', contacted: 'Contacted', quoted: 'Quote sent', confirmed: 'Confirmed', completed: 'Done', declined: 'Declined', cancelled: 'Cancelled' };
+  var CTONE = { new: 'st-new', contacted: 'wait', quoted: 'wait', confirmed: 'ok', completed: '', declined: 'bad', cancelled: 'bad' };
+  function fmtEventDate(d) { if (!d) return ''; var x = new Date(d + 'T00:00:00+08:00'); return x.toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }); }
+  function daysTo(d) { var t = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); return Math.round((Date.parse(d) - Date.parse(t)) / 864e5); }
+  function fmtTime(t) { if (!t) return ''; var h = +t.slice(0, 2), m = t.slice(3, 5); return ((h % 12) || 12) + ':' + m + (h < 12 ? ' AM' : ' PM'); }
+  function catLoad() {
+    $('cat-inbox').hidden = !can('customers'); $('cat-page').hidden = !can('store');
+    if (can('store') && !catSet) cpLoad();
+    if (!can('customers')) return;
+    sb.from('catering_inquiries').select('*').order('created_at', { ascending: false }).limit(500).then(function (r) {
+      if (r.error) { $('cat-list').textContent = 'Could not load: ' + r.error.message; return; }
+      cats = r.data; catDraw(); catBadge();
+    });
+  }
+  function catBadge() { var n = cats.filter(function (c) { return c.status === 'new' && !c.archived_at; }).length; $('cat-badge').textContent = n; $('cat-badge').hidden = !n; }
+  function catDraw() {
+    var q = ($('cat-q').value || '').trim().toLowerCase();
+    var list = cats.filter(function (c) {
+      if (catFilter === 'archived') { if (!c.archived_at) return false; } else if (c.archived_at) return false;
+      if (catFilter === 'active' && ['new', 'contacted', 'quoted', 'confirmed'].indexOf(c.status) < 0) return false;
+      if (catFilter === 'new' && c.status !== 'new') return false;
+      if (catFilter === 'confirmed' && c.status !== 'confirmed') return false;
+      if (catFilter === 'closed' && ['completed', 'declined', 'cancelled'].indexOf(c.status) < 0) return false;
+      if (q) return [c.ref, c.name, c.phone, c.email, c.venue, c.city, c.event_type, c.celebrants, c.concept].join(' ').toLowerCase().indexOf(q) > -1;
+      return true;
+    });
+    if (catFilter === 'active' || catFilter === 'confirmed') list.sort(function (a, b) { return String(a.event_date).localeCompare(String(b.event_date)); });
+    var box = $('cat-list'); box.innerHTML = '';
+    if (!list.length) { box.innerHTML = '<p style="color:#6B5A45">No inquiries here yet. Share your Catering page link: <strong>thebrewbox.onrender.com/catering.html</strong></p>'; return; }
+    list.forEach(function (c) {
+      var dt = daysTo(c.event_date), when = dt === 0 ? 'Today' : dt === 1 ? 'Tomorrow' : dt > 0 ? 'In ' + dt + ' days' : Math.abs(dt) + ' days ago';
+      var el = document.createElement('article'); el.className = 'ccard' + (c.status === 'new' ? ' c-new' : '');
+      el.innerHTML =
+        '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap"><div><div style="font-size:12px;font-weight:700;letter-spacing:.08em;color:#6B5A45">' + esc(c.ref) + ' · received ' + new Date(c.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + '</div>' +
+        '<strong style="font-size:19px;font-family:Fraunces,Georgia,serif">' + esc(c.event_type) + (c.celebrants ? ' — ' + esc(c.celebrants) : '') + '</strong></div>' +
+        '<span class="pill ' + (CTONE[c.status] || '') + '">' + (CSTAT[c.status] || c.status).toUpperCase() + '</span></div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="otype dine">📅 ' + esc(fmtEventDate(c.event_date)) + '</span><span style="font-weight:700;color:' + (dt < 0 ? '#8A2A14' : dt <= 7 ? '#B5562B' : '#3F6421') + '">' + when + '</span></div>' +
+        '<dl>' +
+        '<dt>Time</dt><dd>' + (c.start_time ? esc(fmtTime(c.start_time)) : '—') + (c.hours ? ' · ' + esc(c.hours) + ' hrs service' : '') + '</dd>' +
+        '<dt>Where</dt><dd>' + esc(c.venue) + (c.city ? ', ' + esc(c.city) : '') + '</dd>' +
+        '<dt>Guests</dt><dd><strong>' + esc(c.pax) + ' pax</strong></dd>' +
+        (c.concept ? '<dt>Concept</dt><dd>' + esc(c.concept) + '</dd>' : '') +
+        (c.package ? '<dt>Package</dt><dd>' + esc(c.package) + '</dd>' : '') +
+        '<dt>Drinks</dt><dd>' + ((c.drinks || []).map(function (d) { return '<span class="ctag">' + esc(d) + '</span>'; }).join('') || '—') + '</dd>' +
+        '<dt>Sizes</dt><dd>' + ((c.sizes || []).map(function (d) { return '<span class="ctag">' + esc(d) + '</span>'; }).join('') || '—') + '</dd>' +
+        (c.customizations ? '<dt>Custom</dt><dd>' + esc(c.customizations) + '</dd>' : '') +
+        (c.notes ? '<dt>Notes</dt><dd>' + esc(c.notes) + '</dd>' : '') +
+        '<dt>Contact</dt><dd><strong>' + esc(c.name) + '</strong>' + (c.customer_id ? ' <span class="pill ok" style="padding:1px 8px">CLUB MEMBER</span>' : '') + '<br><a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a> · <a href="sms:' + esc(c.phone) + '">Text</a>' + (c.email ? ' · <a href="mailto:' + esc(c.email) + '?subject=' + encodeURIComponent('Your Brew Box catering inquiry ' + c.ref) + '">' + esc(c.email) + '</a>' : '') + '</dd>' +
+        '</dl>' +
+        '<div class="grid2" style="gap:10px"><div class="field"><label>Status</label><select data-k="status">' + Object.keys(CSTAT).map(function (k) { return '<option value="' + k + '"' + (k === c.status ? ' selected' : '') + '>' + CSTAT[k] + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label>Quote (₱)</label><input data-k="quote" type="number" min="0" step="1" inputmode="decimal" value="' + (c.quote_amount != null ? esc(c.quote_amount) : '') + '"></div></div>' +
+        '<div class="field"><label>Team notes (only staff see these)</label><textarea data-k="note" rows="2" maxlength="2000">' + esc(c.staff_note || '') + '</textarea></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn primary" data-a="save">SAVE</button>' +
+        (c.archived_at ? '<button type="button" class="abtn ghost" data-a="unarchive">↩ UNARCHIVE</button>' : '<button type="button" class="abtn ghost" data-a="archive">🗄 ARCHIVE</button>') + '</div>';
+      el.querySelector('[data-a="save"]').onclick = function () {
+        var qv = el.querySelector('[data-k="quote"]').value;
+        catUpd(c, { status: el.querySelector('[data-k="status"]').value, quote_amount: qv === '' ? null : Number(qv), staff_note: el.querySelector('[data-k="note"]').value.trim() || null }, 'Saved.');
+      };
+      var ab = el.querySelector('[data-a="archive"],[data-a="unarchive"]');
+      ab.onclick = function () { catUpd(c, { archived_at: c.archived_at ? null : new Date().toISOString() }, c.archived_at ? 'Restored.' : 'Archived.'); };
+      box.appendChild(el);
+    });
+  }
+  function catUpd(c, patch, msg) {
+    sb.from('catering_inquiries').update(patch).eq('id', c.id).select().single().then(function (r) {
+      if (r.error) return toast('Could not save: ' + r.error.message, true);
+      cats = cats.map(function (x) { return x.id === c.id ? r.data : x; }); catDraw(); catBadge(); toast(msg);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#cat-filters [data-cf]'), function (b) {
+    b.addEventListener('click', function () { catFilter = b.dataset.cf; Array.prototype.forEach.call(document.querySelectorAll('#cat-filters [data-cf]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); catDraw(); });
+  });
+  $('cat-q').addEventListener('input', catDraw);
+  function catWatch() {
+    if (catWatching) return; catWatching = true;
+    sb.from('catering_inquiries').select('*').order('created_at', { ascending: false }).limit(500).then(function (r) { if (!r.error) { cats = r.data; catBadge(); } });
+    sb.channel('catering-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'catering_inquiries' }, function (p) {
+      var c = p.new || {};
+      ringOrder(); toast('🎉 New catering inquiry: ' + (c.event_type || '') + ', ' + (c.pax || '?') + ' pax on ' + fmtEventDate(c.event_date));
+      sysNote('🎉 Catering inquiry ' + (c.ref || ''), (c.name || '') + ' · ' + (c.event_type || '') + ' · ' + (c.pax || '?') + ' pax · ' + fmtEventDate(c.event_date), 'cat-' + (c.ref || ''));
+      cats = [c].concat(cats.filter(function (x) { return x.id !== c.id; })); catBadge(); if (!$('t-catering').hidden) catDraw();
+    }).subscribe();
+  }
+  /* page content editor */
+  function cpPkgRow(p) {
+    var row = document.createElement('div'); row.className = 'grid2'; row.style.cssText = 'background:#FBF8F2;border-radius:14px;padding:12px;gap:10px;align-items:end';
+    row.innerHTML = '<div class="field"><label>Package name</label><input data-p="name" maxlength="80" value="' + esc(p.name || '') + '"></div>' +
+      '<div class="field"><label>Price note (e.g. ₱X for 50 cups)</label><input data-p="price_note" maxlength="80" value="' + esc(p.price_note || '') + '"></div>' +
+      '<div class="field" style="grid-column:1/-1"><label>What’s included</label><input data-p="description" maxlength="300" value="' + esc(p.description || '') + '"></div>' +
+      '<button type="button" class="abtn ghost" style="justify-self:start">REMOVE</button>';
+    row.querySelector('button').onclick = function () { row.remove(); };
+    $('cp-packages').appendChild(row);
+  }
+  function cpLoad() {
+    sb.from('catering_settings').select('*').eq('id', 1).single().then(function (r) {
+      if (r.error) { $('cp-result').textContent = r.error.message; return; }
+      var c = catSet = r.data;
+      $('cp-accepting').checked = c.accepting !== false; $('cp-headline').value = c.headline || ''; $('cp-tagline').value = c.tagline || ''; $('cp-intro').value = c.intro || '';
+      $('cp-highlights').value = (c.highlights || []).join('\n'); $('cp-types').value = (c.event_types || []).join('\n');
+      $('cp-minpax').value = c.min_pax || ''; $('cp-lead').value = c.lead_days == null ? '' : c.lead_days; $('cp-note').value = c.note || '';
+      $('cp-packages').innerHTML = ''; (c.packages || []).forEach(cpPkgRow);
+    });
+  }
+  $('cp-addpkg').addEventListener('click', function () { if ($('cp-packages').children.length < 10) cpPkgRow({}); });
+  $('cp-form').addEventListener('submit', function (e) {
+    e.preventDefault(); var out = $('cp-result');
+    var lines = function (id, max, len) { return $(id).value.split('\n').map(function (x) { return x.trim().slice(0, len); }).filter(Boolean).slice(0, max); };
+    var pk = Array.prototype.map.call($('cp-packages').children, function (row) { var g = function (k) { return row.querySelector('[data-p="' + k + '"]').value.trim(); }; return { name: g('name'), price_note: g('price_note'), description: g('description') }; }).filter(function (p) { return p.name; });
+    var types = lines('cp-types', 20, 60), mp = $('cp-minpax').value, ld = $('cp-lead').value;
+    if (!$('cp-headline').value.trim()) { out.style.color = '#8A2A14'; out.textContent = 'Add a headline.'; return; }
+    if (!types.length) { out.style.color = '#8A2A14'; out.textContent = 'Add at least one event type.'; return; }
+    var patch = { accepting: $('cp-accepting').checked, headline: $('cp-headline').value.trim().slice(0, 80), tagline: $('cp-tagline').value.trim() || null, intro: $('cp-intro').value.trim() || null,
+      highlights: lines('cp-highlights', 12, 160), event_types: types, packages: pk, min_pax: mp === '' ? null : Number(mp), lead_days: ld === '' ? null : Number(ld), note: $('cp-note').value.trim() || null, updated_at: new Date().toISOString(), updated_by: me.id };
+    sb.from('catering_settings').update(patch).eq('id', 1).select().single().then(function (r) {
+      if (r.error) { out.style.color = '#8A2A14'; out.textContent = 'Could not save: ' + r.error.message; return; }
+      catSet = r.data; out.style.color = '#3F6421'; out.textContent = 'Saved — the Catering page shows it now.';
+    });
+  });
 })();

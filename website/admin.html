@@ -54,6 +54,9 @@ a{color:#3F6421}
 .otype{display:inline-flex;align-items:center;gap:6px;font:800 14px Manrope,system-ui,sans-serif;letter-spacing:.08em;border-radius:999px;padding:6px 14px}
 .otype.dine{background:#182D09;color:#F5EEDF}.otype.take{background:#B5562B;color:#FFFFFF}
 .cxl{font-size:14px;background:#FBEDE9;color:#8A2A14;border-radius:10px;padding:8px 10px}
+.ccard{background:#FFFFFF;border:1px solid #EADFC9;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.ccard.c-new{box-shadow:0 0 0 2px #B5562B}.ccard dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}.ccard dt{color:#6B5A45;font-weight:600}.ccard dd{margin:0}
+.ctag{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;background:#F5EEDF;font-size:12.5px;font-weight:600;margin:0 4px 4px 0}
 .otimer{font:800 22px Manrope,system-ui,sans-serif;letter-spacing:.02em;border-radius:12px;padding:6px 12px;display:inline-flex;align-items:center;gap:8px}
 .otimer.g{background:#E4F2DC;color:#2B6A1F}.otimer.a{background:#FFF1C9;color:#8A5A00}.otimer.r{background:#FDE1DE;color:#B3261E}
 .ochat{border-top:1px solid #EFE6D3;padding-top:10px;display:flex;flex-direction:column;gap:8px}
@@ -136,6 +139,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     <div class="wrap"><nav class="tabs" aria-label="Back office sections">
       <button class="tabbtn" data-tab="orders" type="button">Orders</button>
       <button class="tabbtn" data-tab="customers" type="button">Customers &amp; points</button>
+      <button class="tabbtn" data-tab="catering" type="button">Catering <span id="cat-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="support" type="button">Help requests <span id="s-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
       <button class="tabbtn" data-tab="store" type="button">Store settings</button>
@@ -161,12 +165,13 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <button class="fbtn" data-f="active" aria-pressed="false" type="button">In progress</button>
         <button class="fbtn" data-f="unpaid" aria-pressed="false" type="button">Unpaid</button>
         <button class="fbtn" data-f="all" aria-pressed="false" type="button">All</button>
+        <button class="fbtn" data-f="archived" aria-pressed="false" type="button">Archived</button>
         <label class="fbtn" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">Day <input id="o-day" type="date" style="font:inherit;border:0;background:transparent;color:inherit;min-height:0"></label>
         <button class="fbtn" id="o-export" type="button" title="Download every order as a spreadsheet (CSV)">⬇ Export all orders</button>
         <button class="abtn primary" id="past-open" type="button" style="margin-left:auto">+ ADD PAST ORDER</button>
       </div>
       <p style="font-size:13px;color:#6B5A45;margin-top:-10px">Live · new orders chime and appear here automatically. Pick a day on the calendar to see any past date.</p>
-      <p id="orders-hint" style="font-size:13px;color:#3F6421;font-weight:600;margin-top:-6px"></p>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:-6px"><p id="orders-hint" style="font-size:13px;color:#3F6421;font-weight:600"></p><button type="button" id="o-archive-all" class="abtn ghost" hidden>🗄 ARCHIVE ALL SHOWN</button></div>
       <form id="past-form" class="card" hidden style="display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:26px">Add a past order</h2><span class="pill wait">BACKDATED ENTRY</span></div>
         <p style="color:#6B5A45;font-size:14px">Record a real sale from an earlier day so your history, customer brain and reports are complete. Past entries are marked “Past entry” and don’t earn points automatically.</p>
@@ -275,6 +280,47 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <label style="font-size:14px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="s-done"> Show finished</label></div>
         <p style="font-size:13px;color:#6B5A45">Sent from the website’s Help &amp; Support page. Call or text the customer, then mark it done.</p>
         <div id="s-list" style="font-size:14px">Loading…</div>
+      </div>
+    </section>
+
+    <!-- Catering -->
+    <section id="t-catering" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
+      <div class="card" id="cat-inbox" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div><h2 style="font-size:28px">Moments with TBB · Catering</h2><p style="font-size:13px;color:#6B5A45">Event inquiries from the website’s Catering page. A new one rings here and is emailed to the team.</p></div>
+          <a class="abtn ghost" href="catering.html" target="_blank" rel="noopener">VIEW THE PAGE ↗</a>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center" id="cat-filters">
+          <button class="fbtn" data-cf="active" aria-pressed="true" type="button">Active</button>
+          <button class="fbtn" data-cf="new" aria-pressed="false" type="button">New</button>
+          <button class="fbtn" data-cf="confirmed" aria-pressed="false" type="button">Confirmed</button>
+          <button class="fbtn" data-cf="closed" aria-pressed="false" type="button">Done &amp; declined</button>
+          <button class="fbtn" data-cf="archived" aria-pressed="false" type="button">Archived</button>
+          <input id="cat-q" type="search" placeholder="Search name, phone, venue, ref…" style="flex:1 1 200px;min-height:42px;border:1px solid #CDBF9F;border-radius:999px;padding:6px 16px;font:inherit">
+        </div>
+        <div id="cat-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px">Loading…</div>
+      </div>
+      <div class="card" id="cat-page" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:24px">Catering page content</h2><label class="toggle" style="margin:0"><input type="checkbox" id="cp-accepting"><span><strong>Accepting inquiries</strong><small>Off = the form is replaced by “call us”.</small></span></label></div>
+        <p style="font-size:13px;color:#6B5A45">What customers see on the Catering page. Leave packages empty to quote every event individually — only publish prices you’ve confirmed.</p>
+        <form id="cp-form" style="display:flex;flex-direction:column;gap:14px">
+          <div class="grid2">
+            <div class="field"><label for="cp-headline">Headline</label><input id="cp-headline" maxlength="80"></div>
+            <div class="field"><label for="cp-tagline">Tagline</label><input id="cp-tagline" maxlength="160"></div>
+          </div>
+          <div class="field"><label for="cp-intro">Introduction</label><textarea id="cp-intro" rows="3" maxlength="1500"></textarea></div>
+          <div class="grid2">
+            <div class="field"><label for="cp-highlights">What we bring (one per line, up to 12)</label><textarea id="cp-highlights" rows="5"></textarea></div>
+            <div class="field"><label for="cp-types">Event types customers can pick (one per line)</label><textarea id="cp-types" rows="5"></textarea></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="cp-minpax">Minimum guests (blank = none)</label><input id="cp-minpax" type="number" min="1" max="5000" inputmode="numeric"></div>
+            <div class="field"><label for="cp-lead">Book at least … days ahead (blank = any)</label><input id="cp-lead" type="number" min="0" max="365" inputmode="numeric"></div>
+          </div>
+          <div class="field"><label for="cp-note">Short note under the form title (e.g. travel fee outside Jasaan)</label><input id="cp-note" maxlength="600"></div>
+          <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Packages (optional, up to 10)</span><div id="cp-packages" style="display:flex;flex-direction:column;gap:10px"></div><button type="button" class="abtn ghost" id="cp-addpkg" style="align-self:flex-start">+ ADD PACKAGE</button></div>
+          <div style="display:flex;gap:10px;align-items:center"><button class="btn" type="submit">SAVE PAGE</button><span id="cp-result" style="font-size:14px;font-weight:600" aria-live="polite"></span></div>
+        </form>
       </div>
     </section>
 
@@ -457,6 +503,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 
 <script src="assets/supabase-2.45.4.js?v=202612071640"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612091830"></script>
+<script src="assets/admin.js?v=202612091930"></script>
 </body>
 </html>
