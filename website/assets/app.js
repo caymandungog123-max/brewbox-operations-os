@@ -174,6 +174,31 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 
 
+
+  /* ---------- "View my orders": stays in the top bar until the customer taps "I picked up my order" ---------- */
+  function myOrders() {
+    var list = []; try { list = JSON.parse(localStorage.getItem('tbb_orders') || '[]'); } catch (e) {}
+    var cutoff = Date.now() - 2 * 864e5;
+    var keep = list.filter(function (x) { return x && x.ref && x.token && (!x.at || new Date(x.at).getTime() > cutoff); });
+    if (keep.length !== list.length) try { localStorage.setItem('tbb_orders', JSON.stringify(keep)); } catch (e) {}
+    return keep;
+  }
+  function orderBar() {
+    if (/\/(admin|order)\.html$/.test(location.pathname)) return;
+    var head = document.querySelector('.tbbhead'), list = myOrders();
+    var old = document.querySelector('.tbb-mybar'); if (old) old.remove();
+    if (!head || !list.length) return;
+    var link = function (o) { return '/order.html?ref=' + encodeURIComponent(o.ref) + '&t=' + encodeURIComponent(o.token); };
+    var bar = document.createElement('div'); bar.className = 'tbb-mybar';
+    bar.style.cssText = 'background:#F5EEDF;color:#182D09;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 16px;font:700 13px Manrope,system-ui,sans-serif;margin:0 calc(-1 * clamp(16px,5vw,72px))';
+    bar.innerHTML = '<span aria-hidden="true">☕</span><span>' + (list.length === 1 ? 'Your order ' + list[0].ref + ' is in progress' : 'You have ' + list.length + ' orders in progress') + '</span>' +
+      list.slice(0, 3).map(function (o) { return '<a href="' + link(o) + '" style="background:#182D09;color:#F5EEDF;border-radius:999px;padding:6px 14px;text-decoration:none;letter-spacing:.06em">' + (list.length === 1 ? 'VIEW MY ORDER' : esc(o.ref.slice(-4))) + '</a>'; }).join('');
+    head.appendChild(bar);
+  }
+  function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', orderBar); else orderBar();
+  window.addEventListener('storage', function (e) { if (e.key === 'tbb_orders') orderBar(); });
+
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault(); ask = e;
     document.dispatchEvent(new Event('tbb:installable'));

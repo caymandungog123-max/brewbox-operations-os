@@ -45,9 +45,9 @@
         $('me-role').textContent = acct.role === 'owner' ? 'Owner (full access)' : (ROLE_NAME[acct.role] || 'Staff') + ' · ' + (acct.perms || []).map(function (k) { return AREAS[k] ? AREAS[k][0] : k; }).join(', ');
         applyAccess();
         show('v-app'); tab(location.hash.replace('#', '') || firstTab());
-        if (can('orders') || can('backdate')) { loadOrders(); subscribe(); }
+        if (can('orders') || can('backdate')) { loadOrders(); subscribe(); if (can('orders')) { subscribeMsgs(); setTimeout(soundCheck, 500); } }
         loadProducts(); loadSettings();
-        if (isOwner()) { loadPayment(); loadTeam(); }
+        if (isOwner()) { loadPayment(); loadTeam(); api('get_email').then(emailView).catch(function () {}); }
         if (can('customers') || can('exports')) { loadClub(); if (window.TBBSupport) window.TBBSupport.badge(); }
       });
     });
@@ -101,14 +101,17 @@
     q.then(function (r) {
       if (r.error) { toast('Could not load orders: ' + r.error.message, true); return; }
       var fresh = r.data.filter(function (o) { return !knownIds[o.id] && o.entry_source !== 'backdated'; });
-      if (Object.keys(knownIds).length && fresh.length) chime();
+      if (Object.keys(knownIds).length && fresh.length) newOrderAlarm(fresh);
       r.data.forEach(function (o) { knownIds[o.id] = 1; });
-      orders = r.data; drawOrders();
+      orders = r.data; drawOrders(); loadMsgs(); silenceIfDone();
     });
   }
   var PW = { cash: 'CASH', gcash: 'GCASH', maya: 'MAYA', qrph: 'QR PH', card: 'CARD', debit_card: 'DEBIT CARD', credit_card: 'CREDIT CARD', other: 'OTHER' };
   function payWith(o) { if (o.paid_with) return PW[o.paid_with] || o.paid_with.toUpperCase(); if (o.payment_method === 'online') return o.gateway === 'xendit' ? 'GCASH' : 'MAYA'; return ''; }
+  var drawPending = false;
   function drawOrders() {
+    var ae = document.activeElement;
+    if (ae && ae.closest && ae.closest('.ochat') && ae.value) { if (!drawPending) { drawPending = true; ae.addEventListener('blur', function () { drawPending = false; setTimeout(drawOrders, 150); }, { once: true }); } return; }
     var list = orders.filter(function (o) {
       if (filter === 'active') return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && o.payment_status !== 'failed' && o.payment_status !== 'expired' && o.payment_status !== 'cancelled';
       if (filter === 'unpaid') return o.payment_status === 'pay_at_counter' || o.payment_status === 'pending';
@@ -135,15 +138,24 @@
         (o.pay_ref ? '<div style="font-size:14px;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px">QR payment ref: <strong>' + esc(o.pay_ref) + '</strong>' + (o.payment_status === 'pay_at_counter' ? ' · check it in your Maya app, then MARK PAID' : '') + '</div>' : '') +
         (o.notes ? '<div style="font-size:13px;background:#F5EEDF;border-radius:10px;padding:8px 10px">Note: ' + esc(o.notes) + '</div>' : '') +
         '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:17px"><span>Total</span><span>' + T.peso(o.total) + '</span></div>' +
-        '<div class="oacts" style="display:flex;gap:8px;flex-wrap:wrap"></div>';
+        (['new', 'preparing'].indexOf(o.status) > -1 && canWork ? '<div><span class="otimer" data-since="' + esc(o.status === 'preparing' && o.preparing_at ? o.preparing_at : o.created_at) + '" data-label="' + (o.status === 'preparing' ? 'PREPARING' : 'WAITING') + '"></span></div>' : '') +
+        '<div class="oacts" style="display:flex;gap:8px;flex-wrap:wrap"></div>' +
+        '<div class="ochat" hidden><div class="msgs"></div><form style="display:flex;gap:6px"><input maxlength="1000" placeholder="Reply to ' + esc(String(o.customer_name || '').split(' ')[0]) + '…" style="flex:1;min-height:42px;border:1px solid #CDBF9F;border-radius:999px;padding:6px 14px;font:inherit"><button class="abtn primary" type="submit">SEND</button></form></div>';
+      card.dataset.id = o.id;
       var acts = card.querySelector('.oacts');
       function btn(label, fn, style) { var b = document.createElement('button'); b.type = 'button'; b.className = 'abtn' + (style ? ' ' + style : ''); b.textContent = label; b.addEventListener('click', fn); acts.appendChild(b); }
       if (nx && canWork) btn(nx[1], function () { upd(o, { status: nx[0] }); }, 'primary');
       if (o.payment_status === 'pay_at_counter') btn('MARK PAID', function () { upd(o, { payment_status: 'paid', paid_at: new Date().toISOString() }); });
+      var mm = msgs[o.id] || [], un = mm.filter(function (m) { return m.sender === 'customer' && !m.read_by_store_at; }).length;
+      btn('💬 CHAT' + (mm.length ? ' (' + mm.length + ')' : ''), function () { toggleChat(card, o); }, un ? 'primary' : '');
+      if (un) { var badge = document.createElement('span'); badge.className = 'unread'; badge.textContent = un + ' new'; acts.lastChild.appendChild(badge); }
+      if (o.receipt_path) btn('🧾 RECEIPT', function () { sb.storage.from('receipts').createSignedUrl(o.receipt_path, 600).then(function (r) { if (r.error) toast('Could not open the receipt: ' + r.error.message, true); else window.open(r.data.signedUrl, '_blank', 'noopener'); }); });
       btn('EXPORT', function () { exportOrder(o); }, 'ghost');
       if (o.status !== 'cancelled' && o.status !== 'completed') btn('CANCEL', function () { if (confirmBox('Cancel order ' + o.ref + '?' + (o.payment_status === 'paid' && o.payment_method === 'online' ? ' It was paid online — refund it in Maya Business Manager.' : ''))) upd(o, { status: 'cancelled' }); }, 'ghost');
       box.appendChild(card);
+      if (openChats[o.id]) toggleChat(card, o, true);
     });
+    tick();
   }
   function confirmBox(msg) { return window.confirm(msg); }
   /* ---------- exports (CSV opens in Excel / Google Sheets) ---------- */
@@ -177,6 +189,8 @@
   function upd(o, patch) {
     sb.from('orders').update(patch).eq('id', o.id).select().single().then(function (r) {
       if (r.error) return toast('Could not update: ' + r.error.message, true);
+      if (patch.status === 'ready' || patch.status === 'preparing') api('order_notify', { ref: o.ref, kind: patch.status }).then(function (d) { if (patch.status === 'ready') toast(d && d.delivered ? 'Ready! Customer’s phone was notified.' : 'Marked ready. (Customer didn’t turn on phone alerts — their order page still updates.)'); }).catch(function () {});
+      if (patch.status === 'preparing' || patch.status === 'cancelled') silenceIfDone();
       orders = orders.map(function (x) { return x.id === o.id ? r.data : x; }); drawOrders();
     });
   }
@@ -279,12 +293,18 @@
       if (r.error) return toast(r.error.message, true);
       SETS.forEach(function (k) { $('s-' + k).checked = !!r.data[k]; });
       $('s-announcement').value = r.data.announcement || '';
+      $('s-prep_green_min').value = r.data.prep_green_min || 5; $('s-prep_amber_min').value = r.data.prep_amber_min || 10; $('s-alarm_repeat').checked = r.data.alarm_repeat !== false;
+      timing = { g: r.data.prep_green_min || 5, a: r.data.prep_amber_min || 10, repeat: r.data.alarm_repeat !== false };
     });
   }
   $('settings-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var patch = { announcement: $('s-announcement').value.trim().slice(0, 200) };
     SETS.forEach(function (k) { patch[k] = $('s-' + k).checked; });
+    var g = parseInt($('s-prep_green_min').value, 10), a = parseInt($('s-prep_amber_min').value, 10);
+    if (!(g >= 1) || !(a > g)) { toast('Amber must be more minutes than green.', true); return; }
+    patch.prep_green_min = g; patch.prep_amber_min = a; patch.alarm_repeat = $('s-alarm_repeat').checked;
+    timing = { g: g, a: a, repeat: patch.alarm_repeat };
     sb.from('store_settings').update(patch).eq('id', 1).select().single().then(function (r) {
       if (r.error) { toast(r.error.message.replace(/^.*?: /, ''), true); loadSettings(); return; }
       toast('Store settings saved.');
@@ -903,6 +923,118 @@
         return [stamp(r.created_at), r.ref, r.customer_name, r.phone, method(r), r.maya_payment_id || '', r.gateway_receipt || r.webhook_receipt || '', r.xendit_charge_id || '', r.pay_ref || '', r.total, r.payment_status === 'paid' ? (r.gateway_amount != null ? r.gateway_amount : (r.paid_amount != null ? r.paid_amount : r.total)) : '', r.payment_status, stamp(r.checkout_opened_at), stamp(r.paid_at), r.maya_error || '', r.last_webhook || '', r.flags.map(function (k) { return (FLAG[k] || [k])[0]; }).join('; '), r.pay_terms_version ? r.pay_terms_version + ' at ' + stamp(r.pay_terms_at) : '', r.is_test ? 'yes' : '', r.entry_source === 'backdated' ? 'yes' : ''];
       }));
       toast(stRows.length + ' payments exported.');
+    });
+  }
+
+  /* ---------- new-order alarm, countdown colors, order chat ---------- */
+  var timing = { g: 5, a: 10, repeat: true }, msgs = {}, openChats = {}, alarmTimer = null, alarmRefs = [], soundOk = false;
+  function ctx() { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); return actx; }
+  function tone(seq, type, vol) {
+    try {
+      var c = ctx(); if (c.state === 'suspended') c.resume();
+      seq.forEach(function (n) { var t = c.currentTime + n[0], o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = n[1]; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + n[2]); o.start(t); o.stop(t + n[2] + 0.02); });
+    } catch (e) {}
+  }
+  function ringOrder() { tone([[0, 988, .18], [.2, 1319, .18], [.4, 988, .18], [.6, 1319, .18], [.85, 1568, .35]], 'square', 0.6); try { if (navigator.vibrate) navigator.vibrate([500, 200, 500]); } catch (e) {} }
+  function ringMessage() { tone([[0, 660, .12], [.15, 880, .25]], 'triangle', 0.45); }
+  function sysNote(title, body, tag) { try { if (window.Notification && Notification.permission === 'granted') new Notification(title, { body: body, tag: tag, icon: '/assets/img/icon-192.png?v=2', requireInteraction: tag.indexOf('order') === 0 }); } catch (e) {} }
+  function newOrderAlarm(fresh) {
+    var live = fresh.filter(function (o) { return ['paid', 'pay_at_counter', 'pending'].indexOf(o.payment_status) > -1; });
+    if (!live.length) return;
+    live.forEach(function (o) { if (alarmRefs.indexOf(o.ref) < 0) alarmRefs.push(o.ref); sysNote('🔔 New order ' + o.ref, (o.customer_name || '') + ' · ' + T.peso(o.total) + ' · ' + (o.order_type === 'dine_in' ? 'Dine-in' : 'Take-out'), 'order-' + o.ref); });
+    $('alarm-txt').textContent = '🔔 ' + (alarmRefs.length === 1 ? 'New order ' + alarmRefs[0] : alarmRefs.length + ' new orders: ' + alarmRefs.join(', '));
+    $('alarm').hidden = false;
+    document.title = '🔔 NEW ORDER — Back office';
+    ringOrder(); clearInterval(alarmTimer);
+    if (timing.repeat) alarmTimer = setInterval(ringOrder, 4000);
+  }
+  function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; alarmRefs = []; $('alarm').hidden = true; document.title = 'The Brew Box — Back office'; }
+  function silenceIfDone() { if (!alarmRefs.length) return; alarmRefs = alarmRefs.filter(function (r) { return orders.some(function (o) { return o.ref === r && o.status === 'new'; }); }); if (!alarmRefs.length) stopAlarm(); }
+  $('alarm-stop').addEventListener('click', stopAlarm);
+  function soundCheck() { try { var c = ctx(); soundOk = c.state === 'running'; } catch (e) { soundOk = false; } $('sound-off').hidden = soundOk; }
+  $('sound-on').addEventListener('click', function () {
+    try { ctx().resume().then(soundCheck); } catch (e) {}
+    tone([[0, 784, .15], [.18, 1046, .2]], 'sine', 0.3);
+    if (window.Notification && Notification.permission === 'default') Notification.requestPermission();
+    setTimeout(soundCheck, 300);
+  });
+  document.addEventListener('pointerdown', function once() { try { ctx().resume().then(soundCheck); } catch (e) {} document.removeEventListener('pointerdown', once); });
+  function mmss(ms) { var s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); }
+  function tick() {
+    Array.prototype.forEach.call(document.querySelectorAll('.otimer'), function (el) {
+      var ms = Date.now() - new Date(el.dataset.since).getTime(), min = ms / 60000;
+      var cls = min < timing.g ? 'g' : min < timing.a ? 'a' : 'r';
+      el.className = 'otimer ' + cls; el.textContent = (cls === 'g' ? '🟢 ' : cls === 'a' ? '🟡 ' : '🔴 ') + el.dataset.label + ' ' + mmss(ms);
+      var card = el.closest('.ocard'); if (card) { card.classList.remove('t-green', 't-amber', 't-red'); card.classList.add(cls === 'g' ? 't-green' : cls === 'a' ? 't-amber' : 't-red'); }
+    });
+  }
+  setInterval(tick, 1000);
+  function loadMsgs() {
+    var ids = orders.filter(function (o) { return o.status !== 'cancelled'; }).slice(0, 120).map(function (o) { return o.id; });
+    if (!ids.length || !can('orders')) return Promise.resolve();
+    return sb.from('order_messages').select('*').in('order_id', ids).order('created_at').then(function (r) {
+      if (r.error) return;
+      msgs = {}; r.data.forEach(function (m) { (msgs[m.order_id] = msgs[m.order_id] || []).push(m); });
+      drawOrders();
+    });
+  }
+  function drawChat(card, o) {
+    var box = card.querySelector('.ochat .msgs'), list = msgs[o.id] || [];
+    box.innerHTML = list.length ? list.map(function (m) { return '<div class="m ' + (m.sender === 'customer' ? 'c' : 's') + '">' + esc(m.body) + '<div style="font-size:11px;opacity:.65;text-align:right">' + new Date(m.created_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '</div></div>'; }).join('') : '<span style="color:#6B5A45;font-size:13px">No messages yet. Write to the customer — they see it on their order page' + ' and get a phone alert if they turned it on.</span>';
+    box.scrollTop = box.scrollHeight;
+  }
+  function toggleChat(card, o, keep) {
+    var ch = card.querySelector('.ochat'); if (!ch) return;
+    var open = keep ? true : ch.hidden; ch.hidden = !open; openChats[o.id] = open;
+    if (!open) return;
+    drawChat(card, o);
+    var unread = (msgs[o.id] || []).filter(function (m) { return m.sender === 'customer' && !m.read_by_store_at; });
+    if (unread.length && !keep) sb.from('order_messages').update({ read_by_store_at: new Date().toISOString() }).eq('order_id', o.id).eq('sender', 'customer').is('read_by_store_at', null).then(function () { unread.forEach(function (m) { m.read_by_store_at = new Date().toISOString(); }); drawOrders(); });
+    var f = ch.querySelector('form');
+    if (f.dataset.wired) return; f.dataset.wired = '1';
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var inp = f.querySelector('input'), body = inp.value.trim(); if (!body) return;
+      var b = f.querySelector('button'); b.disabled = true;
+      sb.auth.getUser().then(function (u) {
+        return sb.from('order_messages').insert({ order_id: o.id, sender: 'store', body: body, staff_id: u.data.user.id }).select().single();
+      }).then(function (r) {
+        b.disabled = false;
+        if (r.error) { toast('Could not send: ' + r.error.message, true); return; }
+        inp.value = ''; (msgs[o.id] = msgs[o.id] || []).push(r.data); drawChat(card, o);
+        api('order_notify', { ref: o.ref, kind: 'message', text: body }).catch(function () {});
+      });
+    });
+  }
+  function subscribeMsgs() {
+    sb.channel('order-msgs').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_messages' }, function (p) {
+      var m = p.new; if (!m) return;
+      if (m.sender === 'customer') {
+        ringMessage();
+        var o = orders.filter(function (x) { return x.id === m.order_id; })[0];
+        sysNote('💬 ' + (o ? o.customer_name + ' · ' + o.ref : 'Customer message'), m.body.slice(0, 120), 'msg-' + m.id);
+        toast('💬 New message' + (o ? ' from ' + o.customer_name + ' (' + o.ref + ')' : '') + ': ' + m.body.slice(0, 80));
+      }
+      loadMsgs();
+    }).subscribe();
+  }
+  /* ---------- team email alerts (owner) ---------- */
+  function emailView(d) {
+    if (!d || d.error) return;
+    $('em-to').value = d.notify_email || ''; $('em-key').value = '';
+    $('em-key').placeholder = d.has_key ? 'Saved: ' + d.key_masked + ' (paste to replace)' : 'Paste to add';
+    var st = $('em-state'); st.textContent = d.has_key ? 'ON' : 'NOT SET UP'; st.className = 'pill ' + (d.has_key ? 'ok' : 'wait');
+  }
+  if ($('em-form')) {
+    $('em-form').addEventListener('submit', function (e) {
+      e.preventDefault(); var r = $('em-result');
+      api('save_email', { resend_api_key: $('em-key').value.trim(), notify_email: $('em-to').value.trim() }).then(function (d) {
+        if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Saved.'; emailView(d);
+      });
+    });
+    $('em-test').addEventListener('click', function () {
+      var r = $('em-result'); r.style.color = '#6B5A45'; r.textContent = 'Sending…';
+      api('test_email').then(function (d) { if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Sent! Check ' + d.notify_email + ' (and the Spam folder the first time).'; emailView(d); });
     });
   }
 })();

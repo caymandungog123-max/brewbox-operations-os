@@ -1,4 +1,5 @@
 import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup } from "./shared.ts";
+import { pushOrder, emailTeam } from "./notify.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
@@ -106,6 +107,43 @@ Deno.serve(async (req) => {
       return json(req, { error: "Unknown action" }, 400);
     }
 
+
+
+    /* ---------- tell the customer's phone (push) about their order ---------- */
+    if (b.action === "order_notify") {
+      const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
+      if (!canWork) return json(req, { error: "You don’t have access to orders." }, 403);
+      const { data: o } = await db.from("orders").select("id, ref, status, customer_name, order_type, table_no, access_token").eq("ref", String(b.ref || "")).maybeSingle();
+      if (!o) return json(req, { error: "Order not found." }, 404);
+      const first = String(o.customer_name || "").split(" ")[0];
+      const url = `/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}`;
+      const kind = String(b.kind || "");
+      const msg = kind === "ready" ? { title: "Your order is ready! ☕", body: `${first}, ${o.ref} is ready${o.order_type === "dine_in" ? (o.table_no ? ` — we’ll bring it to table ${o.table_no}` : " — we’ll call your name") : " for pickup at the counter"}.`, url, tag: "ready-" + o.ref }
+        : kind === "preparing" ? { title: "We’re preparing your order", body: `${o.ref} is being made now.`, url, tag: "prep-" + o.ref }
+        : kind === "message" ? { title: "The Brew Box replied", body: String(b.text || "You have a new message about your order.").slice(0, 120), url: url + "#chat", tag: "msg-" + o.ref }
+        : null;
+      if (!msg) return json(req, { error: "Unknown notification." }, 400);
+      const delivered = await pushOrder(db, o.id, msg);
+      return json(req, { ok: true, delivered });
+    }
+
+    /* ---------- email settings (owner only) ---------- */
+    if (b.action === "get_email" || b.action === "save_email" || b.action === "test_email") {
+      if (!isOwner) return json(req, { error: "Only the owner can change email settings." }, 403);
+      if (b.action === "save_email") {
+        const key = String(b.resend_api_key || "").trim(), to = String(b.notify_email || "").trim().toLowerCase();
+        if (key && !/^re_[A-Za-z0-9_]{20,}$/.test(key)) return json(req, { error: "A Resend API key starts with re_ — copy the whole key." }, 422);
+        if (to && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) return json(req, { error: "Enter a valid email address." }, 422);
+        const upd: Record<string, unknown> = {}; if (key) upd.resend_api_key = key; if (to) upd.notify_email = to;
+        if (Object.keys(upd).length) { const { error } = await db.from("payment_settings").update(upd).eq("id", 1); if (error) throw error; }
+      }
+      if (b.action === "test_email") {
+        const r = await emailTeam(db, "Test email from your Brew Box website", [["What", "If you can read this, order messages, receipts and Help requests will reach this inbox."], ["Sent", new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" })]]);
+        if (!r.sent) return json(req, { error: r.reason === "no_key" ? "Paste your Resend API key first." : "Resend refused: " + r.reason + ". With a new Resend account, emails can only go to the email you signed up with until you add your own domain." }, 422);
+      }
+      const { data } = await db.from("payment_settings").select("resend_api_key, notify_email").eq("id", 1).single();
+      return json(req, { has_key: !!data?.resend_api_key, key_masked: data?.resend_api_key ? data.resend_api_key.slice(0, 3) + "••••••••" + data.resend_api_key.slice(-4) : null, notify_email: data?.notify_email || "coreteambrewcore@gmail.com", tested: b.action === "test_email" });
+    }
 
     /* ---------- settlement: payment ledger + discrepancy check (owner, or staff with CSV exports) ---------- */
     if (String(b.action || "").startsWith("settlement_")) {

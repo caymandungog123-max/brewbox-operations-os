@@ -111,13 +111,39 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
             <div style="text-align: right"><span style="font-size: 12px; color: #6B5A45">for <span id="o-name"></span></span><br><strong id="o-type"></strong></div>
           </div>
           <div id="o-steps-wrap"><div id="o-steps" style="display: flex; gap: 6px; justify-content: space-between"></div></div>
+          <div id="o-eta" hidden style="font-size: 14px; color: #3F6421; font-weight: 700; text-align: center"></div>
+          <div id="o-ready" hidden role="status" style="background: #182D09; color: #F5EEDF; border-radius: 18px; padding: 18px 20px; display: flex; gap: 14px; align-items: center">
+            <span style="font-size: 30px" aria-hidden="true">☕</span><div><strong style="font-size: 18px">Your order is ready!</strong><div id="o-ready-sub" style="font-size: 14px; color: #C9D9A8"></div></div>
+          </div>
+          <div id="o-notify" hidden style="background: #F5EEDF; border-radius: 18px; padding: 14px 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap">
+            <span style="font-size: 14px; color: #2E2418; flex: 1 1 220px"><strong>Get a buzz when it’s ready.</strong> <span id="o-notify-sub">We’ll ping this phone, even if you close this page.</span></span>
+            <button type="button" id="o-notify-btn" class="btn" style="background: #182D09; color: #F5EEDF; border: 0; cursor: pointer; padding: 12px 18px">NOTIFY ME</button>
+          </div>
+          <div id="o-tools" style="display: flex; flex-wrap: wrap; gap: 10px">
+            <a class="btn" id="o-dir" href="https://maps.app.goo.gl/EEAu6rjYoNpwtCP36" target="_blank" rel="noopener" style="background: transparent; color: #182D09; box-shadow: inset 0 0 0 1px #182D09">📍 DIRECTIONS TO THE STORE</a>
+            <button type="button" class="btn" id="o-receipt-btn" style="background: transparent; color: #182D09; box-shadow: inset 0 0 0 1px #182D09; border: 0; cursor: pointer">🧾 SEND RECEIPT SCREENSHOT</button>
+            <input type="file" id="o-receipt-file" accept="image/*" hidden>
+          </div>
+          <div id="o-receipt-box" hidden style="background: #F5EEDF; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+            <div style="display: flex; gap: 12px; align-items: center"><img id="o-receipt-img" alt="Your receipt screenshot" style="width: 72px; height: 96px; object-fit: cover; border-radius: 10px; background: #fff"><div style="font-size: 14px"><strong id="o-receipt-head">Reading your receipt…</strong><div id="o-receipt-sub" style="color: #6B5A45"></div></div></div>
+            <div class="field" id="o-ref-field" hidden><label for="o-ref-input" style="font-size: 13px; font-weight: 700">Reference number</label><input id="o-ref-input" inputmode="text" maxlength="30" style="min-height: 44px; border: 1px solid #CDBF9F; border-radius: 12px; padding: 8px 12px; font: inherit"></div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" id="o-receipt-send" class="btn" style="background: #182D09; color: #F5EEDF; border: 0; cursor: pointer; padding: 12px 18px">SEND TO THE STORE</button><button type="button" id="o-receipt-cancel" class="btn" style="background: transparent; color: #182D09; border: 0; cursor: pointer; padding: 12px 10px">CANCEL</button></div>
+            <p id="o-receipt-err" hidden style="color: #8A2A14; font-weight: 600; font-size: 14px"></p>
+          </div>
+          <section id="chat" style="border: 1px solid #E6D7BC; border-radius: 20px; overflow: hidden">
+            <div style="padding: 14px 16px; background: #FBF8F2; display: flex; justify-content: space-between; align-items: center"><strong>Talk to the store</strong><span style="font-size: 12px; color: #6B5A45">Our team replies here</span></div>
+            <div id="o-msgs" style="max-height: 280px; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px"></div>
+            <form id="o-msg-form" style="display: flex; gap: 8px; padding: 10px; border-top: 1px solid #EFE6D3"><input id="o-msg" maxlength="1000" placeholder="Ask about your order…" autocomplete="off" style="flex: 1; min-height: 44px; border: 1px solid #CDBF9F; border-radius: 999px; padding: 8px 16px; font: inherit"><button type="submit" class="btn" style="background: #182D09; color: #F5EEDF; border: 0; cursor: pointer; padding: 10px 18px">SEND</button></form>
+            <p id="o-msg-err" hidden style="color: #8A2A14; font-weight: 600; font-size: 13px; padding: 0 14px 10px"></p>
+          </section>
+          <button type="button" id="o-picked" hidden class="btn" style="background: #3F6421; color: #FFFFFF; border: 0; cursor: pointer">✓ I ALREADY PICKED UP MY ORDER</button>
           <div><div id="o-items" style="font-size: 15px"></div>
             <div style="display: flex; justify-content: space-between; border-top: 1px solid #E6D7BC; margin-top: 8px; padding-top: 10px; font-weight: 700; font-size: 19px"><span>Total</span><span id="o-total"></span></div></div>
           <div style="display: flex; flex-wrap: wrap; gap: 10px">
             <a class="btn" href="menu.html" style="background: transparent; color: #182D09; box-shadow: inset 0 0 0 1px #182D09">BACK TO MENU</a>
             <a class="btn" href="tel:+639262886064" style="background: transparent; color: #182D09; box-shadow: inset 0 0 0 1px #CDBF9F">CALL THE STORE</a>
           </div>
-          <p style="font-size: 12px; color: #6B5A45">The Brew Box · Del Pilar Street, Upper Jasaan · This page updates by itself.</p>
+          <p style="font-size: 12px; color: #6B5A45">The Brew Box · Del Pilar Street, Upper Jasaan · This page updates live by itself.</p>
         </div>
       </div>
     </div>
@@ -130,9 +156,10 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
   </footer>
 </div>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/order.js?v=202612071640"></script>
+<script src="assets/receipt.js?v=202612091700" defer></script>
+<script src="assets/order.js?v=202612091700"></script>
 <script src="assets/club.js?v=202612071640"></script>
 <script src="assets/passkey.js?v=202612071640"></script>
-<script src="assets/app.js?v=202612081945"></script>
+<script src="assets/app.js?v=202612091700"></script>
 </body>
 </html>

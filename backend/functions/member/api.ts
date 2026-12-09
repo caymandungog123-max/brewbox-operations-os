@@ -1,4 +1,5 @@
 import { json, siteFor } from "./shared.ts";
+import { emailTeam } from "./notify.ts";
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
 } from "npm:@simplewebauthn/server@13.3.3";
@@ -83,7 +84,13 @@ export async function handle(req: Request, db: Db): Promise<Response> {
     if (message.length < 5) errs.message = "Tell us a little more.";
     if (order_ref && !/^[A-Z0-9-]{4,30}$/.test(order_ref)) errs.order_ref = "That order number doesn’t look right.";
     if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
-    return reply(req, await api(db, { action: "support", token, name, phone, topic, message, order_ref }));
+    const r = await api(db, { action: "support", token, name, phone, topic, message, order_ref });
+    if (!r.error) {
+      const e = emailTeam(db as any, `Help request: ${topic}${order_ref ? " · " + order_ref : ""}`, [["From", `${name} · ${phone}`], ["Topic", topic], ["Order", order_ref || "—"], ["Message", message]]).catch((x) => console.error(x));
+      // @ts-ignore EdgeRuntime is provided by Supabase (absent in local tests)
+      if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(e);
+    }
+    return reply(req, r);
   }
 
   // ----- fingerprint / face (passkeys) -----

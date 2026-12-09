@@ -264,6 +264,25 @@
   co.addEventListener('click', function (e) { if (e.target === co) closeCheckout(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (!co.hidden) closeCheckout(); else if (!dlg.hidden) closeDetail(); } });
 
+  // QR receipt: shrink, read the reference on the phone, fill it in; the picture goes to the store with the order.
+  var qrShot = null;
+  $('qr-shot-btn').addEventListener('click', function () { $('qr-shot').click(); });
+  $('qr-shot').addEventListener('change', function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    var img = new Image(), url = URL.createObjectURL(f), txt = $('qr-shot-txt');
+    $('qr-shot-info').hidden = false; txt.textContent = 'Reading your receipt…';
+    img.onload = function () {
+      var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); qrShot = c.toDataURL('image/jpeg', 0.85); $('qr-shot-img').src = qrShot;
+      (window.TBBReceipt ? window.TBBReceipt.read(qrShot) : Promise.resolve('')).then(function (n) {
+        if (n) { $('co-payref').value = n; err('pay_ref', ''); txt.innerHTML = '<strong>Reference found: ' + n + '</strong><br>Please check it matches your receipt.'; }
+        else txt.textContent = 'We couldn’t read the number clearly. Please type it below. We’ll still send your screenshot to the store.';
+      });
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); txt.textContent = 'We couldn’t open that picture. Try a screenshot.'; };
+    img.src = url;
+  });
   $('co-terms').addEventListener('change', function () { $('co-terms').dataset.touched = '1'; err('pay_terms', ''); });
   $('co-form').addEventListener('submit', function (ev) {
     ev.preventDefault(); if (busy) return;
@@ -290,6 +309,12 @@
       if (r.redirectUrl || r.next) {
         try { localStorage.setItem('tbb_last_order', JSON.stringify({ ref: r.ref, token: r.token })); } catch (e) {}
         cart = []; save();
+        try { var mine = JSON.parse(localStorage.getItem('tbb_orders') || '[]').filter(function (x) { return x.ref !== r.ref; }); mine.unshift({ ref: r.ref, token: r.token, at: new Date().toISOString() }); localStorage.setItem('tbb_orders', JSON.stringify(mine.slice(0, 10))); } catch (e) {}
+        if (qrShot && payEl.value === 'qr') { // attach the receipt screenshot, then go to the order page
+          var go = r.redirectUrl || r.next, shotNow = qrShot; qrShot = null;
+          T.post('order-status', { ref: r.ref, token: r.token, action: 'receipt', image: shotNow }).catch(function () {}).then(function () { location.href = go; });
+          return;
+        }
         location.href = r.redirectUrl || r.next;
         return;
       }
