@@ -70,6 +70,25 @@ Deno.serve(async (req) => {
       EdgeRuntime.waitUntil(emailTeam(db, `Receipt sent for order ${full.ref}`, [["Order", full.ref], ["Customer", `${full.customer_name} · ${full.phone}`], ["Total", "₱" + full.total], ["Reference", full.pay_ref || "—"], ["Where", "See the receipt on the order in the back office"]]).catch((e) => console.error(e)));
     }
 
+    if (b.action === "cancel") {
+      // Customers can cancel only before paying and before the team starts making it. Paid orders go through chat (refunds).
+      if (full.status !== "new" || ["paid", "refunded", "pending"].includes(full.payment_status)) return json(req, { error: full.payment_status === "paid" ? "This order is already paid, so it can’t be cancelled here. Send us a message below or call 0926 288 6064." : full.payment_status === "pending" ? "Your payment is still being confirmed. Please wait a moment, or send us a message below." : "We’ve already started your order, so it can’t be cancelled here. Please talk to us below or call 0926 288 6064." }, 409);
+      const reason = clean(b.reason, 200) || null;
+      const { data: u } = await db.from("orders").update({ status: "cancelled", cancelled_by: "customer", cancel_reason: reason }).eq("id", full.id).eq("status", "new").select().single();
+      if (!u) return json(req, { error: "This order just changed. Please refresh." }, 409);
+      full = u;
+      await db.from("push_subscriptions").delete().eq("order_id", full.id);
+      // @ts-ignore EdgeRuntime is provided by Supabase
+      EdgeRuntime.waitUntil(emailTeam(db, `Order ${full.ref} cancelled by the customer`, [["Order", full.ref], ["Customer", `${full.customer_name} · ${full.phone}`], ["Total", "₱" + full.total], ["Reason", reason || "—"]]).catch((e) => console.error(e)));
+    }
+
+    if (b.action === "ready_seen") {
+      if (["ready", "completed"].includes(full.status) && !full.ready_seen_at) {
+        const { data: u } = await db.from("orders").update({ ready_seen_at: new Date().toISOString() }).eq("id", full.id).is("ready_seen_at", null).select().single();
+        full = u || full;
+      }
+    }
+
     if (b.action === "picked_up") {
       if (!["paid", "pay_at_counter"].includes(full.payment_status) && full.status !== "completed") return json(req, { error: "This order isn’t finished yet." }, 409);
       const upd: Record<string, unknown> = { customer_picked_up_at: new Date().toISOString() };
@@ -85,6 +104,7 @@ Deno.serve(async (req) => {
       ref: full.ref, name: String(full.customer_name).split(" ")[0], order_type: full.order_type, table_no: full.table_no,
       items: full.items, total: full.total, payment_method: full.payment_method, gateway: full.gateway, payment_status: full.payment_status, paid_with: full.paid_with, qr_ref: full.pay_ref ? true : false,
       status: full.status, created_at: full.created_at, is_test: full.is_test, preparing_at: full.preparing_at, ready_at: full.ready_at, picked_up_at: full.customer_picked_up_at,
+      ready_seen: !!full.ready_seen_at, cancelled_by: full.cancelled_by, can_cancel: full.status === "new" && !["paid", "refunded", "pending"].includes(full.payment_status),
       receipt_sent: !!full.receipt_path, messages: (msgs || []).map((x: any) => ({ from: x.sender, body: x.body, at: x.created_at, unread: x.sender === "store" && !x.read_by_customer_at })), vapid,
       payment_error: friendlyError(full.maya_error), can_retry: full.payment_method === "online" && ["pending", "failed", "expired", "cancelled"].includes(full.payment_status) && full.status !== "cancelled",
     });

@@ -47,7 +47,7 @@
 
     var idx = Math.max(0, STEPS.map(function (s) { return s[0]; }).indexOf(o.status));
     var cancelled = o.status === 'cancelled';
-    $('o-steps').innerHTML = cancelled ? '<div style="color:#8A2A14;font-weight:700">This order was cancelled by the store. Please talk to our team at the counter or call 0926 288 6064.</div>' :
+    $('o-steps').innerHTML = cancelled ? '<div style="color:#8A2A14;font-weight:700">' + (o.cancelled_by === 'customer' ? 'You cancelled this order. Nothing to pay. Hope to see you soon!' : 'This order was cancelled by the store. Please talk to our team at the counter or call 0926 288 6064.') + '</div>' :
       STEPS.map(function (s, i) {
         var on = i <= idx && (ps === 'paid' || ps === 'pay_at_counter');
         return '<div style="flex:1;min-width:70px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center"><span style="width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;' + (on ? 'background:#182D09;color:#F5EEDF' : 'background:#EFE6D3;color:#6B5A45') + '">' + (i + 1) + '</span><span style="font-size:13px;font-weight:' + (i === idx && on ? '700' : '500') + '">' + s[1] + '</span></div>';
@@ -98,7 +98,7 @@
     $('o-ready').hidden = !ready;
     if (ready) $('o-ready-sub').textContent = o.order_type === 'dine_in' ? (o.table_no ? 'We’re bringing it to table ' + o.table_no + '.' : 'We’ll call your name.') : 'Show ' + o.ref + ' at the counter.';
     if (last && last.status !== o.status) {
-      if (o.status === 'ready') { ding('ready'); localNote('Your order is ready! ☕', o.ref + ' is ready.', 'ready-' + o.ref); }
+      if (o.status === 'ready' && document.hidden) localNote('Your order is ready! ☕', o.ref + ' is ready.', 'ready-' + o.ref);
       else if (o.status === 'preparing') { ding('msg'); }
     }
     var eta = $('o-eta');
@@ -126,10 +126,42 @@
     // receipt
     $('o-receipt-btn').hidden = o.status === 'cancelled';
     if (o.receipt_sent) $('o-receipt-btn').textContent = '🧾 SEND ANOTHER RECEIPT';
+    // pager: buzz until the customer taps "Got it"
+    if (o.status === 'ready' && !o.ready_seen && !pagerAcked) startPager(o); else if (o.status !== 'ready' || o.ready_seen) stopPager(false);
+    // cancel (only before payment and before we start)
+    $('o-cancel-wrap').hidden = !o.can_cancel;
     // picked up
     $('o-picked').hidden = !(paidish && (o.status === 'ready' || o.status === 'completed') && !o.picked_up_at);
     last = o;
   }
+  var pagerTimer = null, pagerAcked = false;
+  function buzz() { ding('ready'); try { if (navigator.vibrate) navigator.vibrate([700, 250, 700, 250, 700]); } catch (e) {} }
+  function startPager(o) {
+    $('o-pager-ref').textContent = o.ref;
+    $('o-pager-sub').textContent = o.order_type === 'dine_in' ? (o.table_no ? 'We’re bringing it to table ' + o.table_no + '.' : 'Please come to the counter — we’ll call your name.') : 'Show this number at the counter.';
+    if (!$('o-pager').hidden) return;
+    $('o-pager').hidden = false; buzz(); clearInterval(pagerTimer); pagerTimer = setInterval(buzz, 2600);
+    setTimeout(function () { try { $('o-pager-ok').focus(); } catch (e) {} }, 50);
+  }
+  function stopPager(ack) {
+    clearInterval(pagerTimer); pagerTimer = null; $('o-pager').hidden = true;
+    try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
+    if (!ack) return;
+    pagerAcked = true;
+    try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ stop: 'ready-' + ref }); } catch (e) {}
+    T.post('order-status', { ref: ref, token: token, action: 'ready_seen' }).catch(function () {});
+  }
+  $('o-pager-ok').addEventListener('click', function () { stopPager(true); });
+  $('o-cancel-btn').addEventListener('click', function () { $('o-cancel-box').hidden = false; this.hidden = true; });
+  $('o-cancel-no').addEventListener('click', function () { $('o-cancel-box').hidden = true; $('o-cancel-btn').hidden = false; $('o-cancel-err').hidden = true; });
+  $('o-cancel-yes').addEventListener('click', function () {
+    var b = this; b.disabled = true; b.textContent = 'CANCELLING…'; $('o-cancel-err').hidden = true;
+    T.post('order-status', { ref: ref, token: token, action: 'cancel', reason: $('o-cancel-reason').value }).then(function (r) {
+      b.disabled = false; b.textContent = 'YES, CANCEL ORDER';
+      if (r.error) { $('o-cancel-err').textContent = r.error; $('o-cancel-err').hidden = false; return; }
+      $('o-cancel-box').hidden = true; show(r);
+    }).catch(function () { b.disabled = false; b.textContent = 'YES, CANCEL ORDER'; $('o-cancel-err').textContent = 'We couldn’t reach our ordering system. Please try again or call 0926 288 6064.'; $('o-cancel-err').hidden = false; });
+  });
   function drawMsgs(list) {
     var box = $('o-msgs');
     var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;

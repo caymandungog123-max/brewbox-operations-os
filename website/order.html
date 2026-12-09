@@ -136,6 +136,18 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
             <form id="o-msg-form" style="display: flex; gap: 8px; padding: 10px; border-top: 1px solid #EFE6D3"><input id="o-msg" maxlength="1000" placeholder="Ask about your order…" autocomplete="off" style="flex: 1; min-height: 44px; border: 1px solid #CDBF9F; border-radius: 999px; padding: 8px 16px; font: inherit"><button type="submit" class="btn" style="background: #182D09; color: #F5EEDF; border: 0; cursor: pointer; padding: 10px 18px">SEND</button></form>
             <p id="o-msg-err" hidden style="color: #8A2A14; font-weight: 600; font-size: 13px; padding: 0 14px 10px"></p>
           </section>
+          <div id="o-cancel-wrap" hidden style="display: flex; flex-direction: column; gap: 10px">
+            <button type="button" id="o-cancel-btn" class="btn" style="background: transparent; color: #8A2A14; box-shadow: inset 0 0 0 1px #E3B9AE; border: 0; cursor: pointer; align-self: flex-start">CANCEL MY ORDER</button>
+            <div id="o-cancel-box" hidden style="background: #FBEDE9; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+              <strong style="color: #8A2A14">Cancel this order?</strong>
+              <span style="font-size: 14px; color: #4A3B2C">You can cancel until our team starts making it. Tell us why (optional) — it helps us improve.</span>
+              <select id="o-cancel-reason" style="min-height: 44px; border: 1px solid #CDBF9F; border-radius: 12px; padding: 8px 12px; font: inherit; background: #fff">
+                <option value="">Choose a reason (optional)</option><option>Changed my mind</option><option>Ordered the wrong item</option><option>Taking too long</option><option>Can’t come to the store</option><option>Other</option>
+              </select>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" id="o-cancel-yes" class="btn" style="background: #8A2A14; color: #FFFFFF; border: 0; cursor: pointer">YES, CANCEL ORDER</button><button type="button" id="o-cancel-no" class="btn" style="background: transparent; color: #182D09; border: 0; cursor: pointer">KEEP MY ORDER</button></div>
+              <p id="o-cancel-err" hidden style="color: #8A2A14; font-weight: 600; font-size: 14px"></p>
+            </div>
+          </div>
           <button type="button" id="o-picked" hidden class="btn" style="background: #3F6421; color: #FFFFFF; border: 0; cursor: pointer">✓ I ALREADY PICKED UP MY ORDER</button>
           <div><div id="o-items" style="font-size: 15px"></div>
             <div style="display: flex; justify-content: space-between; border-top: 1px solid #E6D7BC; margin-top: 8px; padding-top: 10px; font-weight: 700; font-size: 19px"><span>Total</span><span id="o-total"></span></div></div>
@@ -148,6 +160,14 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
       </div>
     </div>
   </section>
+  <div id="o-pager" hidden role="alertdialog" aria-labelledby="o-pager-h" style="position: fixed; inset: 0; z-index: 9999; background: #182D09; color: #F5EEDF; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 28px; text-align: center">
+    <div class="pg-ring" aria-hidden="true" style="width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; font-size: 64px; background: #2B4A17">☕</div>
+    <h2 id="o-pager-h" style="font-family: 'Fraunces', Georgia, serif; font-size: clamp(34px, 9vw, 54px); line-height: 1.05; margin: 0">Your order<br>is ready!</h2>
+    <div style="font-size: 30px; font-weight: 800; letter-spacing: .06em; background: #F5EEDF; color: #182D09; border-radius: 16px; padding: 8px 18px" id="o-pager-ref"></div>
+    <div id="o-pager-sub" style="font-size: 17px; color: #C9D9A8; max-width: 420px"></div>
+    <button type="button" id="o-pager-ok" style="min-width: 260px; min-height: 64px; border: 0; border-radius: 999px; background: #F5EEDF; color: #182D09; font: 800 19px Manrope, system-ui, sans-serif; letter-spacing: .06em; cursor: pointer">✓ GOT IT — STOP</button>
+  </div>
+  <style>@keyframes pgpulse{0%{box-shadow:0 0 0 0 rgba(201,217,168,.7)}70%{box-shadow:0 0 0 34px rgba(201,217,168,0)}100%{box-shadow:0 0 0 0 rgba(201,217,168,0)}}#o-pager:not([hidden]) .pg-ring{animation:pgpulse 1.2s ease-out infinite}@media (prefers-reduced-motion: reduce){#o-pager .pg-ring{animation:none!important}}</style>
   <footer style="background: #10200A; color: #C9BFA8; padding: 32px clamp(16px, 5vw, 72px); font-size: 13px">
     <div style="max-width: 1296px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px">
       <span>© 2026 The Brew Box · Rooted in Mindanao. Made to Be Shared.</span>
@@ -157,7 +177,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 </div>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/receipt.js?v=202612091700" defer></script>
-<script src="assets/order.js?v=202612091700"></script>
+<script src="assets/order.js?v=202612091830"></script>
 <script src="assets/club.js?v=202612071640"></script>
 <script src="assets/passkey.js?v=202612071640"></script>
 <script src="assets/app.js?v=202612091700"></script>

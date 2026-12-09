@@ -1,6 +1,6 @@
 /* The Brew Box — service worker. Pages always come fresh from the network (prices, menu and orders must be current);
    only the offline notice and app icons are kept on the phone. Supabase calls are never touched. */
-const CACHE = 'tbb-app-v3';
+const CACHE = 'tbb-app-v4';
 const KEEP = ['/offline.html', '/assets/img/icon-192.png', '/assets/img/icon-512.png', '/assets/img/favicon.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(KEEP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -12,20 +12,58 @@ self.addEventListener('fetch', (e) => {
 });
 
 // Order alerts ("your order is ready", replies from the store). The message is encrypted end to end by the push service.
+// "Ready" works like a restaurant pager: it keeps buzzing (re-alerting every few seconds, up to 3 minutes)
+// until the customer taps it, taps "Got it", swipes it away, or opens their order page.
+const ORDER_FN = 'https://ebvwhzchflwdrkgwshsl.supabase.co/functions/v1/order-status';
+const PAGER_MS = 3 * 60 * 1000, PAGER_EVERY = 5000;
+const stopped = new Set();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function seen(url) { // tell the store the customer saw "ready" (stored for customer insights)
+  try {
+    const u = new URL(url, self.location.origin), ref = u.searchParams.get('ref'), token = u.searchParams.get('t');
+    if (!ref || !token) return Promise.resolve();
+    return fetch(ORDER_FN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref, token, action: 'ready_seen' }) }).catch(() => {});
+  } catch (x) { return Promise.resolve(); }
+}
+async function pager(title, opts) {
+  const tag = opts.tag; stopped.delete(tag);
+  await self.registration.showNotification(title, opts);
+  const until = Date.now() + PAGER_MS;
+  while (Date.now() < until) {
+    await sleep(PAGER_EVERY);
+    if (stopped.has(tag)) return;
+    const open = await self.registration.getNotifications({ tag });
+    if (!open.length) return; // dismissed
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (wins.some((c) => c.visibilityState === 'visible' && c.url.indexOf('order.html') > -1)) continue; // the open order page buzzes by itself
+    await self.registration.showNotification(title, Object.assign({}, opts, { renotify: true }));
+  }
+}
+self.addEventListener('message', (e) => { if (e.data && e.data.stop) { stopped.add(e.data.stop); self.registration.getNotifications({ tag: e.data.stop }).then((l) => l.forEach((n) => n.close())); } });
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'The Brew Box', body: e.data ? e.data.text() : '' }; }
   const ready = String(d.tag || '').startsWith('ready');
-  e.waitUntil(self.registration.showNotification(d.title || 'The Brew Box', {
+  const opts = {
     body: d.body || '', tag: d.tag || 'tbb', renotify: true, requireInteraction: ready,
     icon: '/assets/img/icon-192.png?v=2', badge: '/assets/img/icon-192.png?v=2',
-    vibrate: ready ? [400, 150, 400, 150, 800] : [200, 100, 200], data: { url: d.url || '/' },
-  }));
+    vibrate: ready ? [800, 300, 800, 300, 800, 300, 800] : [200, 100, 200], data: { url: d.url || '/', ready },
+    actions: ready ? [{ action: 'ack', title: '✓ Got it' }] : [],
+  };
+  e.waitUntil(ready ? pager(d.title || 'Your order is ready!', opts) : self.registration.showNotification(d.title || 'The Brew Box', opts));
+});
+self.addEventListener('notificationclose', (e) => {
+  if (!e.notification.data || !e.notification.data.ready) return;
+  stopped.add(e.notification.tag); e.waitUntil(seen(e.notification.data.url));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+  const data = e.notification.data || {};
+  if (data.ready) stopped.add(e.notification.tag);
+  const url = new URL(data.url || '/', self.location.origin).href;
+  const work = [data.ready ? seen(url) : Promise.resolve()];
+  if (e.action !== 'ack') work.push(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     for (const c of list) if (c.url.split('#')[0] === url.split('#')[0] && 'focus' in c) return c.focus();
     return self.clients.openWindow(url);
   }));
+  e.waitUntil(Promise.all(work));
 });

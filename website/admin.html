@@ -51,6 +51,9 @@ a{color:#3F6421}
 .ocard.isnew{box-shadow:0 0 0 2px #3F6421}
 .ocard.t-green{box-shadow:0 0 0 3px #3F8A2C}.ocard.t-amber{box-shadow:0 0 0 3px #E0A100}.ocard.t-red{box-shadow:0 0 0 3px #C62828;animation:redpulse 1.6s ease-in-out infinite}
 @keyframes redpulse{50%{box-shadow:0 0 0 6px rgba(198,40,40,.35)}}
+.otype{display:inline-flex;align-items:center;gap:6px;font:800 14px Manrope,system-ui,sans-serif;letter-spacing:.08em;border-radius:999px;padding:6px 14px}
+.otype.dine{background:#182D09;color:#F5EEDF}.otype.take{background:#B5562B;color:#FFFFFF}
+.cxl{font-size:14px;background:#FBEDE9;color:#8A2A14;border-radius:10px;padding:8px 10px}
 .otimer{font:800 22px Manrope,system-ui,sans-serif;letter-spacing:.02em;border-radius:12px;padding:6px 12px;display:inline-flex;align-items:center;gap:8px}
 .otimer.g{background:#E4F2DC;color:#2B6A1F}.otimer.a{background:#FFF1C9;color:#8A5A00}.otimer.r{background:#FDE1DE;color:#B3261E}
 .ochat{border-top:1px solid #EFE6D3;padding-top:10px;display:flex;flex-direction:column;gap:8px}
@@ -154,6 +157,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button class="fbtn" data-f="today" aria-pressed="true" type="button">Today</button>
+        <button class="fbtn" data-f="cancelled" aria-pressed="false" type="button">Cancelled orders</button>
         <button class="fbtn" data-f="active" aria-pressed="false" type="button">In progress</button>
         <button class="fbtn" data-f="unpaid" aria-pressed="false" type="button">Unpaid</button>
         <button class="fbtn" data-f="all" aria-pressed="false" type="button">All</button>
@@ -162,6 +166,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <button class="abtn primary" id="past-open" type="button" style="margin-left:auto">+ ADD PAST ORDER</button>
       </div>
       <p style="font-size:13px;color:#6B5A45;margin-top:-10px">Live · new orders chime and appear here automatically. Pick a day on the calendar to see any past date.</p>
+      <p id="orders-hint" style="font-size:13px;color:#3F6421;font-weight:600;margin-top:-6px"></p>
       <form id="past-form" class="card" hidden style="display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:26px">Add a past order</h2><span class="pill wait">BACKDATED ENTRY</span></div>
         <p style="color:#6B5A45;font-size:14px">Record a real sale from an earlier day so your history, customer brain and reports are complete. Past entries are marked “Past entry” and don’t earn points automatically.</p>
@@ -452,6 +457,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 
 <script src="assets/supabase-2.45.4.js?v=202612071640"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612091600"></script>
+<script src="assets/admin.js?v=202612091830"></script>
 </body>
 </html>
