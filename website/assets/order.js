@@ -15,7 +15,8 @@
     $('o-ref').textContent = o.ref;
     $('o-name').textContent = o.name;
     $('o-test').hidden = !o.is_test;
-    $('o-type').textContent = o.order_type === 'dine_in' ? 'Dine-in' + (o.table_no ? ' · Table ' + o.table_no : '') : 'Take-out';
+    var isD = o.order_type === 'delivery';
+    $('o-type').textContent = o.order_type === 'dine_in' ? 'Dine-in' + (o.table_no ? ' · Table ' + o.table_no : '') : isD ? '🛵 Delivery' + (o.delivery && o.delivery.fee ? ' · fee ' + T.peso(o.delivery.fee) : '') : 'Take-out';
     $('o-items').innerHTML = (o.items || []).map(function (l) {
       var meta = [l.size, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · ');
       return '<div style="display: flex; justify-content: space-between; gap: 12px; padding: 6px 0"><span>' + l.qty + ' × ' + esc(l.name) + (meta ? '<br><span style="font-size: 13px; color: #6B5A45">' + esc(meta) + '</span>' : '') + '</span><span style="font-weight: 700">' + T.peso(l.total) + '</span></div>';
@@ -27,6 +28,7 @@
     var tone = { ok: 'background:#E4ECD5;color:#2F4D18', wait: 'background:#F4E2C4;color:#7A4A12', bad: 'background:#F3D9D2;color:#8A2A14' };
     if (ps === 'paid') { pill.textContent = 'PAID'; pill.style.cssText = tone.ok; head.textContent = 'Salamat, ' + o.name + '! You’re all paid.'; sub.textContent = 'We’re on it. Show this reference at the counter.'; }
     else if (ps === 'pay_at_counter' && o.qr_ref) { pill.textContent = 'CHECKING QR PAYMENT'; pill.style.cssText = tone.wait; head.textContent = 'Salamat, ' + o.name + '! Your order is in.'; sub.textContent = 'We’re checking your QR payment. If it doesn’t match, our team will ask you at the counter.'; }
+    else if (ps === 'pay_at_counter' && isD) { pill.textContent = 'CASH ON DELIVERY'; pill.style.cssText = tone.wait; head.textContent = 'Salamat, ' + o.name + '! Your order is in.'; sub.textContent = 'Please prepare ' + T.peso(o.total) + ' for your rider.'; }
     else if (ps === 'pay_at_counter') { pill.textContent = 'PAY AT COUNTER'; pill.style.cssText = tone.wait; head.textContent = 'Salamat, ' + o.name + '! Your order is in.'; sub.textContent = 'Please pay at the counter — just give them your order reference.'; }
     else if (ps === 'pending') { pill.textContent = 'CHECKING PAYMENT'; pill.style.cssText = tone.wait; head.textContent = 'Confirming your payment…'; sub.textContent = ret === 'success' ? 'Maya is confirming your payment. This usually takes a few seconds.' : 'Waiting for your payment to be confirmed by Maya.'; }
     else { pill.textContent = ps === 'expired' ? 'EXPIRED' : ps === 'cancelled' ? 'CANCELLED' : ps === 'refunded' ? 'REFUNDED' : 'NOT PAID'; pill.style.cssText = tone.bad;
@@ -45,10 +47,15 @@
     else if (!retry.hidden) retry.innerHTML = '<a class="btn" href="menu.html" style="background: #182D09; color: #F5EEDF">ORDER AGAIN</a>';
     pill.style.cssText += ';font-size:12px;font-weight:700;letter-spacing:.08em;padding:5px 12px;border-radius:999px';
 
-    var idx = Math.max(0, STEPS.map(function (s) { return s[0]; }).indexOf(o.status));
+    var steps = STEPS, idx = Math.max(0, STEPS.map(function (s) { return s[0]; }).indexOf(o.status));
+    if (isD && o.delivery) { // delivery steps follow real events only
+      var dv = o.delivery;
+      steps = [['', 'Confirmed'], ['', 'Preparing'], ['', dv.rider ? 'Rider assigned' : 'Waiting for rider'], ['', 'On the way'], ['', 'Delivered']];
+      idx = dv.delivered_at || o.status === 'completed' ? 4 : dv.out_at ? 3 : (dv.assigned_at || o.status === 'ready') ? 2 : o.status === 'preparing' ? 1 : 0;
+    }
     var cancelled = o.status === 'cancelled';
     $('o-steps').innerHTML = cancelled ? '<div style="color:#8A2A14;font-weight:700">' + (o.cancelled_by === 'customer' ? 'You cancelled this order. Nothing to pay. Hope to see you soon!' : 'This order was cancelled by the store. Please talk to our team at the counter or call 0926 288 6064.') + '</div>' :
-      STEPS.map(function (s, i) {
+      steps.map(function (s, i) {
         var on = i <= idx && (ps === 'paid' || ps === 'pay_at_counter');
         return '<div style="flex:1;min-width:70px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center"><span style="width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;' + (on ? 'background:#182D09;color:#F5EEDF' : 'background:#EFE6D3;color:#6B5A45') + '">' + (i + 1) + '</span><span style="font-size:13px;font-weight:' + (i === idx && on ? '700' : '500') + '">' + s[1] + '</span></div>';
       }).join('');
@@ -56,7 +63,7 @@
 
     clearTimeout(timer);
     if (ps === 'pending' && tries < 40) timer = setTimeout(poll, tries < 10 ? 3000 : 8000);
-    else if (!cancelled && !o.picked_up_at && (o.status !== 'completed' || unreadOpen())) timer = setTimeout(poll, document.hidden ? 15000 : 4000);
+    else if (!cancelled && !o.picked_up_at && (o.status !== 'completed' || unreadOpen())) timer = setTimeout(poll, document.hidden ? 15000 : (isD && window.TBBDelivery && TBBDelivery.live() ? 10000 : 4000));
     live(o);
   }
   function act(action, btn) {
@@ -94,7 +101,9 @@
     remember(o);
     var paidish = o.payment_status === 'paid' || o.payment_status === 'pay_at_counter';
     // ready banner + alert when it changes
-    var ready = o.status === 'ready';
+    var isD = o.order_type === 'delivery';
+    if (isD && window.TBBDelivery) TBBDelivery.update(o, ref, token);
+    var ready = o.status === 'ready' && !isD;
     $('o-ready').hidden = !ready;
     if (ready) $('o-ready-sub').textContent = o.order_type === 'dine_in' ? (o.table_no ? 'We’re bringing it to table ' + o.table_no + '.' : 'We’ll call your name.') : 'Show ' + o.ref + ' at the counter.';
     if (last && last.status !== o.status) {
@@ -120,25 +129,28 @@
     drawMsgs(o.messages || []);
     if (last && (o.messages || []).length > (last.messages || []).length) {
       var newest = o.messages[o.messages.length - 1];
-      if (newest && newest.from === 'store') { ding('msg'); localNote('The Brew Box replied', newest.body.slice(0, 100), 'msg-' + o.ref); }
+      if (newest && newest.from !== 'customer') { ding('msg'); localNote(newest.from === 'rider' ? 'Your rider sent a message' : 'The Brew Box replied', newest.body.slice(0, 100), 'msg-' + o.ref); }
     }
-    if ((o.messages || []).some(function (m) { return m.unread; }) && location.hash === '#chat') T.post('order-status', { ref: ref, token: token, action: 'read' }).catch(function () {});
+    if ((o.messages || []).some(function (m) { return m.unread; }) && (location.hash === '#chat' || isD) && !document.hidden) T.post('order-status', { ref: ref, token: token, action: 'read' }).catch(function () {});
     // receipt
     $('o-receipt-btn').hidden = o.status === 'cancelled';
     if (o.receipt_sent) $('o-receipt-btn').textContent = '🧾 SEND ANOTHER RECEIPT';
     // pager: buzz until the customer taps "Got it"
-    if (o.status === 'ready' && !o.ready_seen && !pagerAcked) startPager(o); else if (o.status !== 'ready' || o.ready_seen) stopPager(false);
+    var pageNow = isD ? (window.TBBDelivery && TBBDelivery.riderHere()) : o.status === 'ready';
+    if (pageNow && !o.ready_seen && !pagerAcked) startPager(o); else if (!pageNow || o.ready_seen) stopPager(false);
     // cancel (only before payment and before we start)
     $('o-cancel-wrap').hidden = !o.can_cancel;
     // picked up
-    $('o-picked').hidden = !(paidish && (o.status === 'ready' || o.status === 'completed') && !o.picked_up_at);
+    $('o-picked').hidden = isD || !(paidish && (o.status === 'ready' || o.status === 'completed') && !o.picked_up_at);
+    if (isD && o.status === 'completed' && !o.picked_up_at && !last) saveMine(myOrders().filter(function (x) { return x.ref !== o.ref; }));
     last = o;
   }
   var pagerTimer = null, pagerAcked = false;
   function buzz() { ding('ready'); try { if (navigator.vibrate) navigator.vibrate([700, 250, 700, 250, 700]); } catch (e) {} }
   function startPager(o) {
     $('o-pager-ref').textContent = o.ref;
-    $('o-pager-sub').textContent = o.order_type === 'dine_in' ? (o.table_no ? 'We’re bringing it to table ' + o.table_no + '.' : 'Please come to the counter — we’ll call your name.') : 'Show this number at the counter.';
+    $('o-pager-h').innerHTML = o.order_type === 'delivery' ? 'Your rider<br>is here!' : 'Your order<br>is ready!';
+    $('o-pager-sub').textContent = o.order_type === 'delivery' ? 'Please meet ' + ((o.delivery && o.delivery.rider && o.delivery.rider.name) || 'your rider') + ' at your door.' + (o.payment_status === 'pay_at_counter' ? ' Prepare ' + T.peso(o.total) + ' cash.' : '') : o.order_type === 'dine_in' ? (o.table_no ? 'We’re bringing it to table ' + o.table_no + '.' : 'Please come to the counter — we’ll call your name.') : 'Show this number at the counter.';
     if (!$('o-pager').hidden) return;
     $('o-pager').hidden = false; buzz(); clearInterval(pagerTimer); pagerTimer = setInterval(buzz, 2600);
     setTimeout(function () { try { $('o-pager-ok').focus(); } catch (e) {} }, 50);
@@ -168,8 +180,8 @@
     box.innerHTML = list.length ? list.map(function (m) {
       var me = m.from === 'customer';
       return '<div style="align-self:' + (me ? 'flex-end' : 'flex-start') + ';max-width:82%;background:' + (me ? '#182D09;color:#F5EEDF' : '#F5EEDF;color:#2E2418') + ';border-radius:16px;padding:8px 12px">' +
-        (me ? '' : '<div style="font-size:11px;font-weight:700;color:#5B3A24">THE BREW BOX</div>') + esc(m.body) +
-        '<div style="font-size:11px;opacity:.7;margin-top:2px;text-align:right">' + new Date(m.at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '</div></div>';
+        (me ? (m.ch === 'rider' ? '<div style="font-size:10.5px;font-weight:700;opacity:.75">TO YOUR RIDER</div>' : '') : '<div style="font-size:11px;font-weight:700;color:#5B3A24">' + (m.from === 'rider' ? '🛵 YOUR RIDER' : 'THE BREW BOX') + '</div>') + esc(m.body) +
+        '<div style="font-size:11px;opacity:.7;margin-top:2px;text-align:right">' + new Date(m.at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + (me ? (m.seen ? ' · ✓✓ Seen' : ' · ✓ Sent') : '') + '</div></div>';
     }).join('') : '<p style="color:#6B5A45;font-size:13px;margin:0">Questions about your order? Send us a message. You’ll get our reply here.</p>';
     if (atBottom) box.scrollTop = box.scrollHeight;
   }
@@ -178,9 +190,11 @@
     var inp = $('o-msg'), body = inp.value.trim(), er = $('o-msg-err'); er.hidden = true;
     if (!body) return;
     var btn = this.querySelector('button'); btn.disabled = true;
-    T.post('order-status', { ref: ref, token: token, action: 'message', body: body }).then(function (r) {
+    var chan = window.TBBDelivery ? TBBDelivery.channel() : 'store';
+    T.post('order-status', { ref: ref, token: token, action: 'message', body: body, channel: chan }).then(function (r) {
       btn.disabled = false;
       if (r.error) { er.textContent = r.error; er.hidden = false; return; }
+      if (chan === 'rider' && window.TBBDelivery) TBBDelivery.ping();
       inp.value = ''; show(r); var box = $('o-msgs'); box.scrollTop = box.scrollHeight;
     }).catch(function () { btn.disabled = false; er.textContent = 'Couldn’t send. Check your connection and try again.'; er.hidden = false; });
   });
@@ -255,5 +269,6 @@
       if (tries < 5) timer = setTimeout(poll, 3000); else fail('We couldn’t reach our ordering system. Please check your connection and refresh this page.');
     });
   }
+  window.TBBOrderPoll = function () { clearTimeout(timer); poll(); };
   if (!ref || !token) fail('No order to show. Place an order from our menu first.'); else poll();
 })();

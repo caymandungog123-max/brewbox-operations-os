@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Brew Box — Rider</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#182D09">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/leaflet/leaflet.css?v=1.9.4">
+<style>
+*{box-sizing:border-box}[hidden]{display:none !important}
+body{margin:0;background:#F3EEE3;color:#182D09;font-family:'Manrope',system-ui,sans-serif;font-size:15px;line-height:1.5;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-spacing:-.01em}p{margin:0}a{color:#3F6421}
+.top{position:sticky;top:0;z-index:500;background:#182D09;color:#F5EEDF;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
+.top .nm{font-weight:800;font-size:15px}.top .sub{font-size:12px;color:#C9D9A8}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:800;letter-spacing:.06em;white-space:nowrap}
+.p-on{background:#3F8A2C;color:#fff}.p-off{background:#4A5A3E;color:#E8E3D5}.p-warn{background:#E0A100;color:#2B2200}.p-bad{background:#C62828;color:#fff}
+.wrap{max-width:720px;margin:0 auto;padding:14px 14px 120px;display:flex;flex-direction:column;gap:14px}
+.card{background:#FFFFFF;border-radius:22px;box-shadow:0 1px 0 #E6D7BC,0 8px 24px rgba(24,45,9,.06);overflow:hidden}
+.pad{padding:16px 18px}
+.btn{font:inherit;cursor:pointer;border:0;border-radius:999px;font-weight:800;letter-spacing:.07em;font-size:13px;min-height:52px;padding:0 20px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;transition:transform .15s,opacity .2s}
+.btn:active{transform:scale(.98)}.btn:disabled{opacity:.5;cursor:not-allowed}
+.b-main{background:#182D09;color:#F5EEDF}.b-go{background:#B5562B;color:#fff}.b-ok{background:#3F8A2C;color:#fff}.b-soft{background:#EFE6D3;color:#182D09}.b-line{background:#fff;color:#182D09;box-shadow:inset 0 0 0 1.5px #182D09}
+.btn:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #C9A24A;outline-offset:2px}
+.locate{width:100%;min-height:64px;font-size:16px;letter-spacing:.1em;background:#B5562B;color:#fff;box-shadow:0 10px 24px rgba(181,86,43,.35)}
+.field{display:flex;flex-direction:column;gap:6px}.field label{font-size:13px;font-weight:700}
+.field input{font:inherit;font-size:16px;min-height:50px;padding:10px 14px;border-radius:14px;border:1px solid #CDBF9F;background:#fff;color:#182D09}
+.err{color:#A3341C;font-weight:700;font-size:14px}
+.ocard{cursor:pointer}.ocard .hd{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.chip{display:inline-flex;padding:3px 10px;border-radius:999px;background:#F5EEDF;font-size:12px;font-weight:700}
+.st-assigned{background:#FFF1C9;color:#8A5A00}.st-ready{background:#E4F2DC;color:#2B6A1F}.st-out{background:#182D09;color:#F5EEDF}.st-here{background:#B5562B;color:#fff}.st-done{background:#E8E3D5;color:#6B5A45}
+.map{height:300px;background:#E8E3D5}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px}.kv dt{color:#6B5A45;font-weight:600}.kv dd{margin:0}
+.msgs{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;padding:4px 0}
+.m{max-width:82%;border-radius:16px;padding:8px 12px;font-size:14px}.m.them{align-self:flex-start;background:#F5EEDF}.m.me{align-self:flex-end;background:#182D09;color:#F5EEDF}
+.m small{display:block;font-size:10.5px;opacity:.7;text-align:right}
+.chatf{display:flex;gap:8px}.chatf input{flex:1;min-height:48px;border:1px solid #CDBF9F;border-radius:999px;padding:0 16px;font:inherit;font-size:16px}
+.banner{border-radius:16px;padding:12px 14px;font-size:14px;font-weight:600}
+.b-info{background:#E4F2DC;color:#2B6A1F}.b-warn{background:#FFF1C9;color:#7A5200}.b-bad{background:#FDE1DE;color:#A3341C}
+.sk{background:linear-gradient(90deg,#EEE7D8 25%,#F7F2E8 50%,#EEE7D8 75%);background-size:200% 100%;animation:sk 1.2s infinite;border-radius:14px}
+@keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#182D09;color:#F5EEDF;padding:12px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:9000;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:92vw;text-align:center}
+@media (prefers-reduced-motion: reduce){.sk{animation:none}.btn{transition:none}}
+</style>
+</head>
+<body>
+<!-- Sign in -->
+<main id="v-login" class="wrap" hidden style="min-height:100vh;justify-content:center">
+  <div class="card pad" style="display:flex;flex-direction:column;gap:16px;padding:28px">
+    <div style="display:flex;align-items:center;gap:12px"><img src="assets/img/logo-mark.svg" alt="" width="46" height="46" style="border-radius:50%;background:#182D09;padding:4px"><div><h1 style="font-size:28px">Rider</h1><p style="color:#6B5A45;font-size:13px">The Brew Box deliveries</p></div></div>
+    <form id="login-form" style="display:flex;flex-direction:column;gap:14px">
+      <div class="field"><label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="login-pass">Password</label><input id="login-pass" type="password" autocomplete="current-password" required></div>
+      <p id="login-err" class="err" hidden role="alert"></p>
+      <button class="btn b-main" id="login-btn" type="submit">SIGN IN</button>
+    </form>
+    <p style="font-size:13px;color:#6B5A45">No account? Ask the owner to add you as a rider in the back office.</p>
+  </div>
+</main>
+<!-- First sign-in: new password -->
+<main id="v-pass" class="wrap" hidden style="min-height:100vh;justify-content:center">
+  <form id="pass-form" class="card pad" style="display:flex;flex-direction:column;gap:14px;padding:28px">
+    <h1 style="font-size:26px">Set your own password</h1>
+    <p style="color:#4A3B2C">You signed in with a temporary password. Choose one only you know.</p>
+    <div class="field"><label for="pass-new">New password (at least 10 characters)</label><input id="pass-new" type="password" autocomplete="new-password"></div>
+    <div class="field"><label for="pass-new2">Type it again</label><input id="pass-new2" type="password" autocomplete="new-password"></div>
+    <p id="pass-err" class="err" hidden role="alert"></p>
+    <button class="btn b-main" type="submit">SAVE PASSWORD</button>
+  </form>
+</main>
+<!-- Portal -->
+<div id="v-app" hidden>
+  <header class="top">
+    <img src="assets/img/logo-mark.svg" alt="" width="36" height="36" style="border-radius:50%;background:#10200A;padding:3px">
+    <div style="flex:1;min-width:0"><div class="nm" id="r-name">Rider</div><div class="sub" id="r-sub">Your deliveries</div></div>
+    <span class="pill p-off" id="gps-pill" title="Your location is shared only while you are on the way">📍 GPS OFF</span>
+    <button class="btn b-soft" id="signout" type="button" style="min-height:38px;padding:0 12px;font-size:11px">SIGN OUT</button>
+  </header>
+  <main class="wrap">
+    <div id="alerts-card" class="card pad" hidden style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+      <span style="font-size:14px">🔔 Get a buzz for new deliveries, customer messages and calls — even when this page is closed.</span>
+      <button class="btn b-main" id="alerts-on" type="button" style="min-height:42px">TURN ON ALERTS</button>
+    </div>
+    <div id="net-banner" class="banner b-warn" hidden role="status">You’re offline. We’ll reconnect automatically — your last location stays on the customer’s map marked as “last seen”.</div>
+    <div id="list"><div class="sk" style="height:120px"></div><div class="sk" style="height:120px;margin-top:12px"></div></div>
+    <p style="font-size:12.5px;color:#6B5A45;text-align:center">Keep this page open while you deliver. Your location is shared with your customer and the store only between “Start delivery” and “Delivered”.</p>
+  </main>
+</div>
+<div id="toast" hidden role="status" aria-live="polite"></div>
+
+<script src="assets/supabase-2.45.4.js?v=202612071640"></script>
+<script src="assets/config.js?v=202612081600"></script>
+<script src="assets/leaflet/leaflet.js?v=1.9.4"></script>
+<script src="assets/tbbmap.js?v=202612092330"></script>
+<script src="assets/tbbcall.js?v=202612092330"></script>
+<script src="assets/rider.js?v=202612092330"></script>
+</body>
+</html>

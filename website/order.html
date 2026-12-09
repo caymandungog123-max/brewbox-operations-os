@@ -47,6 +47,7 @@ a{color:#3F6421}a:hover{color:#182D09}
 </style>
 
 <link rel="stylesheet" href="/assets/mfit.css?v=1">
+<style>#chat-to [aria-checked="true"]{background:#182D09;color:#F5EEDF}#chat-to [aria-checked="false"]{background:transparent;color:#182D09}</style>
 </head>
 <body>
 <div class="tbb" style="min-height: 100vh; background: #FBF8F2; color: #182D09; font-family: 'Manrope', system-ui, sans-serif; font-size: 16px; line-height: 1.6">
@@ -112,6 +113,29 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
             <div style="text-align: right"><span style="font-size: 12px; color: #6B5A45">for <span id="o-name"></span></span><br><strong id="o-type"></strong></div>
           </div>
           <div id="o-steps-wrap"><div id="o-steps" style="display: flex; gap: 6px; justify-content: space-between"></div></div>
+          <section id="dlv" hidden aria-label="Delivery tracking" style="display: flex; flex-direction: column; gap: 12px">
+            <div id="dlv-head" style="background: #182D09; color: #F5EEDF; border-radius: 20px; padding: 16px 18px; display: flex; gap: 14px; align-items: center">
+              <div aria-hidden="true" style="width: 48px; height: 48px; border-radius: 50%; background: #2B4A17; display: grid; place-items: center; font-size: 24px; flex: 0 0 auto">🛵</div>
+              <div style="flex: 1; min-width: 0"><div id="dlv-title" style="font: 600 20px Fraunces, Georgia, serif">Delivery</div><div id="dlv-sub" style="font-size: 14px; color: #C9D9A8"></div></div>
+            </div>
+            <div id="dlv-perm" hidden role="region" aria-labelledby="dlv-perm-h" style="background: #FFFFFF; border: 1px solid #E6D7BC; border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+              <div style="display: flex; gap: 12px; align-items: flex-start"><div aria-hidden="true" style="width: 44px; height: 44px; border-radius: 50%; background: #F4E2C4; display: grid; place-items: center; font-size: 22px; flex: 0 0 auto">📍</div>
+                <div><h3 id="dlv-perm-h" style="font: 600 19px Fraunces, Georgia, serif; margin: 0">Allow Location Access</h3><p style="font-size: 14px; color: #4A3B2C; margin: 4px 0 0">Allow us to access your current location so your assigned rider can easily find your delivery address and provide accurate delivery tracking.</p></div></div>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap"><button type="button" id="dlv-allow" class="btn" style="background: #182D09; color: #F5EEDF; border: 0; cursor: pointer">ALLOW LOCATION ACCESS</button><button type="button" id="dlv-later" class="btn" style="background: transparent; color: #182D09; box-shadow: inset 0 0 0 1px #CDBF9F; border: 0; cursor: pointer">NOT NOW</button></div>
+              <p style="font-size: 12px; color: #6B5A45; margin: 0">Shared only with your rider and our store, only for this order, and it stops automatically when your order is delivered.</p>
+            </div>
+            <div id="dlv-loc" hidden role="status" aria-live="polite" style="border-radius: 16px; padding: 12px 14px; font-size: 14px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap"></div>
+            <div id="dlv-mapwrap" hidden style="position: relative; border-radius: 20px; overflow: hidden; border: 1px solid #E6D7BC">
+              <div id="dlv-map" style="height: 340px; background: #E8E3D5" role="region" aria-label="Live delivery map"></div>
+              <button type="button" id="dlv-recenter" aria-label="Recenter map" style="position: absolute; right: 12px; bottom: 28px; z-index: 600; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #FFFFFF; box-shadow: 0 4px 14px rgba(0,0,0,.2); font-size: 18px; cursor: pointer">◎</button>
+              <div id="dlv-seen" style="position: absolute; left: 12px; top: 12px; z-index: 600; background: rgba(255,255,255,.95); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.12)" hidden></div>
+            </div>
+            <div id="dlv-rider" hidden style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px">
+              <button type="button" id="dlv-call" class="btn" style="background: #182D09; color: #F5EEDF; border: 0; cursor: pointer">📞 CALL RIDER</button>
+              <a id="dlv-tel" class="btn" href="#" style="background: #FFFFFF; color: #182D09; box-shadow: inset 0 0 0 1px #182D09; text-align: center">☎ PHONE</a>
+              <a class="btn" href="#chat" id="dlv-chat" style="background: #F5EEDF; color: #182D09; text-align: center">💬 MESSAGE RIDER</a>
+            </div>
+          </section>
           <div id="o-eta" hidden style="font-size: 14px; color: #3F6421; font-weight: 700; text-align: center"></div>
           <div id="o-ready" hidden role="status" style="background: #182D09; color: #F5EEDF; border-radius: 18px; padding: 18px 20px; display: flex; gap: 14px; align-items: center">
             <span style="font-size: 30px" aria-hidden="true">☕</span><div><strong style="font-size: 18px">Your order is ready!</strong><div id="o-ready-sub" style="font-size: 14px; color: #C9D9A8"></div></div>
@@ -132,7 +156,9 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
             <p id="o-receipt-err" hidden style="color: #8A2A14; font-weight: 600; font-size: 14px"></p>
           </div>
           <section id="chat" style="border: 1px solid #E6D7BC; border-radius: 20px; overflow: hidden">
-            <div style="padding: 14px 16px; background: #FBF8F2; display: flex; justify-content: space-between; align-items: center"><strong>Talk to the store</strong><span style="font-size: 12px; color: #6B5A45">Our team replies here</span></div>
+            <div style="padding: 14px 16px; background: #FBF8F2; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap"><strong id="chat-title">Talk to the store</strong>
+              <div id="chat-to" hidden role="radiogroup" aria-label="Send messages to" style="display: flex; gap: 4px; background: #EFE6D3; padding: 3px; border-radius: 999px"><button type="button" role="radio" aria-checked="true" data-to="rider" style="border: 0; border-radius: 999px; padding: 6px 12px; font: 700 12px Manrope, system-ui, sans-serif; cursor: pointer">🛵 Rider</button><button type="button" role="radio" aria-checked="false" data-to="store" style="border: 0; border-radius: 999px; padding: 6px 12px; font: 700 12px Manrope, system-ui, sans-serif; cursor: pointer">☕ Store</button></div>
+              <span id="chat-hint" style="font-size: 12px; color: #6B5A45">Our team replies here</span></div>
             <div id="o-msgs" style="max-height: 280px; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px"></div>
             <form id="o-msg-form" style="display: flex; gap: 8px; padding: 10px; border-top: 1px solid #EFE6D3"><input id="o-msg" maxlength="1000" placeholder="Ask about your order…" autocomplete="off" style="flex: 1; min-height: 44px; border: 1px solid #CDBF9F; border-radius: 999px; padding: 8px 16px; font: inherit"><button type="submit" class="btn" style="background: #182D09; color: #F5EEDF; border: 0; cursor: pointer; padding: 10px 18px">SEND</button></form>
             <p id="o-msg-err" hidden style="color: #8A2A14; font-weight: 600; font-size: 13px; padding: 0 14px 10px"></p>
@@ -178,7 +204,8 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 </div>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/receipt.js?v=202612091700" defer></script>
-<script src="assets/order.js?v=202612091830"></script>
+<script src="assets/delivery-track.js?v=202612092330"></script>
+<script src="assets/order.js?v=202612092330"></script>
 <script src="assets/club.js?v=202612071640"></script>
 <script src="assets/passkey.js?v=202612071640"></script>
 <script src="assets/app.js?v=202612091700"></script>

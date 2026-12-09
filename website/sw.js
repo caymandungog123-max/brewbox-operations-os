@@ -1,6 +1,6 @@
 /* The Brew Box — service worker. Pages always come fresh from the network (prices, menu and orders must be current);
    only the offline notice and app icons are kept on the phone. Supabase calls are never touched. */
-const CACHE = 'tbb-app-v4';
+const CACHE = 'tbb-app-v6';
 const KEEP = ['/offline.html', '/assets/img/icon-192.png', '/assets/img/icon-512.png', '/assets/img/favicon.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(KEEP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -28,37 +28,38 @@ function seen(url) { // tell the store the customer saw "ready" (stored for cust
 async function pager(title, opts) {
   const tag = opts.tag; stopped.delete(tag);
   await self.registration.showNotification(title, opts);
-  const until = Date.now() + PAGER_MS;
+  const until = Date.now() + (String(tag).startsWith('call') ? 35000 : PAGER_MS); // an incoming call rings ~35 s
   while (Date.now() < until) {
     await sleep(PAGER_EVERY);
     if (stopped.has(tag)) return;
     const open = await self.registration.getNotifications({ tag });
     if (!open.length) return; // dismissed
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (wins.some((c) => c.visibilityState === 'visible' && c.url.indexOf('order.html') > -1)) continue; // the open order page buzzes by itself
+    if (wins.some((c) => c.visibilityState === 'visible' && (c.url.indexOf('order.html') > -1 || c.url.indexOf('rider.html') > -1))) continue; // an open page rings by itself
     await self.registration.showNotification(title, Object.assign({}, opts, { renotify: true }));
   }
 }
 self.addEventListener('message', (e) => { if (e.data && e.data.stop) { stopped.add(e.data.stop); self.registration.getNotifications({ tag: e.data.stop }).then((l) => l.forEach((n) => n.close())); } });
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'The Brew Box', body: e.data ? e.data.text() : '' }; }
-  const ready = String(d.tag || '').startsWith('ready');
+  const tag = String(d.tag || ''), ready = tag.startsWith('ready'), isCall = tag.startsWith('call'), ring = ready || isCall;
   const opts = {
-    body: d.body || '', tag: d.tag || 'tbb', renotify: true, requireInteraction: ready,
+    body: d.body || '', tag: d.tag || 'tbb', renotify: true, requireInteraction: ring,
     icon: '/assets/img/icon-192.png?v=2', badge: '/assets/img/icon-192.png?v=2',
-    vibrate: ready ? [800, 300, 800, 300, 800, 300, 800] : [200, 100, 200], data: { url: d.url || '/', ready },
-    actions: ready ? [{ action: 'ack', title: '✓ Got it' }] : [],
+    vibrate: ring ? [800, 300, 800, 300, 800, 300, 800] : [200, 100, 200], data: { url: d.url || '/', ready },
+    actions: ready ? [{ action: 'ack', title: '✓ Got it' }] : isCall ? [{ action: 'open', title: '📞 Answer' }] : [],
   };
-  e.waitUntil(ready ? pager(d.title || 'Your order is ready!', opts) : self.registration.showNotification(d.title || 'The Brew Box', opts));
+  e.waitUntil(ring ? pager(d.title || 'Your order is ready!', opts) : self.registration.showNotification(d.title || 'The Brew Box', opts));
 });
 self.addEventListener('notificationclose', (e) => {
+  stopped.add(e.notification.tag);
   if (!e.notification.data || !e.notification.data.ready) return;
   stopped.add(e.notification.tag); e.waitUntil(seen(e.notification.data.url));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const data = e.notification.data || {};
-  if (data.ready) stopped.add(e.notification.tag);
+  stopped.add(e.notification.tag);
   const url = new URL(data.url || '/', self.location.origin).href;
   const work = [data.ready ? seen(url) : Promise.resolve()];
   if (e.action !== 'ack') work.push(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {

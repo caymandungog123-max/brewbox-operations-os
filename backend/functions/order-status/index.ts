@@ -1,5 +1,5 @@
 import { admin, json, cors, siteFor, syncOrder, createCheckout, createGcash, friendlyError } from "./shared.ts";
-import { vapidKeys, emailTeam } from "./notify.ts";
+import { vapidKeys, emailTeam, pushRider, metres } from "./notify.ts";
 
 // The customer's order page. Every action needs the order's private access token from the order link.
 const MAX_RECEIPT = 5 * 1024 * 1024;
@@ -29,7 +29,47 @@ Deno.serve(async (req) => {
       full = u;
     }
 
-    if (b.action === "message") {
+    /* ----- delivery: the customer's own location, chat with the rider, call events ----- */
+    const isDelivery = full.order_type === "delivery";
+    const ended = ["completed", "cancelled"].includes(full.status) || !!full.delivered_at;
+    const riderUrl = `/rider.html#${full.ref}`;
+    if (b.action === "location" || b.action === "location_status") {
+      if (!isDelivery) return json(req, { error: "Location sharing is only for delivery orders." }, 409);
+      if (ended) return json(req, { error: "This delivery has ended, so your location is no longer shared." }, 409);
+      const { data: tr } = await db.from("delivery_tracks").select("cust_sharing").eq("order_id", full.id).single();
+      if (b.action === "location") {
+        const lat = Number(b.lat), lng = Number(b.lng), acc = Number(b.acc);
+        if (!(lat >= 4 && lat <= 22 && lng >= 115 && lng <= 128)) return json(req, { error: "That location is outside the Philippines. Please try again." }, 422);
+        await db.from("delivery_tracks").update({ cust_lat: lat, cust_lng: lng, cust_acc: Number.isFinite(acc) ? Math.min(acc, 99999) : null, cust_at: new Date().toISOString(), cust_sharing: "sharing" }).eq("order_id", full.id);
+        if (tr?.cust_sharing !== "sharing") await db.from("delivery_events").insert({ order_id: full.id, rider_id: full.rider_id, actor: "customer", kind: "location_shared" });
+      } else {
+        const st = ["declined", "stopped", "blocked"].includes(String(b.status)) ? String(b.status) : "stopped";
+        // Stopping or declining removes the coordinates right away.
+        await db.from("delivery_tracks").update({ cust_sharing: st, cust_lat: null, cust_lng: null, cust_acc: null, cust_at: null }).eq("order_id", full.id);
+        if (tr?.cust_sharing !== st) await db.from("delivery_events").insert({ order_id: full.id, rider_id: full.rider_id, actor: "customer", kind: "location_" + st });
+      }
+    }
+    if (b.action === "call") {
+      if (!isDelivery || !full.rider_id || ended) return json(req, { error: "Calling is available once a rider is on your delivery." }, 409);
+      const kind = ["ring", "connected", "ended", "missed", "declined", "failed"].includes(String(b.kind)) ? String(b.kind) : "";
+      if (!kind) return json(req, { error: "Unknown call event." }, 400);
+      await db.from("delivery_events").insert({ order_id: full.id, rider_id: full.rider_id, actor: "customer", kind: "call_" + kind, meta: b.secs ? { secs: Math.min(36000, Number(b.secs) || 0) } : null });
+      // @ts-ignore EdgeRuntime is provided by Supabase
+      if (kind === "ring") EdgeRuntime.waitUntil(pushRider(db, full.rider_id, { title: "📞 " + String(full.customer_name).split(" ")[0] + " is calling", body: `About order ${full.ref}. Open to answer.`, url: riderUrl, tag: "call-" + full.ref }).catch((e) => console.error(e)));
+      return json(req, { ok: true });
+    }
+
+    if (b.action === "message" && b.channel === "rider") {
+      if (!isDelivery || !full.rider_id || ended) return json(req, { error: "You can message the rider once one is on your delivery." }, 409);
+      const body = clean(b.body, 1000);
+      if (body.length < 1) return json(req, { error: "Type a message first." }, 422);
+      const { count } = await db.from("order_messages").select("id", { count: "exact", head: true }).eq("order_id", full.id).eq("sender", "customer").gte("created_at", new Date(Date.now() - 10 * 60e3).toISOString());
+      if ((count || 0) >= 15) return json(req, { error: "That’s a lot of messages at once. Please wait a moment or call the rider." }, 429);
+      const { error } = await db.from("order_messages").insert({ order_id: full.id, sender: "customer", body, channel: "rider", rider_id: full.rider_id });
+      if (error) throw error;
+      // @ts-ignore EdgeRuntime is provided by Supabase
+      EdgeRuntime.waitUntil(pushRider(db, full.rider_id, { title: "💬 " + String(full.customer_name).split(" ")[0] + " · " + full.ref, body: body.slice(0, 120), url: riderUrl, tag: "msg-" + full.ref }).catch((e) => console.error(e)));
+    } else if (b.action === "message") {
       const body = clean(b.body, 1000);
       if (body.length < 1) return json(req, { error: "Type a message first." }, 422);
       const { count } = await db.from("order_messages").select("id", { count: "exact", head: true }).eq("order_id", full.id).eq("sender", "customer").gte("created_at", new Date(Date.now() - 10 * 60e3).toISOString());
@@ -40,7 +80,7 @@ Deno.serve(async (req) => {
       EdgeRuntime.waitUntil(emailTeam(db, `Message about order ${full.ref}`, [["Order", full.ref], ["Customer", `${full.customer_name} · ${full.phone}`], ["Status", `${full.status} · payment ${full.payment_status}`], ["Message", body]]).catch((e) => console.error(e)));
     }
     if (b.action === "message" || b.action === "read") {
-      await db.from("order_messages").update({ read_by_customer_at: new Date().toISOString() }).eq("order_id", full.id).eq("sender", "store").is("read_by_customer_at", null);
+      await db.from("order_messages").update({ read_by_customer_at: new Date().toISOString() }).eq("order_id", full.id).neq("sender", "customer").is("read_by_customer_at", null);
     }
 
     if (b.action === "push_subscribe") {
@@ -97,7 +137,27 @@ Deno.serve(async (req) => {
       full = u || full;
     }
 
-    const { data: msgs } = await db.from("order_messages").select("sender, body, created_at, read_by_customer_at").eq("order_id", full.id).order("created_at").limit(200);
+    const { data: msgs } = await db.from("order_messages").select("sender, body, created_at, read_by_customer_at, read_by_store_at, channel").eq("order_id", full.id).order("created_at").limit(300);
+    let delivery: Record<string, unknown> | null = null;
+    if (isDelivery) {
+      const { data: tr } = await db.from("delivery_tracks").select("*").eq("order_id", full.id).maybeSingle();
+      let rider: Record<string, unknown> | null = null;
+      if (full.rider_id) {
+        const { data: r } = await db.from("admins").select("name, phone, vehicle").eq("user_id", full.rider_id).maybeSingle();
+        if (r) rider = { name: String(r.name || "Your rider").split(" ")[0], phone: ended ? null : r.phone, vehicle: r.vehicle };
+      }
+      const live = !!(tr && full.rider_id && full.out_at && !ended && tr.rider_lat != null);
+      const { data: st } = await db.from("store_settings").select("store_lat, store_lng").eq("id", 1).single();
+      delivery = {
+        address: full.delivery_address, landmark: full.delivery_landmark, fee: full.delivery_fee, rider,
+        assigned_at: full.assigned_at, out_at: full.out_at, arrived_at: full.arrived_at, delivered_at: full.delivered_at, cod_collected: full.cod_collected,
+        sharing: tr?.cust_sharing || "none", shared_at: tr?.cust_at || null, ended,
+        track_key: full.rider_id && !ended ? tr?.track_key : null,
+        rider_loc: live ? { lat: tr.rider_lat, lng: tr.rider_lng, heading: tr.rider_heading, at: tr.rider_at } : null,
+        distance_m: live && tr.cust_lat != null ? metres(tr.rider_lat, tr.rider_lng, tr.cust_lat, tr.cust_lng) : null,
+        store: st?.store_lat != null ? { lat: st.store_lat, lng: st.store_lng } : null,
+      };
+    }
     let vapid: string | null = null;
     try { vapid = (await vapidKeys(db)).pub; } catch (e) { console.error("vapid", e); }
     return json(req, {
@@ -105,7 +165,7 @@ Deno.serve(async (req) => {
       items: full.items, total: full.total, payment_method: full.payment_method, gateway: full.gateway, payment_status: full.payment_status, paid_with: full.paid_with, qr_ref: full.pay_ref ? true : false,
       status: full.status, created_at: full.created_at, is_test: full.is_test, preparing_at: full.preparing_at, ready_at: full.ready_at, picked_up_at: full.customer_picked_up_at,
       ready_seen: !!full.ready_seen_at, cancelled_by: full.cancelled_by, can_cancel: full.status === "new" && !["paid", "refunded", "pending"].includes(full.payment_status),
-      receipt_sent: !!full.receipt_path, messages: (msgs || []).map((x: any) => ({ from: x.sender, body: x.body, at: x.created_at, unread: x.sender === "store" && !x.read_by_customer_at })), vapid,
+      receipt_sent: !!full.receipt_path, messages: (msgs || []).map((x: any) => ({ from: x.sender, body: x.body, at: x.created_at, ch: x.channel, unread: x.sender !== "customer" && !x.read_by_customer_at, seen: x.sender === "customer" && !!x.read_by_store_at })), vapid, delivery,
       payment_error: friendlyError(full.maya_error), can_retry: full.payment_method === "online" && ["pending", "failed", "expired", "cancelled"].includes(full.payment_status) && full.status !== "cancelled",
     });
   } catch (e) {

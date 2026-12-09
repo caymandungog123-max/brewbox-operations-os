@@ -98,12 +98,12 @@ export async function createCheckout(db: SupabaseClient, o: any, site: string) {
   const name = String(o.customer_name);
   const lines: any[] = Array.isArray(o.items) ? o.items : [];
   const body = {
-    totalAmount: { value: o.total, currency: "PHP", details: { subtotal: o.subtotal } },
+    totalAmount: { value: o.total, currency: "PHP", details: { subtotal: o.subtotal, ...(o.delivery_fee ? { shippingFee: o.delivery_fee } : {}) } },
     buyer: { firstName: name.split(" ")[0], lastName: name.split(" ").slice(1).join(" ") || "-", contact: { phone: o.phone } },
     items: lines.map((l) => ({
       name: [l.name, l.size, l.flavor, l.coffee_based ? "Coffee-based" : null].filter(Boolean).join(" · ").slice(0, 90),
       quantity: l.qty, code: l.id, amount: { value: l.unit }, totalAmount: { value: l.total },
-    })),
+    })).concat(o.delivery_fee ? [{ name: "Delivery fee", quantity: 1, code: "delivery", amount: { value: o.delivery_fee }, totalAmount: { value: o.delivery_fee } }] : []),
     redirectUrl: { success: back("success"), failure: back("failure"), cancel: back("cancel") },
     requestReferenceNumber: o.ref,
     metadata: { orderType: o.order_type, table: o.table_no || "" },

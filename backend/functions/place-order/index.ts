@@ -25,7 +25,10 @@ Deno.serve(async (req) => {
     const name = clean(b.name, 60);
     const phone = clean(b.phone, 20);
     const ph = phone.replace(/[\s-]/g, "");
-    const order_type = b.order_type === "dine_in" ? "dine_in" : b.order_type === "take_out" ? "take_out" : "";
+    const order_type = b.order_type === "dine_in" ? "dine_in" : b.order_type === "take_out" ? "take_out" : b.order_type === "delivery" ? "delivery" : "";
+    const delivery_address = order_type === "delivery" ? clean(b.delivery_address, 300) : null;
+    const delivery_landmark = order_type === "delivery" ? clean(b.delivery_landmark, 200) || null : null;
+    const delivery_fee = order_type === "delivery" ? Math.max(0, Math.round(Number(st.delivery_fee) || 0)) : 0;
     const table_no = order_type === "dine_in" ? clean(b.table_no, 10) || null : null;
     const notes = clean(b.notes, 300) || null;
     const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : "";
@@ -36,6 +39,8 @@ Deno.serve(async (req) => {
     if (!order_type) errs.order_type = "Choose dine-in or take-out.";
     else if (order_type === "dine_in" && !st.dine_in) errs.order_type = "Dine-in orders are paused right now.";
     else if (order_type === "take_out" && !st.take_out) errs.order_type = "Take-out orders are paused right now.";
+    else if (order_type === "delivery" && (!st.delivery || st.store_lat == null)) errs.order_type = "Delivery isn’t available right now. Please choose take-out.";
+    if (order_type === "delivery" && (delivery_address || "").length < 5) errs.delivery_address = "Type your full address so the rider can find you.";
     if (!payment) errs.payment = "Choose how you’ll pay.";
     if (payment === "qr" && !/^[A-Za-z0-9-]{6,30}$/.test(pay_ref || "")) errs.pay_ref = "Type the reference number from your payment receipt.";
     const needsTerms = payment === "online" || payment === "gcash" || payment === "qr";
@@ -79,7 +84,10 @@ Deno.serve(async (req) => {
       subtotal += unit * qty;
       lines.push({ id: p.id, name: p.name, size: sizes.length > 1 || z.label !== "Regular" ? z.label : null, flavor, coffee_based: coffee, qty, unit, total: unit * qty });
     }
-    const total = subtotal;
+    if (order_type === "delivery" && st.delivery_min_order && subtotal < st.delivery_min_order) return json(req, { error: `Delivery needs a minimum order of ₱${st.delivery_min_order}.`, fields: { order_type: `Minimum order for delivery is ₱${st.delivery_min_order}.` } }, 422);
+    // The fee always comes from Store settings; if it changed while the customer was checking out, ask them to look again.
+    if (order_type === "delivery" && b.delivery_fee != null && Number(b.delivery_fee) !== delivery_fee) return json(req, { error: `The delivery fee is now ₱${delivery_fee}. Please check your total and place the order again.` }, 409);
+    const total = subtotal + delivery_fee;
     // Link to a Brew Box Club member: their private token first, then their mobile number.
     let customer_id: string | null = null, byToken = false;
     const p09 = ph.startsWith("+63") ? "0" + ph.slice(3) : ph;
@@ -95,7 +103,7 @@ Deno.serve(async (req) => {
     if (!customer_id) { const { data: m } = await db.from("customers").select("id").eq("phone", p09).maybeSingle(); customer_id = m?.id ?? null; }
     const ref = "TBB-" + manilaYmd() + "-" + rand(4);
     const { data: order, error: oe } = await db.from("orders").insert({
-      ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total,
+      ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total, delivery_address, delivery_landmark, delivery_fee,
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
       payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
       ...(payment === "qr" ? { paid_with: "qrph", pay_ref } : {}),

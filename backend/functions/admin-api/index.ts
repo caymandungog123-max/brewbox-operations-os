@@ -1,5 +1,5 @@
 import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup } from "./shared.ts";
-import { pushOrder, emailTeam } from "./notify.ts";
+import { pushOrder, pushRider, emailTeam } from "./notify.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
@@ -27,13 +27,17 @@ Deno.serve(async (req) => {
         manager: ["orders", "backdate", "menu", "store", "customers", "exports"],
         cashier: ["orders"],
         marketing: ["customers", "exports"],
+        rider: ["deliver"],
       };
       const ALLOWED = ["orders", "backdate", "menu", "customers", "store", "exports"];
+      // Riders get the delivery portal only; office roles never get the rider permission.
       const cleanPerms = (role: string, perms: unknown) => {
+        if (role === "rider") return ["deliver"];
         const list = Array.isArray(perms) ? perms.map(String) : PRESETS[role] || [];
         return [...new Set(list.filter((x) => ALLOWED.includes(x)))];
       };
-      const cleanRole = (r: unknown) => (["manager", "cashier", "marketing", "custom"].includes(String(r)) ? String(r) : "custom");
+      const cleanRole = (r: unknown) => (["manager", "cashier", "marketing", "custom", "rider"].includes(String(r)) ? String(r) : "custom");
+      const cleanPhone = (p: unknown) => { const d = String(p ?? "").replace(/[\s-]/g, ""); const n = d.startsWith("+63") ? "0" + d.slice(3) : d; return /^09\d{9}$/.test(n) ? n : null; };
       const tempPass = () => {
         const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
         const bytes = crypto.getRandomValues(new Uint8Array(14));
@@ -48,7 +52,7 @@ Deno.serve(async (req) => {
       };
 
       if (b.action === "team_list") {
-        const { data, error } = await db.from("admins").select("user_id,email,name,role,perms,active,must_change_password,created_at").order("created_at");
+        const { data, error } = await db.from("admins").select("user_id,email,name,role,perms,active,must_change_password,created_at,phone,vehicle").order("created_at");
         if (error) throw error;
         const out = [];
         for (const r of data || []) {
@@ -70,7 +74,9 @@ Deno.serve(async (req) => {
         const password = tempPass();
         const { data: cu, error: ce } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name } });
         if (ce) return json(req, { error: /already/i.test(ce.message) ? "That email already has an account here. Use a different email for this staff login." : ce.message }, 409);
-        const { error: ie } = await db.from("admins").insert({ user_id: cu.user!.id, email, name, role, perms, active: true, must_change_password: true, created_by: u.user.id });
+        const phone = cleanPhone(b.phone), vehicle = String(b.vehicle || "").trim().slice(0, 60) || null;
+        if (role === "rider" && !phone) { await db.auth.admin.deleteUser(cu.user!.id); return json(req, { error: "Riders need a mobile number so customers can call them." }, 422); }
+        const { error: ie } = await db.from("admins").insert({ user_id: cu.user!.id, email, name, role, perms, active: true, must_change_password: true, created_by: u.user.id, phone, vehicle });
         if (ie) { await db.auth.admin.deleteUser(cu.user!.id); throw ie; }
         return json(req, { ok: true, email, temp_password: password });
       }
@@ -83,6 +89,13 @@ Deno.serve(async (req) => {
         const upd: Record<string, unknown> = { role, perms };
         if (typeof b.name === "string" && b.name.trim()) upd.name = b.name.trim().slice(0, 60);
         if (typeof b.active === "boolean") upd.active = b.active;
+        if (b.phone !== undefined) { const ph = cleanPhone(b.phone); if (b.phone && !ph) return json(req, { error: "Enter a valid PH mobile number, e.g. 0917 123 4567." }, 422); upd.phone = ph; }
+        if (b.vehicle !== undefined) upd.vehicle = String(b.vehicle || "").trim().slice(0, 60) || null;
+        if (role === "rider" && !(upd.phone ?? t.phone)) return json(req, { error: "Riders need a mobile number." }, 422);
+        if (role === "rider" && b.active === false) {
+          const { count } = await db.from("orders").select("id", { count: "exact", head: true }).eq("rider_id", t.user_id).in("status", ["new", "preparing", "ready"]);
+          if (count) return json(req, { error: `This rider still has ${count} active deliver${count === 1 ? "y" : "ies"}. Reassign them first.` }, 409);
+        }
         const { error } = await db.from("admins").update(upd).eq("user_id", t.user_id);
         if (error) throw error;
         return json(req, { ok: true });
@@ -109,16 +122,39 @@ Deno.serve(async (req) => {
 
 
 
+    /* ---------- riders list for assigning deliveries (anyone who manages orders) ---------- */
+    if (b.action === "riders") {
+      const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
+      if (!canWork) return json(req, { error: "You don’t have access to orders." }, 403);
+      const { data: rs } = await db.from("admins").select("user_id, name, phone, vehicle, active, last_seen_at").eq("role", "rider").order("name");
+      const ids = (rs || []).map((r: any) => r.user_id);
+      const { data: act } = ids.length ? await db.from("orders").select("rider_id, ref, out_at").in("rider_id", ids).in("status", ["new", "preparing", "ready"]) : { data: [] };
+      const { data: tr } = ids.length ? await db.from("delivery_tracks").select("rider_id, rider_at").in("rider_id", ids).is("ended_at", null) : { data: [] };
+      return json(req, { riders: (rs || []).map((r: any) => {
+        const mine = (act || []).filter((x: any) => x.rider_id === r.user_id);
+        const last = (tr || []).filter((x: any) => x.rider_id === r.user_id && x.rider_at).map((x: any) => x.rider_at).sort().pop() || null;
+        return { id: r.user_id, name: r.name, phone: r.phone, vehicle: r.vehicle, active: r.active !== false, deliveries: mine.length, on_the_way: mine.filter((x: any) => x.out_at).length, refs: mine.map((x: any) => x.ref), last_location_at: last };
+      }) });
+    }
+
     /* ---------- tell the customer's phone (push) about their order ---------- */
     if (b.action === "order_notify") {
       const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
       if (!canWork) return json(req, { error: "You don’t have access to orders." }, 403);
-      const { data: o } = await db.from("orders").select("id, ref, status, customer_name, order_type, table_no, access_token").eq("ref", String(b.ref || "")).maybeSingle();
+      const { data: o } = await db.from("orders").select("id, ref, status, customer_name, order_type, table_no, access_token, rider_id, delivery_address").eq("ref", String(b.ref || "")).maybeSingle();
       if (!o) return json(req, { error: "Order not found." }, 404);
       const first = String(o.customer_name || "").split(" ")[0];
       const url = `/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}`;
       const kind = String(b.kind || "");
-      const msg = kind === "ready" ? { title: "Your order is ready! ☕", body: `${first}, ${o.ref} is ready${o.order_type === "dine_in" ? (o.table_no ? ` — we’ll bring it to table ${o.table_no}` : " — we’ll call your name") : " for pickup at the counter"}.`, url, tag: "ready-" + o.ref }
+      if (kind === "assigned") { // new delivery for the rider + a heads-up for the customer
+        if (!o.rider_id) return json(req, { error: "No rider on this order." }, 409);
+        const { data: rd } = await db.from("admins").select("name").eq("user_id", o.rider_id).maybeSingle();
+        const toRider = await pushRider(db, o.rider_id, { title: "🛵 New delivery " + o.ref, body: `${first} · ${String(o.delivery_address || "").slice(0, 80)}`, url: `/rider.html#${o.ref}`, tag: "asg-" + o.ref });
+        const toCust = await pushOrder(db, o.id, { title: "🛵 Your rider is " + String(rd?.name || "assigned").split(" ")[0], body: `They’ll pick up ${o.ref} when it’s ready. You can chat with them on your order page.`, url, tag: "asg-" + o.ref });
+        return json(req, { ok: true, delivered: toRider, customer: toCust });
+      }
+      const msg = kind === "ready" && o.order_type === "delivery" ? { title: "📦 Your order is packed", body: `${o.ref} is ready and waiting for your rider. You can follow them live once they leave.`, url, tag: "packed-" + o.ref }
+        : kind === "ready" ? { title: "Your order is ready! ☕", body: `${first}, ${o.ref} is ready${o.order_type === "dine_in" ? (o.table_no ? ` — we’ll bring it to table ${o.table_no}` : " — we’ll call your name") : " for pickup at the counter"}.`, url, tag: "ready-" + o.ref }
         : kind === "preparing" ? { title: "We’re preparing your order", body: `${o.ref} is being made now.`, url, tag: "prep-" + o.ref }
         : kind === "message" ? { title: "The Brew Box replied", body: String(b.text || "You have a new message about your order.").slice(0, 120), url: url + "#chat", tag: "msg-" + o.ref }
         : null;

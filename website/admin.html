@@ -52,7 +52,7 @@ a{color:#3F6421}
 .ocard.t-green{box-shadow:0 0 0 3px #3F8A2C}.ocard.t-amber{box-shadow:0 0 0 3px #E0A100}.ocard.t-red{box-shadow:0 0 0 3px #C62828;animation:redpulse 1.6s ease-in-out infinite}
 @keyframes redpulse{50%{box-shadow:0 0 0 6px rgba(198,40,40,.35)}}
 .otype{display:inline-flex;align-items:center;gap:6px;font:800 14px Manrope,system-ui,sans-serif;letter-spacing:.08em;border-radius:999px;padding:6px 14px}
-.otype.dine{background:#182D09;color:#F5EEDF}.otype.take{background:#B5562B;color:#FFFFFF}
+.otype.dine{background:#182D09;color:#F5EEDF}.otype.deliv{background:#0E4A7A;color:#FFFFFF}.dbox{background:#EEF4FA;border-radius:12px;padding:10px 12px;font-size:14px;display:flex;flex-direction:column;gap:8px}.dbox select{font:inherit;min-height:40px;border:1px solid #9FB6CC;border-radius:10px;padding:4px 10px;background:#fff}.dlog{font-size:12.5px;color:#4A3B2C;border-left:2px solid #CDBF9F;padding-left:10px;display:flex;flex-direction:column;gap:3px}.otype.take{background:#B5562B;color:#FFFFFF}
 .cxl{font-size:14px;background:#FBEDE9;color:#8A2A14;border-radius:10px;padding:8px 10px}
 .ccard{background:#FFFFFF;border:1px solid #EADFC9;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:10px;font-size:14px}
 .ccard.c-new{box-shadow:0 0 0 2px #B5562B}.ccard dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}.ccard dt{color:#6B5A45;font-weight:600}.ccard dd{margin:0}
@@ -138,6 +138,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     </div>
     <div class="wrap"><nav class="tabs" aria-label="Back office sections">
       <button class="tabbtn" data-tab="orders" type="button">Orders</button>
+      <button class="tabbtn" data-tab="delivery" type="button">Deliveries <span id="d-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="customers" type="button">Customers &amp; points</button>
       <button class="tabbtn" data-tab="catering" type="button">Catering <span id="cat-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="support" type="button">Help requests <span id="s-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
@@ -283,6 +284,27 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
     </section>
 
+    <!-- Deliveries -->
+    <section id="t-delivery" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
+      <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+        <div class="card" style="padding:16px"><div style="font-size:12px;font-weight:700;color:#6B5A45;letter-spacing:.06em">WAITING FOR RIDER</div><div id="dk-wait" style="font:600 30px Fraunces,Georgia,serif">0</div></div>
+        <div class="card" style="padding:16px"><div style="font-size:12px;font-weight:700;color:#6B5A45;letter-spacing:.06em">ASSIGNED</div><div id="dk-asg" style="font:600 30px Fraunces,Georgia,serif">0</div></div>
+        <div class="card" style="padding:16px"><div style="font-size:12px;font-weight:700;color:#6B5A45;letter-spacing:.06em">ON THE WAY</div><div id="dk-out" style="font:600 30px Fraunces,Georgia,serif">0</div></div>
+        <div class="card" style="padding:16px"><div style="font-size:12px;font-weight:700;color:#6B5A45;letter-spacing:.06em">DELIVERED TODAY</div><div id="dk-done" style="font:600 30px Fraunces,Georgia,serif">0</div></div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 20px;flex-wrap:wrap"><h2 style="font-size:24px">Live delivery map</h2><span id="d-map-note" style="font-size:13px;color:#6B5A45">Riders show only while they’re on the way. Grey = no update in over a minute.</span></div>
+        <div id="d-map" style="height:420px;background:#E8E3D5"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;align-items:start">
+        <div class="card" style="display:flex;flex-direction:column;gap:12px"><h2 style="font-size:24px">Active deliveries</h2><div id="d-list" style="display:flex;flex-direction:column;gap:12px">Loading…</div></div>
+        <div style="display:flex;flex-direction:column;gap:18px">
+          <div class="card" style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="font-size:24px">Riders</h2><a href="#team" class="abtn ghost" id="d-add-rider" hidden>+ ADD RIDER</a></div><div id="d-riders">Loading…</div></div>
+          <div class="card" style="display:flex;flex-direction:column;gap:10px"><h2 style="font-size:24px">Finished today</h2><div id="d-done" style="font-size:14px">—</div></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Catering -->
     <section id="t-catering" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
       <div class="card" id="cat-inbox" style="display:flex;flex-direction:column;gap:14px">
@@ -342,6 +364,24 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <label class="toggle"><input type="checkbox" id="s-ordering_open"><span><strong>Accept online orders</strong><small>Turn off to pause ordering (customers can still browse the menu).</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-dine_in"><span><strong>Dine-in</strong><small>Customers can order to eat in the store, with an optional table number.</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-take_out"><span><strong>Take-out</strong><small>Customers pick up their order at the counter.</small></span></label>
+        <label class="toggle"><input type="checkbox" id="s-delivery"><span><strong>🛵 Delivery</strong><small>Riders bring orders to customers, who can follow them live. Set the store pin below first.</small></span></label>
+        <div id="dlv-settings" style="background:#FBF8F2;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px;margin:4px 0 8px">
+          <div class="grid2">
+            <div class="field"><label for="s-delivery_fee">Delivery fee (₱, flat)</label><input id="s-delivery_fee" type="number" min="0" max="5000" step="1" inputmode="numeric"></div>
+            <div class="field"><label for="s-delivery_max_km">Deliver up to … km from the store (blank = no limit)</label><input id="s-delivery_max_km" type="number" min="0.5" max="100" step="0.5" inputmode="decimal"></div>
+            <div class="field"><label for="s-delivery_min_order">Minimum order for delivery (₱, blank = none)</label><input id="s-delivery_min_order" type="number" min="0" step="1" inputmode="numeric"></div>
+            <div class="field"><label for="s-delivery_note">Short note at checkout (optional)</label><input id="s-delivery_note" maxlength="300" placeholder="e.g. Jasaan and Villanueva only"></div>
+          </div>
+          <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Store pin (where riders start and customers see the store)</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+              <div class="field" style="flex:1 1 140px"><label for="s-store_lat">Latitude</label><input id="s-store_lat" inputmode="decimal" placeholder="e.g. 8.65…"></div>
+              <div class="field" style="flex:1 1 140px"><label for="s-store_lng">Longitude</label><input id="s-store_lng" inputmode="decimal" placeholder="e.g. 124.75…"></div>
+              <button type="button" class="abtn primary" id="s-pin-here">📍 USE THIS DEVICE’S LOCATION</button>
+            </div>
+            <small style="color:#6B5A45">Tap the button while standing inside the store, or drag the pin on the map. Copy-paste from Google Maps works too (long-press the store → copy the numbers).</small>
+            <div id="s-pinmap" style="height:240px;border-radius:14px;overflow:hidden;margin-top:6px;background:#E8E3D5"></div>
+          </div>
+        </div>
         <label class="toggle"><input type="checkbox" id="s-accept_online"><span><strong>Accept online payment (Maya · QR Ph · cards)</strong><small>Only works after you save your LIVE Maya keys in the Payments tab.</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-accept_gcash"><span><strong>Accept GCash</strong><small>Only works after you save your LIVE Xendit key in the Payments tab.</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-accept_cash"><span><strong>Pay at the counter</strong><small>Customers order now and pay when they get their order.</small></span></label>
@@ -469,9 +509,14 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <div class="grid2">
             <div class="field"><label for="tm-name">Name</label><input id="tm-name" maxlength="60" autocomplete="off" placeholder="e.g. Rhoyd"></div>
             <div class="field"><label for="tm-email">Email (their login)</label><input id="tm-email" type="email" autocomplete="off" placeholder="name@example.com"></div>
-            <div class="field"><label for="tm-role">Role</label><select id="tm-role"><option value="manager">Manager</option><option value="cashier">Cashier</option><option value="marketing">Marketing</option><option value="custom">Custom</option></select></div>
+            <div class="field"><label for="tm-role">Role</label><select id="tm-role"><option value="manager">Manager</option><option value="cashier">Cashier</option><option value="marketing">Marketing</option><option value="custom">Custom</option><option value="rider">🛵 Rider (delivery portal only)</option></select></div>
           </div>
-          <div><span class="flabel">What they can do</span><div class="areas" id="tm-areas" style="margin-top:8px"></div></div>
+          <div id="tm-areas-wrap"><span class="flabel">What they can do</span><div class="areas" id="tm-areas" style="margin-top:8px"></div></div>
+          <div id="tm-rider" hidden class="grid2" style="background:#FBF8F2;border-radius:14px;padding:14px">
+            <div class="field"><label for="tm-phone">Rider’s mobile (customers can call it)</label><input id="tm-phone" type="tel" inputmode="tel" placeholder="0917 123 4567"></div>
+            <div class="field"><label for="tm-vehicle">Vehicle (shown to customers)</label><input id="tm-vehicle" maxlength="60" placeholder="e.g. Red Honda Click · ABC 1234"></div>
+            <p style="grid-column:1/-1;font-size:13px;color:#4A3B2C">Riders sign in at <strong>thebrewbox.onrender.com/rider.html</strong> and only ever see deliveries you assign to them.</p>
+          </div>
           <span class="err" id="tm-err" hidden></span>
           <div><button class="btn" id="tm-create" type="submit">CREATE LOGIN</button></div>
         </form>
@@ -501,8 +546,11 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 </div>
 <div id="toast" hidden role="status"></div>
 
+<link rel="stylesheet" href="assets/leaflet/leaflet.css?v=1.9.4">
 <script src="assets/supabase-2.45.4.js?v=202612071640"></script>
+<script src="assets/leaflet/leaflet.js?v=1.9.4"></script>
+<script src="assets/tbbmap.js?v=202612092330"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612091930"></script>
+<script src="assets/admin.js?v=202612092330"></script>
 </body>
 </html>
