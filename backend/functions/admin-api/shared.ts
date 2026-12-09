@@ -90,67 +90,10 @@ export function friendlyError(msg: string | null) {
   return "Maya couldn't complete the payment.";
 }
 
-// Opens a Maya hosted checkout for an existing order (first try or retry).
-export async function createCheckout(db: SupabaseClient, o: any, site: string) {
-  const ps = await paySettings(db);
-  if (!ps.public_key) throw new Error("Online payment isn’t set up yet.");
-  const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}&r=${r}`;
-  const name = String(o.customer_name);
-  const lines: any[] = Array.isArray(o.items) ? o.items : [];
-  const body = {
-    totalAmount: { value: o.total, currency: "PHP", details: { subtotal: o.subtotal, ...(o.delivery_fee ? { shippingFee: o.delivery_fee } : {}) } },
-    buyer: { firstName: name.split(" ")[0], lastName: name.split(" ").slice(1).join(" ") || "-", contact: { phone: o.phone } },
-    items: lines.map((l) => ({
-      name: [l.name, l.size, l.flavor, l.coffee_based ? "Coffee-based" : null].filter(Boolean).join(" · ").slice(0, 90),
-      quantity: l.qty, code: l.id, amount: { value: l.unit }, totalAmount: { value: l.total },
-    })).concat(o.delivery_fee ? [{ name: "Delivery fee", quantity: 1, code: "delivery", amount: { value: o.delivery_fee }, totalAmount: { value: o.delivery_fee } }] : []),
-    redirectUrl: { success: back("success"), failure: back("failure"), cancel: back("cancel") },
-    requestReferenceNumber: o.ref,
-    metadata: { orderType: o.order_type, table: o.table_no || "" },
-  };
-  const r = await fetch(mayaBase(ps.env) + "/checkout/v1/checkouts", {
-    method: "POST",
-    headers: { Authorization: basic(ps.public_key), "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(body),
-  });
-  const out = await r.json().catch(() => ({}));
-  if (!r.ok || !out.redirectUrl) {
-    console.error("maya checkout failed", r.status, JSON.stringify(out).slice(0, 500));
-    throw new Error("We couldn’t open Maya checkout. Please try again or pay at the counter.");
-  }
-  await db.from("orders").update({ maya_checkout_id: out.checkoutId || null, payment_status: "pending", maya_error: null, checkout_opened_at: new Date().toISOString() }).eq("id", o.id);
-  return { redirectUrl: out.redirectUrl as string, test: ps.env === "sandbox" };
-}
-
 /* ---------- GCash through Xendit (e-wallet charges API) ---------- */
 const XENDIT = "https://api.xendit.co";
 export const xenditTest = (k: string | null) => !!k && k.startsWith("xnd_development_");
 const XMAP: Record<string, string> = { SUCCEEDED: "paid", FAILED: "failed", VOIDED: "cancelled", REFUNDED: "refunded", PENDING: "pending" };
-
-export async function createGcash(db: SupabaseClient, o: any, site: string) {
-  const ps = await paySettings(db);
-  if (!ps.xendit_secret_key) throw new Error("GCash isn’t set up yet.");
-  const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}&r=${r}`;
-  // A retry needs a fresh reference for Xendit, so attempts after the first get a suffix.
-  const attempt = o.xendit_charge_id ? "-" + Date.now().toString(36).slice(-4).toUpperCase() : "";
-  const r = await fetch(XENDIT + "/ewallets/charges", {
-    method: "POST",
-    headers: { Authorization: basic(ps.xendit_secret_key), "Content-Type": "application/json" },
-    body: JSON.stringify({
-      reference_id: o.ref + attempt, currency: "PHP", amount: o.total, checkout_method: "ONE_TIME_PAYMENT", channel_code: "PH_GCASH",
-      channel_properties: { success_redirect_url: back("success"), failure_redirect_url: back("failure") },
-      metadata: { order_ref: o.ref },
-    }),
-  });
-  const out = await r.json().catch(() => ({}));
-  const url = out?.actions?.mobile_web_checkout_url || out?.actions?.desktop_web_checkout_url || out?.actions?.mobile_deeplink_checkout_url;
-  if (!r.ok || !url) {
-    console.error("xendit charge failed", r.status, JSON.stringify(out).slice(0, 500));
-    throw new Error("We couldn’t open GCash. Please try again or pay at the counter.");
-  }
-  await db.from("orders").update({ xendit_charge_id: out.id, gateway: "xendit", payment_status: "pending", maya_error: null, checkout_opened_at: new Date().toISOString() }).eq("id", o.id);
-  return { redirectUrl: url as string, test: xenditTest(ps.xendit_secret_key) };
-}
 
 export async function syncXendit(db: SupabaseClient, o: any) {
   if (!o.xendit_charge_id) return o;

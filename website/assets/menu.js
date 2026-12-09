@@ -203,6 +203,28 @@
   $('ot-dine').addEventListener('click', function () { setType('dine_in'); });
   $('ot-take').addEventListener('click', function () { setType('take_out'); });
   $('ot-deliv').addEventListener('click', function () { setType('delivery'); });
+  /* ---------- delivery consent: Accept all = privacy rules + live location for the rider (Google Maps navigation) ---------- */
+  var DTERMS = 'dlv-2026-12-10', custLoc = null, locAsked = false;
+  function dcStatus(t, bad) { var el = $('dc-status'); el.hidden = !t; el.textContent = t || ''; el.style.color = bad ? '#A12B1F' : '#3F6421'; }
+  function askLoc() {
+    if (!navigator.geolocation) { $('dc-loc').checked = false; syncAll(); dcStatus('This browser can’t share location. Your rider will use your typed address.', true); return; }
+    locAsked = true; dcStatus('📍 Getting your location…');
+    navigator.geolocation.getCurrentPosition(function (p) {
+      custLoc = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+      dcStatus('📍 Location on' + (p.coords.accuracy ? ' (within about ' + Math.round(p.coords.accuracy) + ' m)' : '') + '. Your rider will find you.');
+    }, function (e) {
+      custLoc = null;
+      if (e.code === 1) { $('dc-loc').checked = false; syncAll(); dcStatus('Location is blocked for this site. To turn it on: tap the lock icon beside the web address → Location → Allow. Your rider will use your typed address meanwhile.', true); }
+      else dcStatus('We couldn’t get a GPS fix yet. We’ll keep trying on your order page.', true);
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+  }
+  function syncAll() { $('dc-all').checked = $('dc-terms').checked && $('dc-loc').checked; }
+  $('dc-all').addEventListener('change', function () {
+    var on = $('dc-all').checked; $('dc-terms').checked = on; $('dc-loc').checked = on; err('delivery_consent', '');
+    if (on) askLoc(); else { custLoc = null; dcStatus(''); }
+  });
+  $('dc-terms').addEventListener('change', function () { syncAll(); if ($('dc-terms').checked) err('delivery_consent', ''); });
+  $('dc-loc').addEventListener('change', function () { syncAll(); if ($('dc-loc').checked) askLoc(); else { custLoc = null; dcStatus(''); } });
   function fee() { return otype === 'delivery' ? (Number(S.delivery_fee) || 0) : 0; }
   function summary() {
     var t = drawCart();
@@ -321,6 +343,7 @@
     if (otype === 'delivery') {
       var aOk = addr.length >= 5; err('delivery_address', aOk ? '' : 'Type your full address so the rider can find you.'); if (!aOk) ok = false;
       if (S.delivery_min_order && drawCart().total < S.delivery_min_order) { err('order_type', 'Delivery needs a minimum order of ' + peso(S.delivery_min_order) + '.'); ok = false; }
+      if (!$('dc-terms').checked) { err('delivery_consent', 'Tick “Accept all” (or the privacy rules) so we can deliver to you.'); ok = false; } else err('delivery_consent', '');
     } else err('delivery_address', '');
     err('payment', payEl ? '' : 'Choose how you’ll pay.'); if (!payEl) ok = false;
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
@@ -335,11 +358,13 @@
     T.post('place-order', {
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),
       delivery_address: otype === 'delivery' ? addr : undefined, delivery_landmark: otype === 'delivery' ? $('co-landmark').value.trim() : undefined, delivery_fee: otype === 'delivery' ? fee() : undefined,
+      delivery_consent: otype === 'delivery' && $('dc-terms').checked ? DTERMS : undefined, share_location: otype === 'delivery' && $('dc-loc').checked, cust_loc: otype === 'delivery' && $('dc-loc').checked ? custLoc : undefined,
       payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
     }).then(function (r) {
       if (r.redirectUrl || r.next) {
         try { localStorage.setItem('tbb_last_order', JSON.stringify({ ref: r.ref, token: r.token })); } catch (e) {}
         cart = []; save();
+        if (otype === 'delivery' && $('dc-loc').checked) try { localStorage.setItem('tbb_loc_' + r.ref, 'on'); } catch (e) {} // order page keeps sharing without asking again
         try { var mine = JSON.parse(localStorage.getItem('tbb_orders') || '[]').filter(function (x) { return x.ref !== r.ref; }); mine.unshift({ ref: r.ref, token: r.token, at: new Date().toISOString() }); localStorage.setItem('tbb_orders', JSON.stringify(mine.slice(0, 10))); } catch (e) {}
         if (qrShot && payEl.value === 'qr') { // attach the receipt screenshot, then go to the order page
           var go = r.redirectUrl || r.next, shotNow = qrShot; qrShot = null;

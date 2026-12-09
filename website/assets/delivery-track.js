@@ -14,7 +14,7 @@
   }
   function needLibs() {
     if (!libs) libs = Promise.all([load('assets/leaflet/leaflet.css?v=1.9.4', true), load('assets/leaflet/leaflet.js?v=1.9.4')])
-      .then(function () { return Promise.all([load('assets/tbbmap.js?v=202612092330'), load('assets/tbbcall.js?v=202612092330'), window.supabase ? null : load('assets/supabase-2.45.4.js?v=202612071640')]); });
+      .then(function () { return Promise.all([load('assets/tbbmap.js?v=202612100100'), load('assets/tbbcall.js?v=202612100100'), window.supabase ? null : load('assets/supabase-2.45.4.js?v=202612071640')]); });
     return libs;
   }
 

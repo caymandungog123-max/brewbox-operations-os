@@ -4,6 +4,7 @@ import { pushOrder, vapidKeys } from "./notify.ts";
 // Rider portal API. Every call needs a signed-in, active rider, and every order action checks the order is assigned to that rider.
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, max);
 const ACTIVE = ["new", "preparing", "ready"];
+const STORE_PHONE = "09262886064";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
@@ -12,7 +13,7 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(jwt);
     if (!u?.user) return json(req, { error: "Please sign in again." }, 401);
-    const { data: me } = await db.from("admins").select("user_id, name, phone, vehicle, role, active, must_change_password").eq("user_id", u.user.id).maybeSingle();
+    const { data: me } = await db.from("admins").select("user_id, name, phone, vehicle, role, active, must_change_password, on_duty, duty_at, call_key").eq("user_id", u.user.id).maybeSingle();
     if (!me || me.role !== "rider" || me.active === false) return json(req, { error: "This account isn’t an active rider account." }, 403);
     const b = await req.json().catch(() => ({}));
     const a = String(b.action || "");
@@ -22,7 +23,21 @@ Deno.serve(async (req) => {
 
     if (a === "me") {
       let vapid: string | null = null; try { vapid = (await vapidKeys(db)).pub; } catch (_e) { /* push optional */ }
-      return json(req, { name: me.name, phone: me.phone, vehicle: me.vehicle, must_change_password: me.must_change_password, vapid });
+      return json(req, { name: me.name, phone: me.phone, vehicle: me.vehicle, must_change_password: me.must_change_password, vapid, on_duty: me.on_duty, call_key: me.call_key, store_phone: STORE_PHONE });
+    }
+
+    // On duty = available for auto-dispatch. Location is kept only while on duty and wiped when going off duty.
+    if (a === "duty" || a === "here") {
+      const lat = Number(b.lat), lng = Number(b.lng);
+      const loc = Number.isFinite(lat) && Number.isFinite(lng) && lat > 4 && lat < 22 && lng > 116 && lng < 127 ? { duty_lat: lat, duty_lng: lng } : {};
+      if (a === "here") {
+        if (!me.on_duty) return json(req, { ok: true, on_duty: false });
+        await db.from("admins").update({ ...loc, duty_at: new Date().toISOString() }).eq("user_id", me.user_id);
+        return json(req, { ok: true, on_duty: true });
+      }
+      const on = b.on === true;
+      await db.from("admins").update(on ? { ...loc, on_duty: true, duty_at: new Date().toISOString() } : { on_duty: false, duty_lat: null, duty_lng: null, duty_at: null }).eq("user_id", me.user_id);
+      return json(req, { ok: true, on_duty: on });
     }
 
     if (a === "push_subscribe") {
@@ -54,7 +69,27 @@ Deno.serve(async (req) => {
           messages: done ? [] : (msgs || []).filter((m: any) => m.order_id === o.id).map((m: any) => ({ from: m.sender, body: m.body, at: m.created_at, unread: m.sender === "customer" && !m.read_by_store_at, seen: m.sender === "rider" && !!m.read_by_customer_at })),
         };
       });
-      return json(req, { orders: out });
+      // open pool: deliveries nobody has taken yet (no customer phone or GPS until a rider accepts)
+      const { data: pool } = await db.from("orders").select("ref, status, created_at, delivery_address, delivery_landmark, items, total, delivery_fee, payment_status")
+        .eq("order_type", "delivery").is("rider_id", null).is("archived_at", null).is("delivered_at", null).in("status", ACTIVE).in("payment_status", ["paid", "pay_at_counter"]).order("created_at").limit(20);
+      const { data: st } = await db.from("store_settings").select("delivery, store_lat, store_lng, auto_dispatch").limit(1).maybeSingle();
+      const { data: duty } = await db.from("admins").select("on_duty").eq("user_id", me.user_id).single();
+      return json(req, { orders: out, on_duty: !!duty?.on_duty, store: { delivery: !!st?.delivery && st?.store_lat != null, lat: st?.store_lat ?? null, lng: st?.store_lng ?? null, auto: st?.auto_dispatch !== false, phone: STORE_PHONE },
+        pool: (pool || []).map((o: any) => ({ ref: o.ref, status: o.status, created_at: o.created_at, address: o.delivery_address, landmark: o.delivery_landmark,
+          items: (o.items || []).reduce((n: number, l: any) => n + (Number(l.qty) || 1), 0), total: o.total, delivery_fee: o.delivery_fee, collect: o.payment_status === "paid" ? 0 : o.total })) });
+    }
+
+    if (a === "claim") { // take a delivery from the open pool — first rider to tap wins
+      const { data: n } = await db.from("orders").select("id").eq("rider_id", me.user_id).eq("order_type", "delivery").in("status", ACTIVE).is("delivered_at", null);
+      if ((n || []).length >= 3) return json(req, { error: "You already have 3 deliveries. Finish one first." }, 409);
+      const { data: got, error } = await db.from("orders").update({ rider_id: me.user_id, rider_notified_at: new Date().toISOString() })
+        .eq("ref", clean(b.ref, 40)).eq("order_type", "delivery").is("rider_id", null).is("archived_at", null).is("delivered_at", null).in("status", ACTIVE).in("payment_status", ["paid", "pay_at_counter"]).select("id, ref, access_token");
+      if (error) throw error;
+      if (!got?.length) return json(req, { error: "Another rider already took this delivery." }, 409);
+      await db.from("delivery_events").update({ actor: "rider", actor_id: me.user_id, kind: "accepted" }).eq("order_id", got[0].id).eq("rider_id", me.user_id).eq("kind", "assigned").is("actor_id", null);
+      // @ts-ignore EdgeRuntime is provided by Supabase
+      EdgeRuntime.waitUntil(pushOrder(db, got[0].id, { title: "🛵 Your rider is assigned", body: `${first(me.name)} will bring ${got[0].ref} once it’s packed.`, url: custUrl(got[0]), tag: "rider-" + got[0].ref }).catch((e) => console.error(e)));
+      return json(req, { ok: true });
     }
 
     // ----- everything below acts on one assigned order -----
@@ -62,6 +97,13 @@ Deno.serve(async (req) => {
     if (!o || o.rider_id !== me.user_id || o.order_type !== "delivery") return json(req, { error: "This delivery isn’t assigned to you." }, 403);
     const done = !ACTIVE.includes(o.status) || !!o.delivered_at;
     if (done) return json(req, { error: "This delivery is already finished." }, 409);
+
+    if (a === "decline") { // hand it back before leaving the store; auto-dispatch offers it to the next rider (never back to you)
+      if (o.out_at) return json(req, { error: "You already started this delivery. Call the store if you can’t finish it." }, 409);
+      await log(o.id, "declined", { reason: clean(b.reason, 120) || null });
+      await db.from("orders").update({ rider_id: null, rider_notified_at: null, pool_notified_at: null }).eq("id", o.id).eq("rider_id", me.user_id);
+      return json(req, { ok: true });
+    }
 
     if (a === "locate") { // access log: every time a rider opens the customer's location
       const { data: t } = await db.from("delivery_tracks").select("cust_lat, cust_lng, cust_acc, cust_at, cust_sharing").eq("order_id", o.id).single();

@@ -1,6 +1,6 @@
 /* The Brew Box — service worker. Pages always come fresh from the network (prices, menu and orders must be current);
    only the offline notice and app icons are kept on the phone. Supabase calls are never touched. */
-const CACHE = 'tbb-app-v6';
+const CACHE = 'tbb-app-v7';
 const KEEP = ['/offline.html', '/assets/img/icon-192.png', '/assets/img/icon-512.png', '/assets/img/favicon.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(KEEP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -28,7 +28,7 @@ function seen(url) { // tell the store the customer saw "ready" (stored for cust
 async function pager(title, opts) {
   const tag = opts.tag; stopped.delete(tag);
   await self.registration.showNotification(title, opts);
-  const until = Date.now() + (String(tag).startsWith('call') ? 35000 : PAGER_MS); // an incoming call rings ~35 s
+  const until = Date.now() + (String(tag).startsWith('call') ? 35000 : String(tag).startsWith('job') ? 60000 : PAGER_MS); // a call rings ~35 s, a new delivery job ~60 s
   while (Date.now() < until) {
     await sleep(PAGER_EVERY);
     if (stopped.has(tag)) return;
@@ -42,12 +42,12 @@ async function pager(title, opts) {
 self.addEventListener('message', (e) => { if (e.data && e.data.stop) { stopped.add(e.data.stop); self.registration.getNotifications({ tag: e.data.stop }).then((l) => l.forEach((n) => n.close())); } });
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'The Brew Box', body: e.data ? e.data.text() : '' }; }
-  const tag = String(d.tag || ''), ready = tag.startsWith('ready'), isCall = tag.startsWith('call'), ring = ready || isCall;
+  const tag = String(d.tag || ''), ready = tag.startsWith('ready'), isCall = tag.startsWith('call'), isJob = tag.startsWith('job'), ring = ready || isCall || isJob;
   const opts = {
     body: d.body || '', tag: d.tag || 'tbb', renotify: true, requireInteraction: ring,
     icon: '/assets/img/icon-192.png?v=2', badge: '/assets/img/icon-192.png?v=2',
     vibrate: ring ? [800, 300, 800, 300, 800, 300, 800] : [200, 100, 200], data: { url: d.url || '/', ready },
-    actions: ready ? [{ action: 'ack', title: '✓ Got it' }] : isCall ? [{ action: 'open', title: '📞 Answer' }] : [],
+    actions: ready ? [{ action: 'ack', title: '✓ Got it' }] : isCall ? [{ action: 'open', title: '📞 Answer' }] : isJob ? [{ action: 'open', title: '🛵 Open' }] : [],
   };
   e.waitUntil(ring ? pager(d.title || 'Your order is ready!', opts) : self.registration.showNotification(d.title || 'The Brew Box', opts));
 });

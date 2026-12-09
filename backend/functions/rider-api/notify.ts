@@ -92,28 +92,3 @@ export async function pushRider(db: SupabaseClient, riderId: string, msg: { titl
   }
   return ok;
 }
-
-// Straight-line distance in metres (no routing service is used, so no ETA is invented).
-export function metres(aLat: number, aLng: number, bLat: number, bLng: number) {
-  const R = 6371000, r = Math.PI / 180, dLat = (bLat - aLat) * r, dLng = (bLng - aLng) * r;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLng / 2) ** 2;
-  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
-}
-
-const escHtml = (s: string) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-
-// Emails the store team (coreteambrewcore@gmail.com by default). Quietly does nothing until a Resend key is saved.
-export async function emailTeam(db: SupabaseClient, subject: string, lines: [string, string][], replyTo?: string | null) {
-  const { data } = await db.from("payment_settings").select("resend_api_key, notify_email").eq("id", 1).single();
-  if (!data?.resend_api_key) return { sent: false, reason: "no_key" };
-  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#2E2418"><h2 style="color:#182D09;font-family:Georgia,serif">${escHtml(subject)}</h2>` +
-    `<table style="border-collapse:collapse">${lines.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#6B5A45;vertical-align:top">${escHtml(k)}</td><td style="padding:4px 0;white-space:pre-wrap">${escHtml(v)}</td></tr>`).join("")}</table>` +
-    `<p style="margin-top:18px"><a href="https://thebrewbox.onrender.com/admin.html" style="color:#182D09;font-weight:bold">Open the back office</a></p></div>`;
-  const r = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + data.resend_api_key, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: "The Brew Box <onboarding@resend.dev>", to: [data.notify_email || "coreteambrewcore@gmail.com"], subject, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
-  });
-  if (!r.ok) { const t = (await r.text()).slice(0, 200); console.error("resend", r.status, t); return { sent: false, reason: `${r.status} ${t}` }; }
-  return { sent: true };
-}

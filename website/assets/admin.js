@@ -166,6 +166,7 @@
         '<div class="ochat" hidden><div class="msgs"></div><form style="display:flex;gap:6px"><input maxlength="1000" placeholder="Reply to ' + esc(String(o.customer_name || '').split(' ')[0]) + '…" style="flex:1;min-height:42px;border:1px solid #CDBF9F;border-radius:999px;padding:6px 14px;font:inherit"><button class="abtn primary" type="submit">SEND</button></form></div>';
       card.dataset.id = o.id;
       var asel = card.querySelector('select[data-assign]'); if (asel) asel.addEventListener('change', function () { assign(o, asel.value); });
+      card.querySelectorAll('[data-rcall]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); callRider(b.dataset.rcall); }; });
       var acts = card.querySelector('.oacts');
       function btn(label, fn, style) { var b = document.createElement('button'); b.type = 'button'; b.className = 'abtn' + (style ? ' ' + style : ''); b.textContent = label; b.addEventListener('click', fn); acts.appendChild(b); }
       if (nx && canWork && !(o.order_type === 'delivery' && o.status === 'ready')) btn(nx[1], function () { upd(o, { status: nx[0] }); }, 'primary');
@@ -327,7 +328,7 @@
   });
 
   /* ---------- store settings ---------- */
-  var SETS = ['ordering_open', 'dine_in', 'take_out', 'delivery', 'accept_online', 'accept_gcash', 'accept_cash'];
+  var SETS = ['ordering_open', 'dine_in', 'take_out', 'delivery', 'auto_dispatch', 'accept_online', 'accept_gcash', 'accept_cash'];
   var pinMap = null, pinMarker = null, storePin = null;
   function setPin(lat, lng, pan) {
     $('s-store_lat').value = lat == null ? '' : Number(lat).toFixed(6); $('s-store_lng').value = lng == null ? '' : Number(lng).toFixed(6);
@@ -1246,8 +1247,27 @@
     if (!can('orders')) return Promise.resolve();
     if (!force && Date.now() - ridersAt < 30000) return Promise.resolve();
     ridersAt = Date.now();
-    return api('riders').then(function (d) { if (d && d.riders) { riders = d.riders; if (!$('t-delivery').hidden) dDraw(); } });
+    return api('riders').then(function (d) { if (d && d.riders) { riders = d.riders; riderLines(); if (!$('t-delivery').hidden) dDraw(); } });
   }
+  /* store ↔ rider calls: one private channel per rider; a rider calling the store rings this page wherever you are */
+  var rLines = {};
+  function riderLines() {
+    if (!window.TBBCall) return;
+    riders.forEach(function (r) {
+      if (!r.active || !r.call_key || rLines[r.id]) return;
+      var ch = sb.channel('rdr:' + r.call_key, { config: { broadcast: { self: false } } });
+      rLines[r.id] = { ch: ch, call: TBBCall.create({ channel: ch, me: 'store', myName: 'The Brew Box', them: { name: r.name + ' (rider)', phone: r.phone }, log: function () {} }) };
+      ch.subscribe();
+    });
+    Object.keys(rLines).forEach(function (id) { if (!riders.some(function (r) { return r.id === id && r.active; })) { sb.removeChannel(rLines[id].ch); delete rLines[id]; } });
+  }
+  function callRider(id) {
+    var r = riders.filter(function (x) { return x.id === id; })[0], line = rLines[id]; if (!r) return;
+    api('ring_rider', { id: id }).catch(function () {}); // wakes the rider's phone even if the rider page is closed
+    if (!line || !line.call.supported) { location.href = 'tel:' + r.phone; return; }
+    line.call.call();
+  }
+  setInterval(function () { if (riders.length && !document.hidden) loadRiders(true); }, 45000);
   function dStage(o) {
     if (o.status === 'cancelled') return 'Cancelled';
     if (o.delivered_at || o.status === 'completed') return 'Delivered';
@@ -1266,7 +1286,9 @@
       (rn && !sel ? '<span>🛵 ' + esc(rn.name) + '</span>' : '') +
       (o.out_at && t.rider_at ? '<span style="color:#4A3B2C">Rider GPS ' + ago(t.rider_at) + '</span>' : '') +
       '<span style="color:#4A3B2C">Customer GPS: ' + ({ sharing: 'shared ✓', declined: 'declined', stopped: 'stopped', blocked: 'blocked on phone' }[t.cust_sharing] || 'not shared') + '</span></div>' + sel +
-      (!riders.length && open ? '<span style="color:#8A2A14">No riders yet — add one in the Team tab.</span>' : '') + '</div>';
+      (!riders.length && open ? '<span style="color:#8A2A14">No riders yet — add one in the Team tab.</span>' : '') +
+      (riders.length && open && !o.rider_id && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 ? '<span style="color:#8A5A00;font-weight:700">⚡ ' + (riders.some(function (r) { return r.on_duty; }) ? 'All On-duty riders are full — waiting in Open deliveries. Pick a rider above to assign now.' : 'No rider is On duty — riders were alerted to accept it. Pick one above to assign now.') + '</span>' : '') +
+      (rn && rn.active ? '<span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn ghost" data-rcall="' + esc(rn.id) + '">📞 CALL ' + esc(String(rn.name).split(' ')[0]).toUpperCase() + '</button></span>' : '') + '</div>';
   }
   function assign(o, riderId) {
     if (riderId === (o.rider_id || '')) return;
@@ -1308,13 +1330,19 @@
         '<div style="font-size:13px;color:#4A3B2C">💬 Rider chat: ' + (mm.length ? mm.length + ' message' + (mm.length > 1 ? 's' : '') + ' · last ' + ago(last.created_at) + ' from ' + (last.sender === 'rider' ? 'rider' : 'customer') : 'none yet') + '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn" data-log>VIEW LOG</button>' + (tracks[o.id] && tracks[o.id].rider_lat ? '<button type="button" class="abtn ghost" data-focus>SHOW ON MAP</button>' : '') + '</div><div class="dlog" hidden></div>';
       var sel = el.querySelector('select[data-assign]'); if (sel) sel.addEventListener('change', function () { assign(o, sel.value); });
+      el.querySelectorAll('[data-rcall]').forEach(function (b) { b.onclick = function () { callRider(b.dataset.rcall); }; });
       el.querySelector('[data-log]').onclick = function () { dLog(o, el.querySelector('.dlog')); };
       var fb = el.querySelector('[data-focus]'); if (fb) fb.onclick = function () { var t = tracks[o.id]; dMap.setView([t.rider_lat, t.rider_lng], 16); $('d-map').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
       box.appendChild(el);
     });
-    $('d-riders').innerHTML = riders.length ? riders.map(function (r) {
-      return '<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #EFE6D3;font-size:14px;flex-wrap:wrap"><span><strong>' + esc(r.name) + '</strong>' + (r.vehicle ? ' · ' + esc(r.vehicle) : '') + '<br><a href="tel:' + esc(r.phone) + '">' + esc(r.phone || '') + '</a></span><span style="text-align:right">' + (r.active ? (r.deliveries ? '<span class="pill wait">' + r.deliveries + ' ACTIVE' + (r.on_the_way ? ' · ' + r.on_the_way + ' ON THE WAY' : '') + '</span>' : '<span class="pill ok">FREE</span>') : '<span class="pill bad">SWITCHED OFF</span>') + (r.last_location_at ? '<br><small style="color:#6B5A45">GPS ' + ago(r.last_location_at) + '</small>' : '') + '</span></div>';
+    var dist = function (m) { return m == null ? '' : m < 1000 ? m + ' m from store' : (m / 1000).toFixed(1) + ' km from store'; };
+    $('d-riders').innerHTML = riders.length ? riders.slice().sort(function (a, b) { return (b.on_duty ? 1 : 0) - (a.on_duty ? 1 : 0); }).map(function (r) {
+      var duty = !r.active ? '<span class="pill bad">SWITCHED OFF</span>' : r.on_duty ? '<span class="pill ok">ON DUTY</span>' : '<span class="pill">OFF DUTY</span>';
+      return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid #EFE6D3;font-size:14px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><strong>' + esc(r.name) + '</strong>' + (r.vehicle ? ' · ' + esc(r.vehicle) : '') + '<br><small style="color:#6B5A45">' + esc([dist(r.from_store_m), r.on_duty && r.duty_at ? 'checked in ' + ago(r.duty_at) : '', r.last_location_at ? 'delivery GPS ' + ago(r.last_location_at) : ''].filter(Boolean).join(' · ')) + '</small></span>' +
+        '<span style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">' + duty + (r.deliveries ? '<span class="pill wait">' + r.deliveries + ' ACTIVE' + (r.on_the_way ? ' · ' + r.on_the_way + ' ON THE WAY' : '') + '</span>' : '') + '</span></div>' +
+        (r.active ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn" data-rcall="' + esc(r.id) + '">📞 CALL IN APP</button><a class="abtn ghost" href="tel:' + esc(r.phone) + '">☎ ' + esc(r.phone || '') + '</a></div>' : '') + '</div>';
     }).join('') : '<p style="color:#6B5A45">No riders yet. ' + (isOwner() ? 'Add one in the Team tab (role: Rider).' : 'Ask the owner to add riders.') + '</p>';
+    $('d-riders').querySelectorAll('[data-rcall]').forEach(function (b) { b.onclick = function () { callRider(b.dataset.rcall); }; });
     $('d-add-rider').hidden = !isOwner();
     var fin = today.filter(function (o) { return o.status === 'completed' || o.status === 'cancelled'; });
     $('d-done').innerHTML = fin.length ? fin.map(function (o) { var rn = riders.filter(function (r) { return r.id === o.rider_id; })[0]; return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #EFE6D3"><span>' + esc(o.ref) + ' · ' + esc(o.customer_name) + (rn ? ' · 🛵 ' + esc(rn.name) : '') + '</span><span>' + (o.status === 'cancelled' ? '<span class="pill bad">CANCELLED</span>' : '✓ ' + (o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) : '') + (o.out_at && o.delivered_at ? ' · ' + Math.max(1, Math.round((new Date(o.delivered_at) - new Date(o.out_at)) / 60000)) + ' min ride' : '')) + '</span></div>'; }).join('') : '—';
@@ -1342,13 +1370,13 @@
     Object.keys(dMarks).forEach(function (k) { if (!seen[k]) { dMap.removeLayer(dMarks[k]); delete dMarks[k]; } });
     if (pts.length && !dMap._fitted) { if (storePin) pts.push([storePin.lat, storePin.lng]); dMap.fitBounds(pts, { padding: [40, 40], maxZoom: 16 }); dMap._fitted = true; }
   }
-  var KIND = { assigned: 'Rider assigned', reassigned: 'Rider changed', unassigned: 'Rider removed', out_for_delivery: 'Rider left the store', arrived: 'Rider arrived', delivered: 'Delivered', locate: 'Rider opened navigation', location_shared: 'Customer shared GPS', location_declined: 'Customer declined GPS', location_stopped: 'Customer stopped GPS', location_blocked: 'GPS blocked on customer phone', tracking_stopped: 'Tracking stopped, GPS deleted', call_ring: 'Call started ringing', call_connected: 'Call connected', call_ended: 'Call ended', call_missed: 'Missed call', call_declined: 'Call declined', call_failed: 'Call couldn’t connect' };
+  var KIND = { auto_assigned: 'Auto-assigned to the nearest On-duty rider', accepted: 'Rider accepted it from Open deliveries', declined: 'Rider declined — offered to the next rider', assigned: 'Rider assigned', reassigned: 'Rider changed', unassigned: 'Rider removed', out_for_delivery: 'Rider left the store', arrived: 'Rider arrived', delivered: 'Delivered', locate: 'Rider opened navigation', location_shared: 'Customer shared GPS', location_declined: 'Customer declined GPS', location_stopped: 'Customer stopped GPS', location_blocked: 'GPS blocked on customer phone', tracking_stopped: 'Tracking stopped, GPS deleted', call_ring: 'Call started ringing', call_connected: 'Call connected', call_ended: 'Call ended', call_missed: 'Missed call', call_declined: 'Call declined', call_failed: 'Call couldn’t connect' };
   function dLog(o, el) {
     if (!el.hidden) { el.hidden = true; return; }
     el.hidden = false; el.textContent = 'Loading…';
     sb.from('delivery_events').select('*').eq('order_id', o.id).order('created_at').then(function (r) {
       if (r.error) { el.textContent = r.error.message; return; }
-      el.innerHTML = r.data.length ? r.data.map(function (e) { return '<span>' + new Date(e.created_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ' + esc(KIND[e.kind] || e.kind) + (e.actor !== 'system' ? ' <span style="color:#6B5A45">(' + e.actor + ')</span>' : '') + (e.meta && e.meta.secs ? ' · ' + e.meta.secs + ' s' : '') + '</span>'; }).join('') : '<span>No events yet.</span>';
+      el.innerHTML = r.data.length ? r.data.map(function (e) { return '<span>' + new Date(e.created_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ' + esc(KIND[e.kind] || e.kind) + (e.actor !== 'system' ? ' <span style="color:#6B5A45">(' + e.actor + ')</span>' : '') + (e.meta && e.meta.secs ? ' · ' + e.meta.secs + ' s' : '') + (e.meta && e.meta.reason ? ' · “' + esc(e.meta.reason) + '”' : '') + '</span>'; }).join('') : '<span>No events yet.</span>';
     });
   }
 })();

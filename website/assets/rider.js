@@ -5,7 +5,7 @@
   var T = window.TBB, $ = function (id) { return document.getElementById(id); };
   var sb = window.supabase.createClient(T.SUPABASE_URL, T.SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var FN = T.SUPABASE_URL + '/functions/v1/rider-api';
-  var lastSig = '', me = null, prof = null, orders = [], open = null, maps = {}, chans = {}, calls = {}, watchId = null, lastFix = null, lastSent = 0, wake = null, rt = null, poll = null, myPos = null;
+  var lastSig = '', me = null, prof = null, orders = [], open = null, maps = {}, chans = {}, calls = {}, watchId = null, lastFix = null, lastSent = 0, wake = null, rt = null, poll = null, myPos = null, pool = [], store = {}, onDuty = false, dutyWatch = null, dutyPos = null, beat = null, loaded = false, storeCall = null, storeChan = null;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function peso(n) { return '₱' + Number(n || 0).toLocaleString('en-PH'); }
   function toast(m, bad) { var t = $('toast'); t.textContent = m; t.style.background = bad ? '#A3341C' : '#182D09'; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(function () { t.hidden = true; }, 3800); }
@@ -41,7 +41,7 @@
       sb.from('admins').update({ must_change_password: false }).eq('user_id', me.id).then(function () { toast('Password saved.'); boot(); });
     });
   });
-  $('signout').addEventListener('click', function () { stopGps(); sb.auth.signOut().then(function () { location.reload(); }); });
+  $('signout').addEventListener('click', function () { stopGps(); var off = onDuty ? api('duty', { on: false }).catch(function () {}) : Promise.resolve(); stopDuty(); off.then(function () { return sb.auth.signOut(); }).then(function () { location.reload(); }); });
 
   function boot() {
     sb.auth.getSession().then(function (s) {
@@ -51,8 +51,9 @@
         if (r.error) { show('v-login'); $('login-err').textContent = r.error; $('login-err').hidden = false; sb.auth.signOut(); return; }
         prof = r; if (r.must_change_password) return show('v-pass');
         $('r-name').textContent = r.name || 'Rider'; $('r-sub').textContent = [r.vehicle, r.phone].filter(Boolean).join(' · ') || 'Your deliveries';
-        show('v-app'); load(); live(); alertsCard();
-        clearInterval(poll); poll = setInterval(function () { if (!document.hidden) load(true); }, 30000);
+        show('v-app'); setDuty(!!r.on_duty, true); storeLine(); load(); live(); alertsCard();
+        if (location.hash === '#call') { history.replaceState(null, '', '#'); toast('📞 The store is calling — answer on screen, or tap CALL STORE.'); }
+        clearInterval(poll); poll = setInterval(function () { if (!document.hidden) load(true); }, 15000);
       });
     });
   }
@@ -68,10 +69,14 @@
   function load(quiet) {
     return api('list').then(function (r) {
       if (r.error) { if (!quiet) toast(r.error, true); return; }
-      var before = orders.map(function (o) { return o.ref; });
-      orders = r.orders || [];
+      var before = orders.map(function (o) { return o.ref; }), poolBefore = pool.map(function (o) { return o.ref; });
+      orders = r.orders || []; pool = r.pool || []; store = r.store || {};
+      if (typeof r.on_duty === 'boolean' && r.on_duty !== onDuty) setDuty(r.on_duty, true);
       var fresh = orders.filter(function (o) { return !o.done && before.indexOf(o.ref) < 0; });
-      if (before.length && fresh.length) { ding('new'); toast('🛵 New delivery: ' + fresh.map(function (o) { return o.ref; }).join(', ')); }
+      if (loaded && fresh.length) { ding('new'); toast('🛵 New delivery for you: ' + fresh.map(function (o) { return o.ref; }).join(', ')); if (!open || !orders.some(function (o) { return o.ref === open && !o.done; })) { open = fresh[0].ref; history.replaceState(null, '', '#' + open); } }
+      var freshPool = pool.filter(function (o) { return poolBefore.indexOf(o.ref) < 0; });
+      if (loaded && freshPool.length) { ding('new'); toast('📦 Delivery waiting — tap ACCEPT to take it.'); }
+      loaded = true; drawPool();
       if (!open && location.hash.length > 1) open = decodeURIComponent(location.hash.slice(1));
       var sig = orders.map(function (o) { return o.ref + stage(o)[0] + o.collect + (o.ref === open ? '' : (o.messages || []).filter(function (m) { return m.unread; }).length); }).join('|') + '#' + open;
       var cur = orders.filter(function (o) { return o.ref === open && !o.done; })[0];
@@ -85,7 +90,12 @@
   function draw() {
     var box = $('list'), act = orders.filter(function (o) { return !o.done; }), done = orders.filter(function (o) { return o.done; });
     Object.keys(maps).forEach(function (k) { if (!act.some(function (o) { return o.ref === k && open === k; })) { maps[k].destroy(); delete maps[k]; } });
-    if (!act.length && !done.length) { box.innerHTML = '<div class="card pad" style="text-align:center;padding:36px 20px"><div style="font-size:42px">🛵</div><h2 style="font-size:24px;margin-top:8px">No deliveries yet</h2><p style="color:#6B5A45;margin-top:6px">When the store assigns you an order it appears here with a sound.</p></div>'; return; }
+    if (!act.length && !done.length) {
+      var why = store.delivery === false ? 'Delivery is switched off in the store right now. When the store turns it on, orders arrive here automatically.'
+        : !onDuty ? 'You’re Off duty. Tap GO ON DUTY and new deliveries come to you automatically, with a sound.'
+        : 'You’re On duty. The next delivery comes to you automatically with a sound — keep this page open.';
+      box.innerHTML = '<div class="card pad" style="text-align:center;padding:36px 20px"><div style="font-size:42px">🛵</div><h2 style="font-size:24px;margin-top:8px">No deliveries yet</h2><p style="color:#6B5A45;margin-top:6px">' + why + '</p></div>'; return;
+    }
     var html = act.map(function (o) {
       var sg = stage(o), unread = (o.messages || []).filter(function (m) { return m.unread; }).length, isOpen = open === o.ref;
       return '<article class="card ocard" data-ref="' + esc(o.ref) + '">' +
@@ -109,7 +119,8 @@
   function detail(o) {
     var items = (o.items || []).map(function (l) { return '<div>' + l.qty + ' × ' + esc(l.name) + (l.size ? ' <span style="color:#6B5A45">' + esc(l.size) + '</span>' : '') + '</div>'; }).join('');
     var act = '';
-    if (!o.out_at) act = o.status === 'ready' ? '<button class="btn b-main" data-act="start" style="width:100%">🛵 PICKED UP · START DELIVERY</button>' : '<div class="banner b-warn">Wait for the store to mark this order ready, then pick it up.</div>';
+    if (!o.out_at) act = (o.status === 'ready' ? '<button class="btn b-main" data-act="start" style="width:100%">🛵 PICKED UP · START DELIVERY</button>' : '<div class="banner b-warn">Wait for the store to mark this order ready, then pick it up.</div>') +
+      '<button class="btn b-soft" data-act="decline" style="width:100%;min-height:44px">✕ I CAN’T TAKE THIS ONE</button>';
     else {
       act = (o.arrived_at ? '' : '<button class="btn b-line" data-act="arrived" style="width:100%">📍 I’VE ARRIVED</button>') +
         (o.collect ? '<label style="display:flex;gap:10px;align-items:center;font-weight:700;padding:6px 2px"><input type="checkbox" id="cod-' + esc(o.ref) + '" style="width:24px;height:24px;accent-color:#3F8A2C"> I collected ' + peso(o.collect) + ' cash</label>' : '') +
@@ -180,13 +191,18 @@
       if (o.collect) { var ck = $('cod-' + o.ref); if (!ck || !ck.checked) return toast('Collect ' + peso(o.collect) + ' and tick the box first.', true); extra.cash_collected = true; }
       if (!window.confirm('Mark ' + o.ref + ' as delivered? Location sharing stops.')) return;
     }
+    if (a === 'decline') {
+      var why = window.prompt('Give it back to the store? Another rider gets it automatically.\nReason (optional):', '');
+      if (why === null) return;
+      extra.reason = why;
+    }
     if (a === 'start') ensureGps();
     btn.disabled = true;
     api(a, extra).then(function (r) {
       btn.disabled = false;
       if (r.error) return toast(r.error, true);
-      toast(a === 'start' ? 'On the way! The customer can follow you live.' : a === 'arrived' ? 'Customer notified that you’re here.' : 'Delivered ✓ Thank you!');
-      ping(o, 'status'); if (a === 'delivered') open = null;
+      toast(a === 'start' ? 'On the way! The customer can follow you live.' : a === 'arrived' ? 'Customer notified that you’re here.' : a === 'decline' ? 'Handed back — the store will reassign it.' : 'Delivered ✓ Thank you!');
+      if (a !== 'decline') ping(o, 'status'); if (a === 'delivered' || a === 'decline') { open = null; history.replaceState(null, '', '#'); }
       load(true);
     });
   }
@@ -227,6 +243,80 @@
   }
   window.addEventListener('online', function () { $('net-banner').hidden = true; load(true); flushPos(true); });
   window.addEventListener('offline', function () { $('net-banner').hidden = false; });
+
+  /* ---------- open deliveries: unassigned orders any rider can accept ---------- */
+  function ago(t) { var m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
+  function drawPool() {
+    var box = $('pool');
+    if (!pool.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<section class="card pad" aria-label="Open deliveries" style="display:flex;flex-direction:column;gap:10px;border:2px solid #B5562B">' +
+      '<h2 style="font-size:20px">📦 Open deliveries</h2><p style="font-size:13px;color:#6B5A45">No rider has these yet. First to accept gets it.</p>' +
+      pool.map(function (o) {
+        return '<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid #F0E8D8;padding-top:10px">' +
+          '<div style="min-width:0"><div style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#6B5A45">' + esc(o.ref) + ' · ' + esc(ago(o.created_at)) + '</div>' +
+          '<div style="font-weight:700">' + esc(o.landmark || o.address) + '</div><div style="font-size:13px;color:#4A3B2C">' + esc(o.items) + ' item' + (o.items === 1 ? '' : 's') + ' · ' + (o.collect ? 'collect ' + peso(o.collect) : 'paid online') + (o.status === 'ready' ? ' · <b style="color:#2B6A1F">ready now</b>' : '') + '</div></div>' +
+          '<button class="btn b-go" data-claim="' + esc(o.ref) + '" style="min-height:48px;flex:none">ACCEPT</button></div>';
+      }).join('') + '</section>';
+    box.querySelectorAll('[data-claim]').forEach(function (b) {
+      b.onclick = function () {
+        b.disabled = true; b.textContent = '…';
+        api('claim', { ref: b.dataset.claim }).then(function (r) {
+          if (r.error) { toast(r.error, true); load(true); return; }
+          toast('It’s yours! ' + b.dataset.claim + ' — check the details below.'); open = b.dataset.claim; history.replaceState(null, '', '#' + open); load(true);
+        }).catch(function () { b.disabled = false; b.textContent = 'ACCEPT'; toast('No connection. Try again.', true); });
+      };
+    });
+  }
+
+  /* ---------- duty: On duty = gets deliveries automatically; the store sees where you are (nearest rider is picked) ---------- */
+  function setDuty(on, quiet) {
+    onDuty = on;
+    var b = $('duty-btn'); b.setAttribute('aria-checked', String(on)); b.textContent = on ? 'GO OFF DUTY' : 'GO ON DUTY'; b.className = 'btn ' + (on ? 'b-soft' : 'b-ok');
+    $('duty-title').textContent = on ? '🟢 You’re On duty' : 'You’re Off duty';
+    $('duty-sub').textContent = on ? 'New deliveries come to you automatically. The store can see your location.' : 'Go On duty to get deliveries automatically.';
+    $('duty-card').style.boxShadow = on ? 'inset 0 0 0 2px #3F8A2C' : '';
+    if (on) startDuty(); else stopDuty();
+    if (!quiet) draw();
+  }
+  function heartbeat() { var p = myPos || dutyPos; api('here', p ? { lat: p.lat, lng: p.lng } : {}).then(function (r) { if (r && r.on_duty === false && onDuty) setDuty(false); }).catch(function () {}); }
+  function startDuty() {
+    clearInterval(beat); beat = setInterval(heartbeat, 120000); // keeps you "available" (15 min without a heartbeat = not picked)
+    if (dutyWatch != null || !navigator.geolocation) return;
+    dutyWatch = navigator.geolocation.watchPosition(function (p) {
+      var first = !dutyPos; dutyPos = { lat: p.coords.latitude, lng: p.coords.longitude };
+      if (first) heartbeat();
+    }, function (e) { if (e.code === 1) toast('Location is blocked — you still get deliveries, but the store can’t pick the nearest rider. Allow location in your browser settings.', true); }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
+  }
+  function stopDuty() { clearInterval(beat); beat = null; if (dutyWatch != null) { navigator.geolocation.clearWatch(dutyWatch); dutyWatch = null; } dutyPos = null; }
+  $('duty-btn').addEventListener('click', function () {
+    var b = $('duty-btn'), goOn = !onDuty;
+    if (!goOn && orders.some(function (o) { return !o.done; }) && !window.confirm('You still have deliveries. Go Off duty anyway? You keep the ones you have, but get no new ones.')) return;
+    b.disabled = true;
+    var send = function (p) {
+      api('duty', p ? { on: goOn, lat: p.lat, lng: p.lng } : { on: goOn }).then(function (r) {
+        b.disabled = false;
+        if (r.error) return toast(r.error, true);
+        setDuty(goOn); toast(goOn ? 'On duty ✓ Deliveries will come to you automatically.' : 'Off duty. Your location was deleted.');
+        load(true);
+      }).catch(function () { b.disabled = false; toast('No connection. Try again.', true); });
+    };
+    if (goOn && navigator.geolocation) navigator.geolocation.getCurrentPosition(function (p) { dutyPos = { lat: p.coords.latitude, lng: p.coords.longitude }; send(dutyPos); }, function () { send(null); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+    else send(null);
+  });
+
+  /* ---------- store ↔ rider calls (private channel per rider) ---------- */
+  function storeLine() {
+    var ph = (prof && prof.store_phone) || '09262886064';
+    $('tel-store').href = 'tel:' + ph; $('tel-store').textContent = '☎ PHONE CALL'; $('tel-store').setAttribute('aria-label', 'Phone the store: ' + ph);
+    if (storeChan || !prof || !prof.call_key) return;
+    storeChan = sb.channel('rdr:' + prof.call_key, { config: { broadcast: { self: false } } });
+    storeCall = TBBCall.create({ channel: storeChan, me: 'rider', myName: prof.name ? prof.name.split(' ')[0] + ' (rider)' : 'Rider', them: { name: 'The Brew Box', phone: ph }, log: function () {} });
+    storeChan.subscribe();
+  }
+  $('call-store').addEventListener('click', function () {
+    if (!storeCall || !storeCall.supported) { location.href = $('tel-store').href; return; }
+    storeCall.call();
+  });
 
   /* ---------- GPS: only while at least one delivery is on the way ---------- */
   function onTheWay() { return orders.filter(function (o) { return !o.done && o.out_at; }); }

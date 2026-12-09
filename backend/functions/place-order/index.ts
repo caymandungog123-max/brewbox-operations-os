@@ -10,6 +10,7 @@ function rand(n: number) {
 }
 // Current Payment Terms & Privacy version (website/payments.html). Bump both together when the text changes.
 const PAY_TERMS = "2026-12-08";
+const DELIVERY_TERMS = "dlv-2026-12-10"; // delivery privacy + live location + Google Maps navigation consent
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
 
 Deno.serve(async (req) => {
@@ -41,6 +42,11 @@ Deno.serve(async (req) => {
     else if (order_type === "take_out" && !st.take_out) errs.order_type = "Take-out orders are paused right now.";
     else if (order_type === "delivery" && (!st.delivery || st.store_lat == null)) errs.order_type = "Delivery isn’t available right now. Please choose take-out.";
     if (order_type === "delivery" && (delivery_address || "").length < 5) errs.delivery_address = "Type your full address so the rider can find you.";
+    if (order_type === "delivery" && b.delivery_consent !== DELIVERY_TERMS) errs.delivery_consent = "Tick “Accept all” so we can deliver to you.";
+    // optional: the customer's GPS from checkout, only when they agreed to share it (Philippines only)
+    const cl = b.cust_loc || null;
+    const custLoc = order_type === "delivery" && cl && b.share_location === true && Number.isFinite(+cl.lat) && Number.isFinite(+cl.lng) && +cl.lat > 4 && +cl.lat < 22 && +cl.lng > 116 && +cl.lng < 127
+      ? { lat: +cl.lat, lng: +cl.lng, acc: Number.isFinite(+cl.acc) ? Math.min(100000, Math.max(0, Math.round(+cl.acc))) : null } : null;
     if (!payment) errs.payment = "Choose how you’ll pay.";
     if (payment === "qr" && !/^[A-Za-z0-9-]{6,30}$/.test(pay_ref || "")) errs.pay_ref = "Type the reference number from your payment receipt.";
     const needsTerms = payment === "online" || payment === "gcash" || payment === "qr";
@@ -107,9 +113,14 @@ Deno.serve(async (req) => {
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
       payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
       ...(payment === "qr" ? { paid_with: "qrph", pay_ref } : {}),
+      ...(order_type === "delivery" ? { delivery_consent_at: new Date().toISOString(), delivery_consent_v: DELIVERY_TERMS } : {}),
       ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : testMode && payment === "online", customer_id,
-    }).select("ref, access_token").single();
+    }).select("id, ref, access_token").single();
     if (oe || !order) throw new Error("Could not save order: " + (oe?.message || ""));
+    if (custLoc) { // first position for the rider, straight from checkout (wiped automatically when the delivery ends)
+      await db.from("delivery_tracks").update({ cust_lat: custLoc.lat, cust_lng: custLoc.lng, cust_acc: custLoc.acc, cust_at: new Date().toISOString(), cust_sharing: "sharing" }).eq("order_id", order.id);
+      await db.from("delivery_events").insert({ order_id: order.id, actor: "customer", kind: "location_shared", meta: { at: "checkout", consent: DELIVERY_TERMS } });
+    }
     // Remember the member's payment choice (the type only — never card or wallet numbers) and their terms acceptance.
     if (customer_id && byToken) { // only for the signed-in member, not someone typing their number
       const upd: Record<string, unknown> = { preferred_payment: payment };

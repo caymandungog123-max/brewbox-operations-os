@@ -1,5 +1,5 @@
 import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup } from "./shared.ts";
-import { pushOrder, pushRider, emailTeam } from "./notify.ts";
+import { pushOrder, pushRider, emailTeam, metres } from "./notify.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
@@ -126,15 +126,28 @@ Deno.serve(async (req) => {
     if (b.action === "riders") {
       const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
       if (!canWork) return json(req, { error: "You don’t have access to orders." }, 403);
-      const { data: rs } = await db.from("admins").select("user_id, name, phone, vehicle, active, last_seen_at").eq("role", "rider").order("name");
+      const { data: rs } = await db.from("admins").select("user_id, name, phone, vehicle, active, last_seen_at, on_duty, duty_at, duty_lat, duty_lng, call_key").eq("role", "rider").order("name");
+      const { data: st } = await db.from("store_settings").select("store_lat, store_lng").limit(1).maybeSingle();
       const ids = (rs || []).map((r: any) => r.user_id);
       const { data: act } = ids.length ? await db.from("orders").select("rider_id, ref, out_at").in("rider_id", ids).in("status", ["new", "preparing", "ready"]) : { data: [] };
       const { data: tr } = ids.length ? await db.from("delivery_tracks").select("rider_id, rider_at").in("rider_id", ids).is("ended_at", null) : { data: [] };
       return json(req, { riders: (rs || []).map((r: any) => {
         const mine = (act || []).filter((x: any) => x.rider_id === r.user_id);
         const last = (tr || []).filter((x: any) => x.rider_id === r.user_id && x.rider_at).map((x: any) => x.rider_at).sort().pop() || null;
-        return { id: r.user_id, name: r.name, phone: r.phone, vehicle: r.vehicle, active: r.active !== false, deliveries: mine.length, on_the_way: mine.filter((x: any) => x.out_at).length, refs: mine.map((x: any) => x.ref), last_location_at: last };
+        return { id: r.user_id, name: r.name, phone: r.phone, vehicle: r.vehicle, active: r.active !== false, deliveries: mine.length, on_the_way: mine.filter((x: any) => x.out_at).length, refs: mine.map((x: any) => x.ref), last_location_at: last,
+          on_duty: !!r.on_duty && !!r.duty_at && Date.parse(r.duty_at) > Date.now() - 15 * 60e3, duty_at: r.duty_at, call_key: r.active !== false ? r.call_key : null,
+          from_store_m: r.on_duty && r.duty_lat != null && st?.store_lat != null ? Math.round(metres(r.duty_lat, r.duty_lng, st.store_lat, st.store_lng)) : null };
       }) });
+    }
+
+    /* ---------- ring a rider's phone (the store is calling in the app) ---------- */
+    if (b.action === "ring_rider") {
+      const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
+      if (!canWork) return json(req, { error: "You don’t have access to orders." }, 403);
+      const { data: r } = await db.from("admins").select("user_id, active").eq("user_id", String(b.id || "")).eq("role", "rider").maybeSingle();
+      if (!r || r.active === false) return json(req, { error: "Rider not found." }, 404);
+      const n = await pushRider(db, r.user_id, { title: "📞 The Brew Box is calling", body: "Open the rider app to answer the store.", url: "/rider.html#call", tag: "call-store" });
+      return json(req, { ok: true, pushed: n });
     }
 
     /* ---------- tell the customer's phone (push) about their order ---------- */
@@ -149,7 +162,7 @@ Deno.serve(async (req) => {
       if (kind === "assigned") { // new delivery for the rider + a heads-up for the customer
         if (!o.rider_id) return json(req, { error: "No rider on this order." }, 409);
         const { data: rd } = await db.from("admins").select("name").eq("user_id", o.rider_id).maybeSingle();
-        const toRider = await pushRider(db, o.rider_id, { title: "🛵 New delivery " + o.ref, body: `${first} · ${String(o.delivery_address || "").slice(0, 80)}`, url: `/rider.html#${o.ref}`, tag: "asg-" + o.ref });
+        const toRider = await pushRider(db, o.rider_id, { title: "🛵 New delivery " + o.ref, body: `${first} · ${String(o.delivery_address || "").slice(0, 80)}`, url: `/rider.html#${o.ref}`, tag: "job-" + o.ref });
         const toCust = await pushOrder(db, o.id, { title: "🛵 Your rider is " + String(rd?.name || "assigned").split(" ")[0], body: `They’ll pick up ${o.ref} when it’s ready. You can chat with them on your order page.`, url, tag: "asg-" + o.ref });
         return json(req, { ok: true, delivered: toRider, customer: toCust });
       }
