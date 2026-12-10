@@ -198,7 +198,7 @@
     $('table-wrap').hidden = t !== 'dine_in'; $('deliv-wrap').hidden = t !== 'delivery';
     var cs = document.querySelectorAll('#pay-cash-row span span');
     cs.forEach(function (el, i) { if (!el.dataset.orig) el.dataset.orig = el.textContent; el.textContent = t === 'delivery' ? (i ? 'Pay the rider in cash when your order arrives' : 'Cash on delivery') : el.dataset.orig; });
-    if (!co.hidden) { summary(); showQr(); }
+    if (!co.hidden) { summary(); showQr(); dxSum(); }
   }
   $('ot-dine').addEventListener('click', function () { setType('dine_in'); });
   $('ot-take').addEventListener('click', function () { setType('take_out'); });
@@ -225,6 +225,57 @@
   });
   $('dc-terms').addEventListener('change', function () { syncAll(); if ($('dc-terms').checked) err('delivery_consent', ''); });
   $('dc-loc').addEventListener('change', function () { syncAll(); if ($('dc-loc').checked) askLoc(); else { custLoc = null; dcStatus(''); } });
+  /* ---------- one-tap delivery: saved details + location + consent + cash on delivery, in one button ---------- */
+  function getLoc(ms) {
+    return new Promise(function (res) {
+      if (custLoc) return res(custLoc);
+      if (!navigator.geolocation) return res(null);
+      var done = false, t = setTimeout(function () { if (!done) { done = true; res(null); } }, ms);
+      navigator.geolocation.getCurrentPosition(function (p) { if (done) return; done = true; clearTimeout(t); custLoc = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; dcStatus('📍 Location on' + (p.coords.accuracy ? ' (within about ' + Math.round(p.coords.accuracy) + ' m)' : '') + '. Your rider will find you.'); res(custLoc); },
+        function (e) { if (done) return; done = true; clearTimeout(t); if (e.code === 1) { $('dc-loc').checked = false; syncAll(); dcStatus('Location is blocked for this site, so your rider will use your address. To allow it: tap the lock icon beside the web address → Location → Allow.', true); } res(null); },
+        { enableHighAccuracy: true, timeout: ms, maximumAge: 60000 });
+    });
+  }
+  function dxPay() { // the payment one tap uses: your usual if it needs no extra step, else cash on delivery
+    var cur = document.querySelector('input[name="pay"]:checked'), v = cur && !cur.closest('label').hidden ? cur.value : '';
+    if ((v === 'online' || v === 'gcash') && $('co-terms').checked) return v;
+    return S.accept_cash ? 'cash' : (v && v !== 'qr' && $('co-terms').checked ? v : '');
+  }
+  var DXN = { cash: 'Cash on delivery', online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash' };
+  function dxSum() {
+    if (otype !== 'delivery') return;
+    var n = $('co-name').value.trim(), ph = $('co-phone').value.trim(), ad = $('co-addr').value.trim(), pv = dxPay();
+    $('dx-sum').innerHTML = '👤 ' + (n && ph ? esc(n) + ' · ' + esc(ph) : '<b style="color:#FFD8A8">Add your name &amp; mobile below once</b>') +
+      '<br>📍 ' + (ad ? esc(ad) : 'Your current location (we’ll find you)') +
+      '<br>💵 ' + (pv ? DXN[pv] : '<b style="color:#FFD8A8">Choose how you’ll pay below</b>') + ' · <b>' + peso(drawCart().total + fee()) + '</b>';
+  }
+  function dxMsg(t) { $('dx-msg').hidden = !t; $('dx-msg').textContent = t || ''; }
+  ['co-name', 'co-phone', 'co-addr'].forEach(function (id) { $(id).addEventListener('input', dxSum); });
+  document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') dxSum(); });
+  $('dx-edit').addEventListener('click', function () { $('co-addr').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('co-addr').focus(); });
+  $('dx-go').addEventListener('click', function () {
+    if (busy) return;
+    var go = $('dx-go'); dxMsg('');
+    var pv = dxPay();
+    if (!pv) { dxMsg('Choose how you’ll pay below, then tap again.'); $('pay-cash-row').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    var r = document.querySelector('input[name="pay"][value="' + pv + '"]'); if (r) { r.checked = true; showQr(); }
+    $('dc-terms').checked = true; $('dc-loc').checked = true; syncAll(); err('delivery_consent', '');
+    go.disabled = true; go.textContent = '📍 FINDING YOU…';
+    getLoc(10000).then(function (loc) {
+      go.disabled = false; go.textContent = 'ACCEPT & DELIVER TO ME';
+      if (!$('co-addr').value.trim()) {
+        if (loc) $('co-addr').value = '📍 My GPS pin ' + loc.lat.toFixed(5) + ', ' + loc.lng.toFixed(5);
+        else { dxMsg('We couldn’t find your location. Type your address below, then tap again.'); $('co-addr').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('co-addr').focus(); return; }
+      }
+      dxSum();
+      var n = $('co-name').value.trim(), ph = $('co-phone').value.replace(/[\s-]/g, '');
+      if (n.length < 2 || !/^(09\d{9}|\+639\d{9})$/.test(ph)) {
+        dxMsg('First time? Add your name and mobile below, then tap again. Next time it’s truly one tap.');
+        var f = n.length < 2 ? $('co-name') : $('co-phone'); f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.focus(); return;
+      }
+      if (typeof $('co-form').requestSubmit === 'function') $('co-form').requestSubmit(); else $('co-submit').click();
+    });
+  });
   function fee() { return otype === 'delivery' ? (Number(S.delivery_fee) || 0) : 0; }
   function summary() {
     var t = drawCart();
@@ -260,7 +311,8 @@
     }
     gRow.hidden = !(S.accept_gcash || TEST);
     $('ot-dine').hidden = !S.dine_in; $('ot-take').hidden = !S.take_out;
-    if (!otype) setType(S.dine_in ? 'dine_in' : S.take_out ? 'take_out' : 'delivery'); else setType(otype);
+    var meT = ''; try { meT = JSON.parse(localStorage.getItem('tbb_me') || '{}').type || ''; } catch (e) {}
+    if (!otype) setType(deliv && meT === 'delivery' ? 'delivery' : S.dine_in ? 'dine_in' : S.take_out ? 'take_out' : 'delivery'); else setType(otype);
     summary();
     var radios = document.querySelectorAll('input[name="pay"]');
     var cur = document.querySelector('input[name="pay"]:checked'); if (cur && cur.closest('label').hidden) { cur.checked = false; cur = null; }
@@ -269,8 +321,9 @@
     showQr();
     $('co-error').hidden = true;
     try { var me = JSON.parse(localStorage.getItem('tbb_me') || '{}'); if (me.name && !$('co-name').value) $('co-name').value = me.name; if (me.phone && !$('co-phone').value) $('co-phone').value = me.phone; if (me.addr && !$('co-addr').value) $('co-addr').value = me.addr; if (me.landmark && !$('co-landmark').value) $('co-landmark').value = me.landmark; } catch (e) {}
+    dxSum();
     co.hidden = false; document.body.classList.add('modal-open');
-    $('co-name').focus();
+    if (otype === 'delivery') { $('ot-group').scrollIntoView({ block: 'start' }); $('dx-go').focus({ preventScroll: true }); } else $('co-name').focus();
   }
   var busy = false;
   var PAY_TERMS = '2026-12-08', PAY_NAMES = { online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', qr: 'our InstaPay QR', cash: 'pay at the counter' };
@@ -352,7 +405,7 @@
     if (needTerms && !$('co-terms').checked) { err('pay_terms', 'Please tick to accept the Payment Terms & Privacy Policy to pay this way.'); ok = false; } else err('pay_terms', '');
     if (!ok) return;
     ls('tbb_pay', payEl.value); if (needTerms) { ls('tbb_terms', PAY_TERMS); ls('tbb_terms_at', new Date().toISOString()); }
-    try { localStorage.setItem('tbb_me', JSON.stringify({ name: name, phone: phone })); } catch (e) {}
+    try { var prev = JSON.parse(localStorage.getItem('tbb_me') || '{}'); prev.name = name; prev.phone = phone; prev.type = otype; if (otype === 'delivery') { prev.addr = addr; prev.landmark = $('co-landmark').value.trim(); } localStorage.setItem('tbb_me', JSON.stringify(prev)); } catch (e) {}
     busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : payEl.value === 'gcash' ? 'OPENING GCASH…' : 'PLACING ORDER…';
     $('co-error').hidden = true;
     T.post('place-order', {
