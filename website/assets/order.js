@@ -94,7 +94,7 @@
     try { if (navigator.vibrate) navigator.vibrate(kind === 'ready' ? [400, 150, 400, 150, 800] : [200, 100, 200]); } catch (e) {}
   }
   function localNote(title, body, tag) {
-    try { if (window.Notification && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(function (r) { r.showNotification(title, { body: body, tag: tag, icon: '/assets/img/icon-192.png?v=2', vibrate: [400, 150, 400] }); }); } catch (e) {}
+    try { if (window.Notification && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(function (r) { r.showNotification(title, { body: body, tag: tag, icon: '/assets/img/icon-192.png?v=2', badge: '/assets/img/badge-96.png?v=1', vibrate: [400, 150, 400] }); }); } catch (e) {}
   }
   function mins(a, b) { return Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000)); }
   function live(o) {
@@ -107,7 +107,7 @@
     $('o-ready').hidden = !ready;
     if (ready) $('o-ready-sub').textContent = o.order_type === 'dine_in' ? (o.table_no ? 'We’re bringing it to table ' + o.table_no + '.' : 'We’ll call your name.') : 'Show ' + o.ref + ' at the counter.';
     if (last && last.status !== o.status) {
-      if (o.status === 'ready' && document.hidden) localNote('Your order is ready! ☕', o.ref + ' is ready.', 'ready-' + o.ref);
+      if (o.status === 'ready' && document.hidden) localNote('Your order is ready!', o.ref + ' is ready.', 'ready-' + o.ref);
       else if (o.status === 'preparing') { ding('msg'); }
     }
     var eta = $('o-eta');

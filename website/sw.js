@@ -1,7 +1,7 @@
 /* The Brew Box — service worker. Pages always come fresh from the network (prices, menu and orders must be current);
    only the offline notice and app icons are kept on the phone. Supabase calls are never touched. */
-const CACHE = 'tbb-app-v7';
-const KEEP = ['/offline.html', '/assets/img/icon-192.png', '/assets/img/icon-512.png', '/assets/img/favicon.svg'];
+const CACHE = 'tbb-app-v8';
+const KEEP = ['/offline.html', '/assets/img/icon-192.png', '/assets/img/icon-512.png', '/assets/img/favicon.svg', '/assets/img/badge-96.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(KEEP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
@@ -45,7 +45,7 @@ self.addEventListener('push', (e) => {
   const tag = String(d.tag || ''), ready = tag.startsWith('ready'), isCall = tag.startsWith('call'), isJob = tag.startsWith('job'), ring = ready || isCall || isJob;
   const opts = {
     body: d.body || '', tag: d.tag || 'tbb', renotify: true, requireInteraction: ring,
-    icon: '/assets/img/icon-192.png?v=2', badge: '/assets/img/icon-192.png?v=2',
+    icon: '/assets/img/icon-192.png?v=2', badge: '/assets/img/badge-96.png?v=1',
     vibrate: ring ? [800, 300, 800, 300, 800, 300, 800] : [200, 100, 200], data: { url: d.url || '/', ready },
     actions: ready ? [{ action: 'ack', title: '✓ Got it' }] : isCall ? [{ action: 'open', title: '📞 Answer' }] : isJob ? [{ action: 'open', title: '🛵 Open' }] : [],
   };
