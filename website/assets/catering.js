@@ -3,7 +3,7 @@
 (function () {
   var T = window.TBB, $ = function (id) { return document.getElementById(id); };
   var FOOD = ['Food', 'Pasta', 'Desserts', 'Pastries'];
-  var st = null, eventType = '';
+  var st = null, eventType = '', menuList = null;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function phToday(add) { return new Date(Date.now() + 8 * 3600e3 + (add || 0) * 864e5).toISOString().slice(0, 10); }
   function chip(label, group, single) {
@@ -37,10 +37,15 @@
     $('ct-rules').hidden = !rules.length; $('ct-rules').textContent = rules.join(' · ');
     $('ct-date').min = phToday(st.lead_days || 0); $('ct-date').max = phToday(730);
     if (st.min_pax) $('ct-pax').min = st.min_pax;
+    if (st.hero_photo && /^assets\/img\/[\w\/.-]+\.(jpe?g|png|webp)$/i.test(st.hero_photo)) $('ct-hero-img').src = st.hero_photo;
+    if (menuList) applyMenu(menuList);
     var closed = st.accepting === false; $('ct-closed').hidden = !closed; $('ct-form').hidden = closed;
   }
   function applyMenu(list) {
-    var drinks = (list || []).filter(function (p) { return p.available !== false && FOOD.indexOf(p.category) < 0; });
+    menuList = list || [];
+    var pick = st && Array.isArray(st.drinks) && st.drinks.length ? st.drinks : null; // the back office's catering drinks, else every drink
+    var drinks = menuList.filter(function (p) { return p.available !== false && FOOD.indexOf(p.category) < 0 && (!pick || pick.indexOf(p.id) > -1); });
+    if (pick) drinks.sort(function (a, b) { return pick.indexOf(a.id) - pick.indexOf(b.id); });
     var box = $('ct-drinks'); box.innerHTML = '';
     if (!drinks.length) { box.innerHTML = '<span class="hint">Tell us your favorites in Customizations below.</span>'; return; }
     var cats = []; drinks.forEach(function (p) { if (cats.indexOf(p.category) < 0) cats.push(p.category); });
@@ -56,7 +61,7 @@
   }
 
   T.rest('catering_settings?id=eq.1&select=*').then(function (r) { applySettings(r && r[0]); }).catch(function () { applySettings({}); });
-  T.rest('products?select=name,category,sizes,available,sort&order=sort').then(applyMenu).catch(function () { applyMenu([]); });
+  T.rest('products?select=id,name,category,sizes,available,sort&order=sort').then(applyMenu).catch(function () { applyMenu([]); });
 
   $('ct-form').addEventListener('submit', function (ev) {
     ev.preventDefault();

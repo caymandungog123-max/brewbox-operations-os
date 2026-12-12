@@ -1222,7 +1222,28 @@
       $('cp-highlights').value = (c.highlights || []).join('\n'); $('cp-types').value = (c.event_types || []).join('\n');
       $('cp-minpax').value = c.min_pax || ''; $('cp-lead').value = c.lead_days == null ? '' : c.lead_days; $('cp-note').value = c.note || '';
       $('cp-packages').innerHTML = ''; (c.packages || []).forEach(cpPkgRow);
+      cpExtras(c);
     });
+  }
+  /* Catering drinks and main photo (columns added by migration 20261212_catering_drinks_photo.sql) */
+  var CP_PHOTOS = [['assets/img/photo/catering-cart.jpg', 'Coffee cart at an event (current)'], ['assets/img/photo/catering-espresso.jpg', 'Espresso shot on our machine'],
+    ['assets/img/photo/baristas-welcome.jpg', 'Our baristas'], ['assets/img/photo/cup-in-hand.jpg', 'Cup in hand'], ['assets/img/photo/interior-seat.jpg', 'Inside the store']];
+  var CP_FOOD = ['Food', 'Pasta', 'Desserts', 'Pastries'];
+  function cpHasCols(c) { return c && Object.prototype.hasOwnProperty.call(c, 'drinks') && Object.prototype.hasOwnProperty.call(c, 'hero_photo'); }
+  function cpExtras(c) {
+    var ok = cpHasCols(c);
+    $('cp-needs-db').hidden = ok; $('cp-drinks-field').hidden = !ok; $('cp-photo-field').hidden = !ok;
+    if (!ok) return;
+    var draw = function (list) {
+      var picked = Array.isArray(c.drinks) ? c.drinks : [];
+      $('cp-drinks').innerHTML = list.filter(function (p) { return CP_FOOD.indexOf(p.category) < 0; }).map(function (p) {
+        return '<label style="display:flex;gap:6px;align-items:center;font-size:14px;min-height:36px;cursor:pointer"><input type="checkbox" data-d="' + esc(p.id) + '"' + (picked.indexOf(p.id) > -1 ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:#182D09">' + esc(p.name) + '</label>';
+      }).join('');
+    };
+    if (products.length) draw(products); else sb.from('products').select('id,name,category,sort').order('sort').then(function (r) { if (!r.error) draw(r.data); });
+    var cur = c.hero_photo || CP_PHOTOS[0][0], opts = CP_PHOTOS.slice();
+    if (!opts.some(function (o) { return o[0] === cur; })) opts.unshift([cur, cur]);
+    $('cp-photo').innerHTML = opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
   }
   $('cp-addpkg').addEventListener('click', function () { if ($('cp-packages').children.length < 10) cpPkgRow({}); });
   $('cp-form').addEventListener('submit', function (e) {
@@ -1234,6 +1255,11 @@
     if (!types.length) { out.style.color = '#8A2A14'; out.textContent = 'Add at least one event type.'; return; }
     var patch = { accepting: $('cp-accepting').checked, headline: $('cp-headline').value.trim().slice(0, 80), tagline: $('cp-tagline').value.trim() || null, intro: $('cp-intro').value.trim() || null,
       highlights: lines('cp-highlights', 12, 160), event_types: types, packages: pk, min_pax: mp === '' ? null : Number(mp), lead_days: ld === '' ? null : Number(ld), note: $('cp-note').value.trim() || null, updated_at: new Date().toISOString(), updated_by: me.id };
+    if (cpHasCols(catSet)) {
+      patch.drinks = Array.prototype.filter.call($('cp-drinks').querySelectorAll('input[data-d]'), function (i) { return i.checked; }).map(function (i) { return i.getAttribute('data-d'); });
+      if (!patch.drinks.length) patch.drinks = null;
+      patch.hero_photo = $('cp-photo').value === CP_PHOTOS[0][0] ? null : $('cp-photo').value;
+    }
     sb.from('catering_settings').update(patch).eq('id', 1).select().single().then(function (r) {
       if (r.error) { out.style.color = '#8A2A14'; out.textContent = 'Could not save: ' + r.error.message; return; }
       catSet = r.data; out.style.color = '#3F6421'; out.textContent = 'Saved — the Catering page shows it now.';

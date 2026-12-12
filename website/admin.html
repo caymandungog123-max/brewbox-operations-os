@@ -340,6 +340,9 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
             <div class="field"><label for="cp-lead">Book at least … days ahead (blank = any)</label><input id="cp-lead" type="number" min="0" max="365" inputmode="numeric"></div>
           </div>
           <div class="field"><label for="cp-note">Short note under the form title (e.g. travel fee outside Jasaan)</label><input id="cp-note" maxlength="600"></div>
+          <div class="field" id="cp-drinks-field"><span class="flabel" style="font-size:13px;font-weight:700">Drinks offered on the Catering page</span><span style="font-size:12.5px;color:#6B5A45">Tick the drinks you serve at events. None ticked = every drink on the menu.</span><div id="cp-drinks" style="display:flex;flex-wrap:wrap;gap:6px 14px"></div></div>
+          <div class="field" id="cp-photo-field"><label for="cp-photo">Main photo on the Catering page</label><select id="cp-photo"></select><span style="font-size:12.5px;color:#6B5A45">Send us a new premium event photo anytime and it joins this list.</span></div>
+          <p id="cp-needs-db" hidden style="font-size:12.5px;color:#8A2A14;margin:0">Drink and photo choices switch on after a one-time database update.</p>
           <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Packages (optional, up to 10)</span><div id="cp-packages" style="display:flex;flex-direction:column;gap:10px"></div><button type="button" class="abtn ghost" id="cp-addpkg" style="align-self:flex-start">+ ADD PACKAGE</button></div>
           <div style="display:flex;gap:10px;align-items:center"><button class="btn" type="submit">SAVE PAGE</button><span id="cp-result" style="font-size:14px;font-weight:600" aria-live="polite"></span></div>
         </form>
@@ -553,6 +556,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612100100"></script>
 <script src="assets/tbbmap.js?v=202612100100"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612100100"></script>
+<script src="assets/admin.js?v=202612122300"></script>
 </body>
 </html>

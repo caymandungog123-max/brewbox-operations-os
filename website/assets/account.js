@@ -19,7 +19,7 @@
     codes.forEach(function (c) { var p = C128[c]; for (var j = 0; j < p.length; j++) { var w = +p[j]; if (j % 2 === 0) bars += '<rect x="' + x + '" y="0" width="' + w + '" height="40"/>'; x += w; } });
     return '<svg viewBox="0 0 ' + (x + 10) + ' 40" preserveAspectRatio="none" role="img" aria-label="Barcode ' + esc(text) + '" style="width:100%;height:52px">' + bars + '</svg>';
   }
-  function greet() { var h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); return h < 12 ? 'GOOD MORNING' : h < 18 ? 'GOOD AFTERNOON' : 'GOOD EVENING'; }
+  function greet() { var h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); return (h >= 3 && h < 12 ? 'MAAYONG BUNTAG' : h >= 12 && h < 18 ? 'MAAYONG HAPON' : 'MAAYONG GABII'); }
 
   function none() {
     $('a-loading').hidden = true; $('a-card').hidden = true; $('a-none').hidden = false;
