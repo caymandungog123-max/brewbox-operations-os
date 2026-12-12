@@ -109,6 +109,11 @@
     document.body.appendChild(c);
     hello(r);
   }
+  /* Greeting in Bisaya by Philippine time: Maayong buntag (3 AM to before noon), hapon (noon to before 6 PM), gabii (6 PM on) */
+  function greet(at) {
+    var hr = new Date((at || Date.now()) + 8 * 3600e3).getUTCHours();
+    return hr >= 3 && hr < 12 ? 'Maayong buntag' : hr >= 12 && hr < 18 ? 'Maayong hapon' : 'Maayong gabii';
+  }
   /* Front page: greet the signed-in member by name (once per visit) */
   function isHome() { return /(^\/$|index\.html$)/.test(location.pathname); }
   function bar(html) {
@@ -121,14 +126,15 @@
   }
   function hello(r) {
     try { if (sessionStorage.getItem('tbb_hello')) return; } catch (e) {}
-    var hr = new Date(Date.now() + 8 * 3600e3).getUTCHours(), g = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+    var g = greet();
     bar('<span><strong>' + g + ', ' + esc(r.first_name || String(r.name || '').split(' ')[0]) + '!</strong> ' + (r.tier_label ? esc(r.tier_label) + ' member · ' : '') + (r.points || 0) + ' points on your TBB card.</span>' +
       '<span style="display:flex;gap:8px;flex-wrap:wrap"><a class="club-btn" href="menu.html" style="background:#182D09;color:#F5EEDF;text-decoration:none;display:inline-flex;align-items:center;min-height:40px">ORDER</a><a class="club-btn" href="account.html" style="background:transparent;color:#182D09;box-shadow:inset 0 0 0 1px #182D09;text-decoration:none;display:inline-flex;align-items:center;min-height:40px">MY CARD</a></span>');
   }
   /* Signed out, but this phone used fingerprint sign-in before: offer it on the front page */
   function welcomeBack() {
     var P = window.TBBPasskey; if (!P || !P.flag() || !P.supported()) return false;
-    var b = bar('<span><strong>Welcome back!</strong> Sign in with your fingerprint or face.</span><span style="display:flex;gap:8px"><button class="club-btn club-pk" type="button" style="background:#182D09;color:#F5EEDF;min-height:40px">SIGN IN</button></span>');
+    var nm = ''; try { nm = String((JSON.parse(get('tbb_me') || '{}').name) || '').trim().split(' ')[0]; } catch (x) {}
+    var b = bar('<span><strong>' + greet() + (nm ? ', ' + esc(nm) : '') + '!</strong> Sign in with your fingerprint or face.</span><span style="display:flex;gap:8px"><button class="club-btn club-pk" type="button" style="background:#182D09;color:#F5EEDF;min-height:40px">SIGN IN</button></span>');
     if (!b) return true;
     b.querySelector('.club-pk').onclick = function () {
       var btn = this; btn.disabled = true;
@@ -138,7 +144,7 @@
     return true;
   }
 
-  window.TBBClub = { token: function () { return get(KEY); }, join: join, privacy: PRIVACY };
+  window.TBBClub = { token: function () { return get(KEY); }, join: join, privacy: PRIVACY, greet: greet };
 
   T.rest('loyalty_settings?select=enabled,points_per_peso,welcome_points,redeem_note,popup_enabled,popup_delay_s&id=eq.1').then(function (rows) {
     PROG = rows[0] || null;

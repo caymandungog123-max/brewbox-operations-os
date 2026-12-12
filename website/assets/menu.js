@@ -8,6 +8,9 @@
   var P = (window.TBB_FALLBACK || []).slice();
   var S = { ordering_open: true, dine_in: true, take_out: true, accept_online: false, accept_cash: true, announcement: '' };
   var cat = 'All';
+  /* Bean choice (wish list item 1): coffee drinks, and freezes made coffee-based. The first bean is the default. */
+  var BEANS = ['Arabica', 'Robusta'];
+  function beanable(p, coffee) { return p && (p.beans === true || (p.beans !== false && (p.category === 'Coffee' || (p.is_freeze && coffee)))); }
   var cart = load();
 
   function $(id) { return document.getElementById(id); }
@@ -119,7 +122,7 @@
   }
   function openDetail(p, from) {
     lastFocus = from;
-    cur = { p: p, size: 0, flavor: 0, coffee: false, qty: 1 };
+    cur = { p: p, size: 0, flavor: 0, coffee: false, bean: 0, qty: 1 };
     $('d-name').textContent = p.name; $('d-desc').textContent = p.description || '';
     var tg = $('d-tag'); tg.textContent = p.tag || ''; tg.hidden = !p.tag;
     var can = priced(p) && p.available && S.ordering_open;
@@ -133,6 +136,8 @@
     $('d-flavors-wrap').hidden = !fl.length;
     chips($('d-flavors'), fl.map(esc), 0, function (i) { cur.flavor = i; }, true);
     $('d-coffee-wrap').hidden = !p.is_freeze; $('d-coffee').checked = false;
+    chips($('d-beans'), BEANS.map(esc), 0, function (i) { cur.bean = i; }, true);
+    $('d-bean-wrap').hidden = !beanable(p, false);
     var pb = document.querySelector('.dprod'); if (pb) pb.innerHTML = '';
     setVideo(mediaFor(p, p.sizes && p.sizes[0]), p.name);
     updDetailTotal();
@@ -142,15 +147,16 @@
   function closeDetail() { dlg.hidden = true; document.body.classList.remove('modal-open'); if (lastFocus) lastFocus.focus({ preventScroll: true }); }
   $('d-close').addEventListener('click', closeDetail);
   dlg.addEventListener('click', function (e) { if (e.target === dlg) closeDetail(); });
-  $('d-coffee').addEventListener('change', function () { cur.coffee = this.checked; updDetailTotal(); });
+  $('d-coffee').addEventListener('change', function () { cur.coffee = this.checked; $('d-bean-wrap').hidden = !beanable(cur.p, cur.coffee); updDetailTotal(); });
   $('d-inc').addEventListener('click', function () { cur.qty = Math.min(20, cur.qty + 1); updDetailTotal(); });
   $('d-dec').addEventListener('click', function () { cur.qty = Math.max(1, cur.qty - 1); updDetailTotal(); });
   $('d-add').addEventListener('click', function () {
     var p = cur.p, fl = Array.isArray(p.flavors) && p.flavors.length ? cur.flavor : null;
-    var key = [p.id, cur.size, fl, cur.coffee ? 1 : 0].join('|');
+    var bean = beanable(p, cur.coffee) ? BEANS[cur.bean] || BEANS[0] : null;
+    var key = [p.id, cur.size, fl, cur.coffee ? 1 : 0, bean || ''].join('|');
     var hit = cart.filter(function (c) { return c.key === key; })[0];
     if (hit) hit.qty = Math.min(20, hit.qty + cur.qty);
-    else cart.push({ key: key, id: p.id, size: cur.size, flavor: fl, coffee: cur.coffee, qty: cur.qty });
+    else cart.push({ key: key, id: p.id, size: cur.size, flavor: fl, coffee: cur.coffee, bean: bean, qty: cur.qty });
     save(); drawCart(); closeDetail();
   });
 
@@ -158,7 +164,7 @@
   function lineInfo(c) {
     var p = byId(c.id); if (!p || !p.sizes || !p.sizes[c.size]) return null;
     var z = p.sizes[c.size], unit = z.price + (c.coffee ? 80 : 0);
-    var meta = [p.sizes.length > 1 || z.label !== 'Regular' ? z.label : null, c.flavor != null && p.flavors ? p.flavors[c.flavor] : null, c.coffee ? 'Coffee-based' : null].filter(Boolean).join(' · ');
+    var meta = [p.sizes.length > 1 || z.label !== 'Regular' ? z.label : null, c.flavor != null && p.flavors ? p.flavors[c.flavor] : null, c.coffee ? 'Coffee-based' : null, c.bean ? c.bean + ' beans' : null].filter(Boolean).join(' · ');
     return { p: p, unit: unit, total: unit * c.qty, meta: meta || 'Regular', ok: p.available };
   }
   function drawCart() {
@@ -189,6 +195,17 @@
     $('go-checkout').disabled = !cart.length || bad || !S.ordering_open;
     $('mbar').hidden = !cart.length;
     return { total: total, count: count };
+  }
+
+  /* The order system has no bean field yet, so the bean choice rides at the front of the order notes the team already sees. */
+  function withBeans(notes) {
+    var parts = [];
+    cart.forEach(function (c) { var p = byId(c.id); if (c.bean && p) parts.push(c.qty + '× ' + p.name + ': ' + c.bean); });
+    if (!parts.length) return notes;
+    var line = 'Beans: ' + parts.join('; ') + '.';
+    var room = 300 - (notes ? notes.length + 1 : 0); // the customer's own notes always stay whole
+    if (room < 12) return notes;
+    return line.slice(0, room) + (notes ? ' ' + notes : '');
   }
 
   /* ---------- checkout ---------- */
@@ -409,7 +426,7 @@
     busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : payEl.value === 'gcash' ? 'OPENING GCASH…' : 'PLACING ORDER…';
     $('co-error').hidden = true;
     T.post('place-order', {
-      name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),
+      name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: withBeans($('co-notes').value.trim()),
       delivery_address: otype === 'delivery' ? addr : undefined, delivery_landmark: otype === 'delivery' ? $('co-landmark').value.trim() : undefined, delivery_fee: otype === 'delivery' ? fee() : undefined,
       delivery_consent: otype === 'delivery' && $('dc-terms').checked ? DTERMS : undefined, share_location: otype === 'delivery' && $('dc-loc').checked, cust_loc: otype === 'delivery' && $('dc-loc').checked ? custLoc : undefined,
       payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
