@@ -118,7 +118,7 @@
     });
   }
   var PW = { cash: 'CASH', gcash: 'GCASH', maya: 'MAYA', qrph: 'QR PH', card: 'CARD', debit_card: 'DEBIT CARD', credit_card: 'CREDIT CARD', other: 'OTHER' };
-  function payWith(o) { if (o.paid_with) return PW[o.paid_with] || o.paid_with.toUpperCase(); if (o.payment_method === 'online') return o.gateway === 'xendit' ? 'GCASH' : 'MAYA'; return ''; }
+  function payWith(o) { if (o.paid_with) return PW[o.paid_with] || o.paid_with.toUpperCase(); if (o.payment_method === 'online') return o.gateway === 'xendit' ? 'GCASH' : o.gateway === 'hitpay' ? 'HITPAY' : 'MAYA'; return ''; }
   var drawPending = false;
   function drawOrders() {
     var ae = document.activeElement;
@@ -155,7 +155,9 @@
         '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (o.pay_ref && o.payment_status === 'pay_at_counter' ? 'CHECK QR PAYMENT' : PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + (o.archived_at ? '<span class="pill">ARCHIVED</span>' : '') + '</div>' +
         '<div style="font-size:15px"><strong>' + esc(o.customer_name) + '</strong> · <a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + '</a></div>' +
         '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:8px">' + (o.items || []).map(function (l) { var m = [l.size, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span>' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
-        (o.maya_error && o.payment_status !== 'paid' ? '<div style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px">' + (o.gateway === 'xendit' ? '' : 'Maya: ') + esc(o.maya_error) + '</div>' : '') +
+        (o.maya_error && o.payment_status !== 'paid' ? '<div style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px">' + (o.gateway === 'xendit' || o.gateway === 'hitpay' ? '' : 'Maya: ') + esc(o.maya_error) + '</div>' : '') +
+        (o.points_discount ? '<div style="font-size:13.5px;background:#F1EBDD;color:#3F6421;border-radius:10px;padding:8px 10px">★ ' + o.points_redeemed + ' points used: ' + T.peso(o.points_discount) + ' off. Total shown is after points.' + (o.points_returned ? ' Points given back.' : '') + '</div>' : '') +
+        (o.order_type === 'delivery' && o.payment_status === 'pay_at_counter' && o.cash_tendered > o.total ? '<div style="font-size:13.5px;background:#F4E2C4;color:#7A4A12;border-radius:10px;padding:8px 10px">💵 Customer pays with <strong>' + T.peso(o.cash_tendered) + '</strong>. Rider brings <strong>' + T.peso(o.cash_tendered - o.total) + ' change</strong>.</div>' : '') +
         (o.pay_ref ? '<div style="font-size:14px;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px">QR payment ref: <strong>' + esc(o.pay_ref) + '</strong>' + (o.payment_status === 'pay_at_counter' ? ' · check it in your Maya app, then MARK PAID' : '') + '</div>' : '') +
         (o.status === 'cancelled' ? '<div class="cxl"><strong>Cancelled by ' + (o.cancelled_by === 'customer' ? 'the customer' : 'the store') + '</strong>' + (o.cancelled_at ? ' · ' + new Date(o.cancelled_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + (o.cancel_reason ? '<br>Reason: ' + esc(o.cancel_reason) : '') + '</div>' : '') +
         (o.order_type === 'delivery' ? dBox(o) : '') +
@@ -328,7 +330,7 @@
   });
 
   /* ---------- store settings ---------- */
-  var SETS = ['ordering_open', 'dine_in', 'take_out', 'delivery', 'auto_dispatch', 'accept_online', 'accept_gcash', 'accept_cash'];
+  var SETS = ['ordering_open', 'dine_in', 'take_out', 'delivery', 'auto_dispatch', 'accept_online', 'accept_gcash', 'accept_cash'], hasHP = false;
   var pinMap = null, pinMarker = null, storePin = null;
   function setPin(lat, lng, pan) {
     $('s-store_lat').value = lat == null ? '' : Number(lat).toFixed(6); $('s-store_lng').value = lng == null ? '' : Number(lng).toFixed(6);
@@ -354,6 +356,7 @@
     sb.from('store_settings').select('*').eq('id', 1).single().then(function (r) {
       if (r.error) return toast(r.error.message, true);
       SETS.forEach(function (k) { $('s-' + k).checked = !!r.data[k]; });
+      hasHP = 'accept_hitpay' in r.data; $('s-hitpay-row').hidden = !hasHP; $('s-accept_hitpay').checked = !!r.data.accept_hitpay;
       $('s-announcement').value = r.data.announcement || '';
       $('s-delivery_fee').value = r.data.delivery_fee || 0; $('s-delivery_max_km').value = r.data.delivery_max_km || ''; $('s-delivery_min_order').value = r.data.delivery_min_order || ''; $('s-delivery_note').value = r.data.delivery_note || '';
       storePin = r.data.store_lat != null ? { lat: r.data.store_lat, lng: r.data.store_lng } : null;
@@ -366,6 +369,7 @@
     e.preventDefault();
     var patch = { announcement: $('s-announcement').value.trim().slice(0, 200) };
     SETS.forEach(function (k) { patch[k] = $('s-' + k).checked; });
+    if (hasHP) patch.accept_hitpay = $('s-accept_hitpay').checked;
     var g = parseInt($('s-prep_green_min').value, 10), a = parseInt($('s-prep_amber_min').value, 10);
     if (!(g >= 1) || !(a > g)) { toast('Amber must be more minutes than green.', true); return; }
     patch.prep_green_min = g; patch.prep_amber_min = a; patch.alarm_repeat = $('s-alarm_repeat').checked;
@@ -400,6 +404,15 @@
     $('pay-mode').className = 'pill ' + (prod ? 'ok' : 'wait');
     $('pay-shared').hidden = !d.shared_test_keys;
     $('pay-webhook').textContent = d.webhook_url;
+    var h = d.hitpay || null; $('hp-card').hidden = !h;
+    if (h) {
+      $('hp-mode').textContent = !h.has_key ? 'NOT SET UP' : h.env === 'production' ? 'LIVE — real payments' : 'TEST MODE — sandbox, no real money';
+      $('hp-mode').className = 'pill ' + (!h.has_key ? '' : h.env === 'production' ? 'ok' : 'wait');
+      $('hp-env-' + (h.env === 'production' ? 'prod' : 'sand')).checked = true;
+      $('hp-key').value = ''; $('hp-key').placeholder = h.has_key ? 'Saved: ' + h.key_masked + ' — leave blank to keep' : 'Paste your HitPay API key';
+      $('hp-salt').value = ''; $('hp-salt').placeholder = h.has_salt ? 'Saved — leave blank to keep' : 'Paste the webhook salt';
+      $('hp-webhook').textContent = h.webhook_url || '';
+    }
     var g = d.gcash || {};
     $('g-mode').textContent = !g.has_secret ? 'NOT SET UP' : g.mode === 'live' ? 'LIVE — real GCash payments' : 'TEST MODE — no real money';
     $('g-mode').className = 'pill ' + (!g.has_secret ? '' : g.mode === 'live' ? 'ok' : 'wait');
@@ -409,6 +422,19 @@
     $('pay-wh-status').textContent = d.webhook_registered_at ? 'Registered ' + new Date(d.webhook_registered_at).toLocaleString('en-PH') : 'Not registered yet';
   }
   function loadPayment() { api('get_payment').then(drawPayment); }
+  $('hp-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var env = $('hp-env-prod').checked ? 'production' : 'sandbox';
+    if (env === 'production' && !window.confirm('Switch HitPay to LIVE? Customers will be charged real money once you turn on HitPay in Store settings.')) return;
+    api('save_hitpay', { env: env, api_key: $('hp-key').value.trim(), salt: $('hp-salt').value.trim() }).then(function (d) {
+      if (d.error) { $('hp-result').textContent = d.error; return toast(d.error, true); }
+      drawPayment(d); $('hp-result').textContent = 'Saved.'; toast('HitPay settings saved.'); loadSettings();
+    });
+  });
+  $('hp-test').addEventListener('click', function () {
+    $('hp-result').textContent = 'Asking HitPay…';
+    api('test_hitpay').then(function (d) { $('hp-result').textContent = d.error ? d.error : 'Mode: ' + d.mode + ' · API key: ' + d.api_key + ' · Webhook salt: ' + d.salt + (d.hint ? ' — ' + d.hint : ''); });
+  });
   $('pay-env-prod').addEventListener('change', function () {
     if ($('pay-env-prod').checked && $('pay-pk').value.indexOf('pk-Z0OSzLvIcOI2') === 0) {
       $('pay-pk').value = ''; $('pay-sk').placeholder = 'Paste your LIVE secret key (sk-…)';
@@ -534,19 +560,28 @@
     $('l-popup').checked = loy.popup_enabled; $('l-delay').value = loy.popup_delay_s;
     var tiers = loy.tiers || {}; ['silver', 'gold', 'platinum'].forEach(function (k) { $('l-' + k).value = (tiers[k] && tiers[k].benefits) || ''; });
     $('l-family').value = loy.max_family == null ? 3 : loy.max_family;
+    var hasRd = 'redeem_online' in loy; $('l-rd-wrap').hidden = !hasRd;
+    if (hasRd) { $('l-rd-online').checked = !!loy.redeem_online; $('l-rd-points').value = loy.redeem_points || 100; $('l-rd-value').value = loy.redeem_value == null ? 50 : loy.redeem_value; }
     $('l-note').textContent = loy.enabled ? '' : 'Points are OFF until you set your rule and switch them on. Members can still join.';
   }
   $('loy-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var pesos = parseInt($('l-pesos').value, 10), welcome = $('l-welcome').value === '' ? null : parseInt($('l-welcome').value, 10);
     if ($('l-enabled').checked && !(pesos >= 1)) { toast('Set how many pesos earn 1 point before switching points on.', true); return; }
-    sb.from('loyalty_settings').update({
+    var rd = {};
+    if (!$('l-rd-wrap').hidden) {
+      var rp = parseInt($('l-rd-points').value, 10), rv = parseInt($('l-rd-value').value, 10);
+      if (!(rp >= 1) || !(rv >= 0)) { toast('Set how many points give how many pesos off.', true); return; }
+      if ($('l-rd-online').checked && !(rv >= 1)) { toast('Set the peso value of those points before letting members use them.', true); return; }
+      rd = { redeem_online: $('l-rd-online').checked, redeem_points: rp, redeem_value: rv };
+    }
+    sb.from('loyalty_settings').update(Object.assign(rd, {
       enabled: $('l-enabled').checked, points_per_peso: pesos >= 1 ? 1 / pesos : null, welcome_points: welcome,
       redeem_note: $('l-redeem').value.trim() || null, popup_enabled: $('l-popup').checked,
       popup_delay_s: Math.min(60, Math.max(3, parseInt($('l-delay').value, 10) || 8)), updated_at: new Date().toISOString(),
       tiers: ['silver', 'gold', 'platinum'].reduce(function (o, k) { o[k] = { label: k.charAt(0).toUpperCase() + k.slice(1), benefits: $('l-' + k).value.trim() }; return o; }, {}),
       max_family: Math.min(10, Math.max(0, parseInt($('l-family').value, 10) || 0))
-    }).eq('id', 1).select().single().then(function (r) {
+    })).eq('id', 1).select().single().then(function (r) {
       if (r.error) { toast(r.error.message, true); return; }
       loy = r.data; drawLoy(); toast('Points program saved.');
     });
@@ -924,10 +959,11 @@
   function method(r) {
     if (r.paid_with === 'qrph' && r.payment_method === 'cash') return 'InstaPay QR';
     if (r.gateway === 'xendit') return 'GCash';
+    if (r.gateway === 'hitpay') return 'HitPay' + (r.paid_with === 'gcash' ? ' · GCash' : r.paid_with === 'qrph' ? ' · QR Ph' : r.paid_with === 'card' ? ' · card' : '');
     if (r.payment_method === 'online') { var f = String(r.maya_fund_source || r.paid_with || '').toLowerCase(); return 'Maya' + (/card|visa|master/.test(f) ? ' · card' : /qr/.test(f) ? ' · QR Ph' : /wallet|maya/.test(f) ? ' · wallet' : ''); }
     return r.paid_with === 'card' ? 'Card (counter)' : 'Cash';
   }
-  function mkey(r) { var m = method(r); return /^Maya/.test(m) ? 'maya' : m === 'GCash' ? 'gcash' : m === 'InstaPay QR' ? 'qr' : 'cash'; }
+  function mkey(r) { var m = method(r); return /^HitPay/.test(m) ? 'hitpay' : /^Maya/.test(m) ? 'maya' : m === 'GCash' ? 'gcash' : m === 'InstaPay QR' ? 'qr' : 'cash'; }
   function refs(r) { return [r.maya_payment_id && 'Maya ID ' + r.maya_payment_id, r.gateway_receipt && r.gateway_receipt !== r.xendit_charge_id && 'Receipt ' + r.gateway_receipt, r.webhook_receipt && r.webhook_receipt !== r.gateway_receipt && 'Receipt ' + r.webhook_receipt, r.xendit_charge_id && 'GCash ' + r.xendit_charge_id, r.pay_ref && 'InstaPay ' + r.pay_ref].filter(Boolean); }
   function d0(d) { return new Date(d.getTime() + 8 * 3600e3).toISOString().slice(0, 10); }
   function stQuick(q) {
@@ -953,7 +989,7 @@
     var q = ($('st-search').value || '').trim().toLowerCase();
     var list = stRows.filter(function (r) {
       if (stFilter === 'flagged' && !real(r).length) return false;
-      if (['maya', 'gcash', 'qr', 'cash'].indexOf(stFilter) >= 0 && mkey(r) !== stFilter) return false;
+      if (['maya', 'gcash', 'qr', 'cash', 'hitpay'].indexOf(stFilter) >= 0 && mkey(r) !== stFilter) return false;
       if (q && [r.ref, r.customer_name, r.phone, r.pay_ref, r.maya_payment_id, r.xendit_charge_id, r.gateway_receipt].join(' ').toLowerCase().indexOf(q) < 0) return false;
       return true;
     });

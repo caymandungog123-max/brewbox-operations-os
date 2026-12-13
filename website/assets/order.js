@@ -21,24 +21,25 @@
       var meta = [l.size, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · ');
       return '<div style="display: flex; justify-content: space-between; gap: 12px; padding: 6px 0"><span>' + l.qty + ' × ' + esc(l.name) + (meta ? '<br><span style="font-size: 13px; color: #6B5A45">' + esc(meta) + '</span>' : '') + '</span><span style="font-weight: 700">' + T.peso(l.total) + '</span></div>';
     }).join('');
-    $('o-total').textContent = T.peso(o.total);
+    $('o-total').textContent = T.peso(o.total) + (o.points_discount ? ' (after ' + T.peso(o.points_discount) + ' off with points)' : '');
+    var GW = o.gateway === 'hitpay' ? 'the payment page' : o.gateway === 'xendit' ? 'GCash' : 'Maya';
 
     var ps = o.payment_status, pill = $('o-pay'), head = $('o-head'), sub = $('o-sub'), retry = $('o-retry');
     retry.hidden = true; if (!o.can_retry) retry.removeAttribute('data-k');
     var tone = { ok: 'background:#E4ECD5;color:#2F4D18', wait: 'background:#F4E2C4;color:#7A4A12', bad: 'background:#F3D9D2;color:#8A2A14' };
     if (ps === 'paid') { pill.textContent = 'PAID'; pill.style.cssText = tone.ok; head.textContent = 'Salamat, ' + o.name + '! You’re all paid.'; sub.textContent = 'We’re on it. Show this reference at the counter.'; }
     else if (ps === 'pay_at_counter' && o.qr_ref) { pill.textContent = 'CHECKING QR PAYMENT'; pill.style.cssText = tone.wait; head.textContent = 'Salamat, ' + o.name + '! Your order is in.'; sub.textContent = 'We’re checking your QR payment. If it doesn’t match, our team will ask you at the counter.'; }
-    else if (ps === 'pay_at_counter' && isD) { pill.textContent = 'CASH ON DELIVERY'; pill.style.cssText = tone.wait; head.textContent = 'Salamat, ' + o.name + '! Your order is in.'; sub.textContent = 'Please prepare ' + T.peso(o.total) + ' for your rider.'; }
+    else if (ps === 'pay_at_counter' && isD) { pill.textContent = 'CASH ON DELIVERY'; pill.style.cssText = tone.wait; head.textContent = 'Salamat, ' + o.name + '! Your order is in.'; sub.textContent = 'Please prepare ' + T.peso(o.total) + ' for your rider.' + (o.cash_tendered > o.total ? ' You said you’ll pay with ' + T.peso(o.cash_tendered) + ', so your rider will bring ' + T.peso(o.cash_tendered - o.total) + ' change.' : ''); }
     else if (ps === 'pay_at_counter') { pill.textContent = 'PAY AT COUNTER'; pill.style.cssText = tone.wait; head.textContent = 'Salamat, ' + o.name + '! Your order is in.'; sub.textContent = 'Please pay at the counter — just give them your order reference.'; }
-    else if (ps === 'pending') { pill.textContent = 'CHECKING PAYMENT'; pill.style.cssText = tone.wait; head.textContent = 'Confirming your payment…'; sub.textContent = ret === 'success' ? 'Maya is confirming your payment. This usually takes a few seconds.' : 'Waiting for your payment to be confirmed by Maya.'; }
+    else if (ps === 'pending') { pill.textContent = 'CHECKING PAYMENT'; pill.style.cssText = tone.wait; head.textContent = 'Confirming your payment…'; sub.textContent = ret === 'success' || ret === 'hitpay' ? (o.gateway === 'hitpay' ? 'We’re confirming your payment. This usually takes a few seconds.' : GW + ' is confirming your payment. This usually takes a few seconds.') : 'Waiting for your payment to be confirmed by ' + GW + '.'; }
     else { pill.textContent = ps === 'expired' ? 'EXPIRED' : ps === 'cancelled' ? 'CANCELLED' : ps === 'refunded' ? 'REFUNDED' : 'NOT PAID'; pill.style.cssText = tone.bad;
       head.textContent = ps === 'refunded' ? 'This order was refunded.' : 'Your payment didn’t go through.';
       sub.textContent = ps === 'refunded' ? '' : (o.payment_error ? o.payment_error + ' ' : '') + 'You were not charged.'; retry.hidden = ps === 'refunded'; }
     if (o.can_retry && retry.getAttribute('data-k') !== ps) {
       retry.setAttribute('data-k', ps);
-      retry.innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="btn" id="o-again" style="background:#182D09;color:#F5EEDF;border:0;cursor:pointer">' + (ps === 'pending' ? (o.gateway === 'xendit' ? 'FINISH PAYING WITH GCASH' : 'FINISH PAYING WITH MAYA') : 'TRY PAYING AGAIN') + '</button>' +
+      retry.innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="btn" id="o-again" style="background:#182D09;color:#F5EEDF;border:0;cursor:pointer">' + (ps === 'pending' ? (o.gateway === 'xendit' ? 'FINISH PAYING WITH GCASH' : o.gateway === 'hitpay' ? 'FINISH PAYING ONLINE' : 'FINISH PAYING WITH MAYA') : 'TRY PAYING AGAIN') + '</button>' +
         '<button type="button" class="btn" id="o-counter" style="background:transparent;color:#182D09;box-shadow:inset 0 0 0 1px #182D09;border:0;cursor:pointer">PAY AT THE COUNTER INSTEAD</button></div>' +
-        (o.is_test ? '<p style="margin-top:12px;background:#F4E2C4;color:#5B3A24;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5">' + (o.gateway === 'xendit' ? '<strong>Test mode:</strong> Xendit shows a practice GCash page — no real money moves.' : '<strong>Test mode: real cards are always declined.</strong> Use test card 4123 4501 3100 0508 · 12/30 · CVV 111, or Maya wallet 09900100900 · Password@1 · OTP 123456.') + '</p>' : '') +
+        (o.is_test ? '<p style="margin-top:12px;background:#F4E2C4;color:#5B3A24;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5">' + (o.gateway === 'xendit' ? '<strong>Test mode:</strong> Xendit shows a practice GCash page — no real money moves.' : o.gateway === 'hitpay' ? '<strong>Test mode:</strong> HitPay’s sandbox page, no real money moves. Use the test card or test wallet that HitPay shows on that page.' : '<strong>Test mode: real cards are always declined.</strong> Use test card 4123 4501 3100 0508 · 12/30 · CVV 111, or Maya wallet 09900100900 · Password@1 · OTP 123456.') + '</p>' : '') +
         '<p id="o-act-err" hidden style="margin-top:10px;color:#8A2A14;font-weight:600"></p>';
       $('o-again').onclick = function () { act('retry', this); };
       $('o-counter').onclick = function () { act('pay_at_counter', this); };

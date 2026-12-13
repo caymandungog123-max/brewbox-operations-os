@@ -1,4 +1,4 @@
-import { admin, json, cors, siteFor, syncOrder, createCheckout, createGcash, friendlyError } from "./shared.ts";
+import { admin, json, cors, siteFor, syncOrder, createCheckout, createGcash, createHitpay, friendlyError } from "./shared.ts";
 import { vapidKeys, emailTeam, pushRider, metres } from "./notify.ts";
 
 // The customer's order page. Every action needs the order's private access token from the order link.
@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
 
     if (b.action === "retry") {
       if (!retryable) return json(req, { error: "This order can’t be paid online again." }, 409);
-      try { const co = full.gateway === "xendit" ? await createGcash(db, full, siteFor(req)) : await createCheckout(db, full, siteFor(req)); return json(req, { redirectUrl: co.redirectUrl }); }
+      try { const co = full.gateway === "xendit" ? await createGcash(db, full, siteFor(req)) : full.gateway === "hitpay" ? await createHitpay(db, full, siteFor(req)) : await createCheckout(db, full, siteFor(req)); return json(req, { redirectUrl: co.redirectUrl }); }
       catch (e) { return json(req, { error: (e as Error).message }, 502); }
     }
     if (b.action === "pay_at_counter") {
@@ -162,7 +162,7 @@ Deno.serve(async (req) => {
     try { vapid = (await vapidKeys(db)).pub; } catch (e) { console.error("vapid", e); }
     return json(req, {
       ref: full.ref, name: String(full.customer_name).split(" ")[0], order_type: full.order_type, table_no: full.table_no,
-      items: full.items, total: full.total, payment_method: full.payment_method, gateway: full.gateway, payment_status: full.payment_status, paid_with: full.paid_with, qr_ref: full.pay_ref ? true : false,
+      items: full.items, total: full.total, subtotal: full.subtotal, points_discount: full.points_discount || 0, points_redeemed: full.points_redeemed || 0, cash_tendered: full.cash_tendered ?? null, payment_method: full.payment_method, gateway: full.gateway, payment_status: full.payment_status, paid_with: full.paid_with, qr_ref: full.pay_ref ? true : false,
       status: full.status, created_at: full.created_at, is_test: full.is_test, preparing_at: full.preparing_at, ready_at: full.ready_at, picked_up_at: full.customer_picked_up_at,
       ready_seen: !!full.ready_seen_at, cancelled_by: full.cancelled_by, can_cancel: full.status === "new" && !["paid", "refunded", "pending"].includes(full.payment_status),
       receipt_sent: !!full.receipt_path, messages: (msgs || []).map((x: any) => ({ from: x.sender, body: x.body, at: x.created_at, ch: x.channel, unread: x.sender !== "customer" && !x.read_by_customer_at, seen: x.sender === "customer" && !!x.read_by_store_at })), vapid, delivery,
