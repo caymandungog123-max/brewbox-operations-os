@@ -137,20 +137,41 @@ Deno.serve(async (req) => {
       full = u || full;
     }
 
+    /* ----- rate the rider once the delivery is done (item 16) ----- */
+    if (b.action === "rate_rider") {
+      if (!isDelivery || !full.rider_id || !full.delivered_at) return json(req, { error: "You can rate the rider once your delivery has arrived." }, 409);
+      const stars = Math.round(Number(b.stars));
+      if (!(stars >= 1 && stars <= 5)) return json(req, { error: "Pick 1 to 5 stars." }, 422);
+      if (Date.now() - Date.parse(full.delivered_at) > 14 * 864e5) return json(req, { error: "Ratings close 14 days after delivery." }, 409);
+      const { error: re } = await db.from("rider_ratings").insert({ order_id: full.id, rider_id: full.rider_id, customer_id: full.customer_id || null, stars, comment: clean(b.comment, 300) || null });
+      if (re && re.code === "23505") return json(req, { error: "You already rated this delivery. Salamat!" }, 409);
+      if (re) throw re;
+    }
+
     const { data: msgs } = await db.from("order_messages").select("sender, body, created_at, read_by_customer_at, read_by_store_at, channel").eq("order_id", full.id).order("created_at").limit(300);
     let delivery: Record<string, unknown> | null = null;
     if (isDelivery) {
       const { data: tr } = await db.from("delivery_tracks").select("*").eq("order_id", full.id).maybeSingle();
       let rider: Record<string, unknown> | null = null;
       if (full.rider_id) {
-        const { data: r } = await db.from("admins").select("name, phone, vehicle").eq("user_id", full.rider_id).maybeSingle();
-        if (r) rider = { name: String(r.name || "Your rider").split(" ")[0], phone: ended ? null : r.phone, vehicle: r.vehicle };
+        const { data: r } = await db.from("admins").select("name, phone, vehicle, vehicle_model, vehicle_color, plate, photo_path").eq("user_id", full.rider_id).maybeSingle();
+        if (r) {
+          // Rider profile for the customer (item 16): first name, photo (10-minute link), motorbike, plate and star rating.
+          const { data: rt } = await db.from("rider_ratings").select("stars").eq("rider_id", full.rider_id);
+          const n = (rt || []).length, avg = n ? Math.round(((rt || []).reduce((t: number, x: any) => t + x.stars, 0) / n) * 10) / 10 : null;
+          let photo: string | null = null;
+          if (r.photo_path) { const { data: su } = await db.storage.from("team").createSignedUrl(r.photo_path, 600); photo = su?.signedUrl || null; }
+          rider = { name: String(r.name || "Your rider").split(" ")[0], phone: ended ? null : r.phone, vehicle: r.vehicle, model: r.vehicle_model, color: r.vehicle_color, plate: ended ? null : r.plate, photo, stars: avg, ratings: n };
+        }
       }
+      let myRating: number | null = null;
+      if (full.rider_id && full.delivered_at) { const { data: mr } = await db.from("rider_ratings").select("stars").eq("order_id", full.id).maybeSingle(); myRating = mr?.stars ?? null; }
       const live = !!(tr && full.rider_id && full.out_at && !ended && tr.rider_lat != null);
       const { data: st } = await db.from("store_settings").select("store_lat, store_lng").eq("id", 1).single();
       delivery = {
         address: full.delivery_address, landmark: full.delivery_landmark, fee: full.delivery_fee, rider,
         assigned_at: full.assigned_at, out_at: full.out_at, arrived_at: full.arrived_at, delivered_at: full.delivered_at, cod_collected: full.cod_collected,
+        my_rating: myRating, can_rate: !!(full.rider_id && full.delivered_at && myRating == null && Date.now() - Date.parse(full.delivered_at) <= 14 * 864e5),
         sharing: tr?.cust_sharing || "none", shared_at: tr?.cust_at || null, ended,
         track_key: full.rider_id && !ended ? tr?.track_key : null,
         rider_loc: live ? { lat: tr.rider_lat, lng: tr.rider_lng, heading: tr.rider_heading, at: tr.rider_at } : null,

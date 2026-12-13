@@ -145,6 +145,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
       <button class="tabbtn" data-tab="store" type="button">Store settings</button>
       <button class="tabbtn" data-tab="settle" type="button">Settlement <span id="st-badge" class="pill bad" hidden style="padding:2px 8px"></span></button>
+      <button class="tabbtn" data-tab="marketing" type="button">Marketing</button>
       <button class="tabbtn" data-tab="payments" type="button">Payments (Maya · GCash)</button>
       <button class="tabbtn" data-tab="team" type="button">Team</button>
       <button class="tabbtn" data-tab="account" type="button">Account</button>
@@ -534,6 +535,67 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     </section>
 
     <!-- Team -->
+    <!-- Marketing: promos, bundles, ads, campaigns (website items 11-12) -->
+    <section id="t-marketing" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:20px;max-width:1000px">
+      <div class="card" style="display:flex;flex-direction:column;gap:14px">
+        <h2 style="font-size:28px">Promos &amp; bundles</h2>
+        <p style="color:#4A3B2C">Shown on the home page and menu while switched on and inside their dates. Bundle prices are shown to customers; ring them up at the counter or set the bundle up as a menu item for online checkout.</p>
+        <form id="mk-pform" novalidate style="display:flex;flex-direction:column;gap:12px;border-top:1px solid #EFE6D3;padding-top:14px">
+          <input type="hidden" id="mk-pid">
+          <div class="grid2">
+            <div class="field"><label for="mk-pkind">Type</label><select id="mk-pkind"><option value="promo">Promo</option><option value="bundle">Bundle</option></select></div>
+            <div class="field"><label for="mk-ptitle">Title</label><input id="mk-ptitle" maxlength="80" placeholder="e.g. Barkada Bundle"></div>
+            <div class="field" style="grid-column:1/-1"><label for="mk-pbody">Details</label><textarea id="mk-pbody" maxlength="500" rows="2" placeholder="What’s included, rules, etc."></textarea></div>
+            <div class="field"><label for="mk-pprice">Price (₱, optional)</label><input id="mk-pprice" type="number" min="0" max="100000" inputmode="numeric"></div>
+            <div class="field"><label for="mk-pwas">Regular price (₱, optional, shown crossed out)</label><input id="mk-pwas" type="number" min="0" max="100000" inputmode="numeric"></div>
+            <div class="field"><label for="mk-paud">Who it’s for</label><select id="mk-paud"><option value="all">Everyone</option><option value="members">Privilege Club members</option><option value="silver">Silver &amp; up</option><option value="gold">Gold &amp; up</option><option value="platinum">Platinum</option></select></div>
+            <div class="field"><label for="mk-pphoto">Picture (JPG/PNG/WebP)</label><input id="mk-pphoto" type="file" accept="image/jpeg,image/png,image/webp"></div>
+            <div class="field"><label for="mk-pstart">Starts (optional)</label><input id="mk-pstart" type="datetime-local"></div>
+            <div class="field"><label for="mk-pend">Ends (optional)</label><input id="mk-pend" type="datetime-local"></div>
+          </div>
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mk-pactive" checked> Switched on</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mk-psave" type="submit">SAVE PROMO</button><button class="abtn ghost" id="mk-pclear" type="button">NEW / CLEAR</button></div>
+        </form>
+        <div id="mk-plist"><p style="color:#6B5A45">Loading…</p></div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:14px">
+        <h2 style="font-size:28px">Ads (picture or video)</h2>
+        <p style="color:#4A3B2C">Upload a banner picture or a short video (MP4 or WebM, up to 30 MB). It plays muted on the home page and/or menu.</p>
+        <form id="mk-aform" novalidate style="display:flex;flex-direction:column;gap:12px;border-top:1px solid #EFE6D3;padding-top:14px">
+          <div class="grid2">
+            <div class="field"><label for="mk-atitle">Title (also read aloud to screen readers)</label><input id="mk-atitle" maxlength="80"></div>
+            <div class="field"><label for="mk-afile">Picture or video</label><input id="mk-afile" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></div>
+            <div class="field"><label for="mk-aplace">Where</label><select id="mk-aplace"><option value="home">Home page</option><option value="menu">Menu page</option><option value="both">Both</option></select></div>
+            <div class="field"><label for="mk-alink">Link when tapped (optional)</label><input id="mk-alink" maxlength="300" placeholder="menu.html or https://…"></div>
+            <div class="field"><label for="mk-astart">Starts (optional)</label><input id="mk-astart" type="datetime-local"></div>
+            <div class="field"><label for="mk-aend">Ends (optional)</label><input id="mk-aend" type="datetime-local"></div>
+          </div>
+          <div><button class="btn" id="mk-asave" type="submit">UPLOAD AD</button> <span id="mk-aprog" role="status" style="font-size:13px;color:#6B5A45"></span></div>
+        </form>
+        <div id="mk-alist"><p style="color:#6B5A45">Loading…</p></div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:14px">
+        <h2 style="font-size:28px">Email &amp; SMS campaigns</h2>
+        <p style="color:#4A3B2C">Only customers who said yes to promos are counted. Every email has an unsubscribe link.</p>
+        <div id="mk-sender" style="background:#FBF8F2;border-radius:14px;padding:14px;font-size:14px"></div>
+        <form id="mk-cform" novalidate style="display:flex;flex-direction:column;gap:12px;border-top:1px solid #EFE6D3;padding-top:14px">
+          <div class="grid2">
+            <div class="field"><label for="mk-cchan">Channel</label><select id="mk-cchan"><option value="email">Email</option><option value="sms">SMS (text)</option></select></div>
+            <div class="field"><label for="mk-cname">Campaign name (for you)</label><input id="mk-cname" maxlength="80" placeholder="e.g. December payday promo"></div>
+            <div class="field" id="mk-csubj-w" style="grid-column:1/-1"><label for="mk-csubj">Email subject</label><input id="mk-csubj" maxlength="120"></div>
+            <div class="field" style="grid-column:1/-1"><label for="mk-cbody">Message</label><textarea id="mk-cbody" maxlength="2000" rows="4"></textarea><small id="mk-clen" style="color:#6B5A45"></small></div>
+            <div class="field"><label for="mk-cpromo">Attach a promo (optional, email)</label><select id="mk-cpromo"><option value="">None</option></select></div>
+            <div class="field"><label for="mk-ctier">Tier</label><select id="mk-ctier"><option value="all">All tiers</option><option value="silver">Silver</option><option value="gold">Gold</option><option value="platinum">Platinum</option></select></div>
+            <div class="field"><label for="mk-cbday">Birthday month</label><select id="mk-cbday"><option value="">Any</option></select></div>
+            <div class="field"><label for="mk-cact">Ordering</label><select id="mk-cact"><option value="">Anyone</option><option value="a30">Ordered in the last 30 days</option><option value="i30">No order in 30 days</option><option value="i60">No order in 60 days</option><option value="i90">No order in 90 days</option></select></div>
+          </div>
+          <div id="mk-count" role="status" aria-live="polite" style="font-weight:700;font-size:16px"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mk-csave" type="submit">SAVE DRAFT</button></div>
+        </form>
+        <div id="mk-clist"><p style="color:#6B5A45">Loading…</p></div>
+      </div>
+    </section>
+
     <section id="t-team" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:20px;max-width:900px">
       <div class="card" style="display:flex;flex-direction:column;gap:14px">
         <h2 style="font-size:28px">Team</h2>
@@ -586,6 +648,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612100100"></script>
 <script src="assets/tbbmap.js?v=202612100100"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612140200"></script>
+<script src="assets/admin.js?v=202612140300"></script>
+<script src="assets/marketing-admin.js?v=202612140300"></script>
 </body>
 </html>

@@ -65,15 +65,16 @@
     store: ['Store settings', 'Ordering on/off, dine-in, take-out, payment options'],
     exports: ['CSV exports', 'Download orders and customers'],
     purchasing: ['Commissary buying', 'Purchase requests, suppliers and items (purchasing page)'],
-    purchase_approve: ['Approve purchases', 'Approve or reject purchase requests (Operations Manager)']
+    purchase_approve: ['Approve purchases', 'Approve or reject purchase requests (Operations Manager)'],
+    marketing: ['Marketing', 'Promos, bundles, ads and email/SMS campaigns']
   };
   var ROLE_NAME = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', marketing: 'Marketing', custom: 'Custom', rider: 'Rider', purchaser: 'Purchaser' };
-  var PRESETS = { manager: ['orders', 'backdate', 'menu', 'store', 'customers', 'exports'], cashier: ['orders'], marketing: ['customers', 'exports'], purchaser: ['purchasing'], custom: [] };
+  var PRESETS = { manager: ['orders', 'backdate', 'menu', 'store', 'customers', 'exports'], cashier: ['orders'], marketing: ['customers', 'exports', 'marketing'], purchaser: ['purchasing'], custom: [] };
   function isOwner() { return !!acct && acct.role === 'owner'; }
   function can(p) { return isOwner() || (!!acct && (acct.perms || []).indexOf(p) >= 0); }
-  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, delivery: function () { return can('orders'); }, catering: function () { return can('customers') || can('store'); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
+  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, delivery: function () { return can('orders'); }, catering: function () { return can('customers') || can('store'); }, settle: function () { return isOwner() || can('exports'); }, marketing: function () { return can('marketing'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
   function allowed(name) { return TABNEED[name] ? TABNEED[name]() : false; }
-  function firstTab() { var order = ['orders', 'delivery', 'customers', 'catering', 'support', 'menu', 'store', 'settle', 'payments', 'team', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
+  function firstTab() { var order = ['orders', 'delivery', 'customers', 'catering', 'support', 'menu', 'store', 'settle', 'marketing', 'payments', 'team', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
   function applyAccess() {
     Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.hidden = !allowed(b.dataset.tab); });
     var hide = function (id, yes) { var el = $(id); if (el) el.hidden = !!yes; };
@@ -93,6 +94,7 @@
     if (name === 'delivery') dLoad();
     if (name === 'store' && pinMap) setTimeout(function () { pinMap.invalidateSize(); if (pinMarker) pinMap.setView(pinMarker.getLatLng(), 17); }, 80);
     if (name === 'settle' && !stLoaded) { stLoaded = true; stQuick('7'); }
+    if (name === 'marketing' && window.TBBMarketing) window.TBBMarketing.load();
   }
   Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.addEventListener('click', function () { tab(b.dataset.tab); }); });
 
@@ -811,6 +813,7 @@
   boot();
 
   /* ---------- Help requests (website Help & Support) ---------- */
+  window.TBBAdm = { sb: sb, api: function (a, x) { return api(a, x); }, toast: toast, esc: esc, can: can, isOwner: isOwner };
   window.TBBSupport = (function () {
     var TOP = { order: 'My order', payment: 'Payment', account: 'Account / sign-in', points: 'Points / TBB card', feedback: 'Feedback', other: 'Other' };
     function load() {
@@ -882,6 +885,22 @@
     $('tm-done').addEventListener('click', function () { $('tm-result').hidden = true; $('tm-r-pass').textContent = ''; });
   }
   function showSecret(title, email, pass, rider) { $('tm-result').dataset.rider = rider ? '1' : ''; $('tm-r-title').textContent = title; $('tm-r-email').textContent = email; $('tm-r-pass').textContent = pass; $('tm-result').hidden = false; $('tm-result').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  /* Rider photo: shrunk to a 600 px JPEG in the browser, stored in the private 'team' bucket (customers get a 10-minute link). */
+  function shrink(file, max) {
+    return new Promise(function (res, rej) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return rej(new Error('Use a JPG, PNG or WebP photo.'));
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () { var k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(function (b) { b ? res(b) : rej(new Error('Could not read that photo.')); }, 'image/jpeg', 0.85); };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('Could not read that photo.')); };
+      img.src = url;
+    });
+  }
+  function rid() { var a = new Uint8Array(9); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+  function riderPhoto(uid, file) {
+    var path = 'riders/' + uid + '/' + rid() + '.jpg';
+    return shrink(file, 600).then(function (blob) { return sb.storage.from('team').upload(path, blob, { contentType: 'image/jpeg', upsert: false }); })
+      .then(function (r) { if (r.error) throw new Error('Photo upload failed: ' + r.error.message); return path; });
+  }
   function loadTeam() {
     if (!isOwner() || !$('tm-list')) return;
     api('team_list').then(function (d) { if (d.error) { $('tm-list').innerHTML = '<p class="err">' + esc(d.error) + '</p>'; return; } team = d.team || []; drawTeam(); });
@@ -896,7 +915,7 @@
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><strong style="font-size:16px">' + esc(m.name || m.email) + '</strong> <span style="color:#6B5A45;font-size:13px">' + esc(ROLE_NAME[m.role] || m.role) + '</span><div style="font-size:13px;color:#4A3B2C">' + esc(m.email) + ' · ' + seen + '</div></div>' + status + '</div>' +
         '<div>' + chips + '</div>' +
         (owner ? '' : '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn" data-act="edit" type="button">EDIT ACCESS</button><button class="abtn" data-act="reset" type="button">NEW TEMPORARY PASSWORD</button><button class="abtn ghost" data-act="toggle" type="button">' + (m.active === false ? 'SWITCH ON' : 'SWITCH OFF') + '</button><button class="abtn ghost" data-act="remove" type="button" style="color:#8A2A14">REMOVE</button></div>' +
-          '<div class="tm-edit" hidden style="display:flex;flex-direction:column;gap:10px;background:#FBF8F2;border-radius:14px;padding:14px"><div class="grid2"><div class="field"><label>Name</label><input data-f="name" maxlength="60" value="' + esc(m.name || '') + '"></div><div class="field"><label>Role</label><select data-f="role">' + ['manager', 'cashier', 'marketing', 'purchaser', 'custom', 'rider'].map(function (r) { return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_NAME[r] + '</option>'; }).join('') + '</select></div></div><div class="grid2" data-f="riderbox"' + (m.role === 'rider' ? '' : ' hidden') + '><div class="field"><label>Mobile</label><input data-f="phone" type="tel" value="' + esc(m.phone || '') + '"></div><div class="field"><label>Vehicle</label><input data-f="vehicle" maxlength="60" value="' + esc(m.vehicle || '') + '"></div></div><div class="areas" data-f="areas"' + (m.role === 'rider' ? ' hidden' : '') + '></div><div style="display:flex;gap:8px"><button class="abtn primary" data-act="save" type="button">SAVE ACCESS</button><button class="abtn ghost" data-act="cancel" type="button">CANCEL</button></div></div>') +
+          '<div class="tm-edit" hidden style="display:flex;flex-direction:column;gap:10px;background:#FBF8F2;border-radius:14px;padding:14px"><div class="grid2"><div class="field"><label>Name</label><input data-f="name" maxlength="60" value="' + esc(m.name || '') + '"></div><div class="field"><label>Role</label><select data-f="role">' + ['manager', 'cashier', 'marketing', 'purchaser', 'custom', 'rider'].map(function (r) { return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_NAME[r] + '</option>'; }).join('') + '</select></div></div><div class="grid2" data-f="riderbox"' + (m.role === 'rider' ? '' : ' hidden') + '><div class="field"><label>Mobile</label><input data-f="phone" type="tel" value="' + esc(m.phone || '') + '"></div><div class="field"><label>Vehicle</label><input data-f="vehicle" maxlength="60" value="' + esc(m.vehicle || '') + '"></div><div class="field"><label>Motorbike model</label><input data-f="vehicle_model" maxlength="40" placeholder="e.g. Honda Click 125" value="' + esc(m.vehicle_model || '') + '"></div><div class="field"><label>Colour</label><input data-f="vehicle_color" maxlength="30" placeholder="e.g. Red" value="' + esc(m.vehicle_color || '') + '"></div><div class="field"><label>Plate number</label><input data-f="plate" maxlength="12" placeholder="e.g. 123 ABC" value="' + esc(m.plate || '') + '" style="text-transform:uppercase"></div><div class="field"><label>Photo (customers see it during their delivery)</label><input data-f="photo" type="file" accept="image/jpeg,image/png,image/webp">' + (m.photo_path ? '<small style="color:#3F6421">✓ Photo on file. Choose a new one to replace it.</small>' : '') + '</div></div><div class="areas" data-f="areas"' + (m.role === 'rider' ? ' hidden' : '') + '></div><div style="display:flex;gap:8px"><button class="abtn primary" data-act="save" type="button">SAVE ACCESS</button><button class="abtn ghost" data-act="cancel" type="button">CANCEL</button></div></div>') +
         '</div>';
     }).join('') || '<p style="color:#6B5A45">No one yet.</p>';
     Array.prototype.forEach.call($('tm-list').querySelectorAll('.tm-edit'), function (ed) {
@@ -919,8 +938,13 @@
       if (!perms.length) { toast('Tick at least one area, or switch the person off instead.', true); return; }
       b.disabled = true;
       var upd = { user_id: id, name: ed.querySelector('[data-f="name"]').value.trim(), role: rrole, perms: perms };
-      if (rrole === 'rider') { upd.phone = ed.querySelector('[data-f="phone"]').value.trim(); upd.vehicle = ed.querySelector('[data-f="vehicle"]').value.trim(); }
-      api('team_update', upd).then(function (d) { b.disabled = false; done(d, 'Access saved for ' + who + '. It applies right away.'); });
+      var fv = function (k) { return ed.querySelector('[data-f="' + k + '"]').value.trim(); };
+      if (rrole === 'rider') { upd.phone = fv('phone'); upd.vehicle = fv('vehicle'); upd.vehicle_model = fv('vehicle_model'); upd.vehicle_color = fv('vehicle_color'); upd.plate = fv('plate'); }
+      var file = rrole === 'rider' && ed.querySelector('[data-f="photo"]').files[0];
+      (file ? riderPhoto(id, file).then(function (path) { upd.photo_path = path; }) : Promise.resolve())
+        .then(function () { return api('team_update', upd); })
+        .then(function (d) { b.disabled = false; done(d, 'Access saved for ' + who + '. It applies right away.'); })
+        .catch(function (e) { b.disabled = false; toast(e && e.message || 'Photo upload failed. Try again.', true); });
       return;
     }
     if (act === 'toggle') {
@@ -1403,7 +1427,7 @@
     var dist = function (m) { return m == null ? '' : m < 1000 ? m + ' m from store' : (m / 1000).toFixed(1) + ' km from store'; };
     $('d-riders').innerHTML = riders.length ? riders.slice().sort(function (a, b) { return (b.on_duty ? 1 : 0) - (a.on_duty ? 1 : 0); }).map(function (r) {
       var duty = !r.active ? '<span class="pill bad">SWITCHED OFF</span>' : r.on_duty ? '<span class="pill ok">ON DUTY</span>' : '<span class="pill">OFF DUTY</span>';
-      return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid #EFE6D3;font-size:14px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><strong>' + esc(r.name) + '</strong>' + (r.vehicle ? ' · ' + esc(r.vehicle) : '') + '<br><small style="color:#6B5A45">' + esc([dist(r.from_store_m), r.on_duty && r.duty_at ? 'checked in ' + ago(r.duty_at) : '', r.last_location_at ? 'delivery GPS ' + ago(r.last_location_at) : ''].filter(Boolean).join(' · ')) + '</small></span>' +
+      return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid #EFE6D3;font-size:14px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>' + (r.photo_url ? '<img src="' + esc(r.photo_url) + '" alt="" width="36" height="36" style="width:36px;height:36px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px">' : '') + '<strong>' + esc(r.name) + '</strong>' + (r.avg_stars ? ' <span style="color:#A86B12;font-weight:700">★ ' + Number(r.avg_stars).toFixed(1) + '</span> <small style="color:#6B5A45">(' + r.ratings + (r.avg_30d ? ' · last 30 days ★ ' + Number(r.avg_30d).toFixed(1) : '') + ')</small>' : '') + ([r.vehicle_color, r.vehicle_model].filter(Boolean).length ? ' · ' + esc([r.vehicle_color, r.vehicle_model].filter(Boolean).join(' ')) : r.vehicle ? ' · ' + esc(r.vehicle) : '') + (r.plate ? ' · <code>' + esc(r.plate) + '</code>' : '') + '<br><small style="color:#6B5A45">' + esc([dist(r.from_store_m), r.on_duty && r.duty_at ? 'checked in ' + ago(r.duty_at) : '', r.last_location_at ? 'delivery GPS ' + ago(r.last_location_at) : ''].filter(Boolean).join(' · ')) + '</small></span>' +
         '<span style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">' + duty + (r.deliveries ? '<span class="pill wait">' + r.deliveries + ' ACTIVE' + (r.on_the_way ? ' · ' + r.on_the_way + ' ON THE WAY' : '') + '</span>' : '') + '</span></div>' +
         (r.active ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn" data-rcall="' + esc(r.id) + '">📞 CALL IN APP</button><a class="abtn ghost" href="tel:' + esc(r.phone) + '">☎ ' + esc(r.phone || '') + '</a></div>' : '') + '</div>';
     }).join('') : '<p style="color:#6B5A45">No riders yet. ' + (isOwner() ? 'Add one in the Team tab (role: Rider).' : 'Ask the owner to add riders.') + '</p>';
