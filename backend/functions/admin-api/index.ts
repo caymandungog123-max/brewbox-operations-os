@@ -6,6 +6,7 @@ const HWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/hitpay-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
 const SHARED_SANDBOX_PK = "pk-Z0OSzLvIcOI2UIvDhdTGVVfRSSeiGStnceqwUE7n0Ah";
 const SHARED_SANDBOX_SK = "sk-X8qolYjy62kIzEbr0QRK1h4b4KDVHaNcwMYk39jInSl";
+const esc = (t: unknown) => String(t ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[ch]);
 const mask = (k: string | null) => (k ? k.slice(0, 3) + "••••••••" + k.slice(-4) : null);
 
 Deno.serve(async (req) => {
@@ -27,17 +28,20 @@ Deno.serve(async (req) => {
       const PRESETS: Record<string, string[]> = {
         manager: ["orders", "backdate", "menu", "store", "customers", "exports"],
         cashier: ["orders"],
-        marketing: ["customers", "exports"],
+        marketing: ["customers", "exports", "marketing"],
         rider: ["deliver"],
+        purchaser: ["purchasing"],
       };
-      const ALLOWED = ["orders", "backdate", "menu", "customers", "store", "exports"];
+      const ALLOWED = ["orders", "backdate", "menu", "customers", "store", "exports", "purchasing", "purchase_approve", "marketing"];
       // Riders get the delivery portal only; office roles never get the rider permission.
+      // Purchasers get the purchasing page only (buying, suppliers, items). Approving purchases is a separate tick for the Operations Manager.
       const cleanPerms = (role: string, perms: unknown) => {
         if (role === "rider") return ["deliver"];
+        if (role === "purchaser") return ["purchasing"];
         const list = Array.isArray(perms) ? perms.map(String) : PRESETS[role] || [];
         return [...new Set(list.filter((x) => ALLOWED.includes(x)))];
       };
-      const cleanRole = (r: unknown) => (["manager", "cashier", "marketing", "custom", "rider"].includes(String(r)) ? String(r) : "custom");
+      const cleanRole = (r: unknown) => (["manager", "cashier", "marketing", "custom", "rider", "purchaser"].includes(String(r)) ? String(r) : "custom");
       const cleanPhone = (p: unknown) => { const d = String(p ?? "").replace(/[\s-]/g, ""); const n = d.startsWith("+63") ? "0" + d.slice(3) : d; return /^09\d{9}$/.test(n) ? n : null; };
       const tempPass = () => {
         const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
@@ -53,7 +57,7 @@ Deno.serve(async (req) => {
       };
 
       if (b.action === "team_list") {
-        const { data, error } = await db.from("admins").select("user_id,email,name,role,perms,active,must_change_password,created_at,phone,vehicle").order("created_at");
+        const { data, error } = await db.from("admins").select("user_id,email,name,role,perms,active,must_change_password,created_at,phone,vehicle,vehicle_model,vehicle_color,plate,photo_path").order("created_at");
         if (error) throw error;
         const out = [];
         for (const r of data || []) {
@@ -92,6 +96,15 @@ Deno.serve(async (req) => {
         if (typeof b.active === "boolean") upd.active = b.active;
         if (b.phone !== undefined) { const ph = cleanPhone(b.phone); if (b.phone && !ph) return json(req, { error: "Enter a valid PH mobile number, e.g. 0917 123 4567." }, 422); upd.phone = ph; }
         if (b.vehicle !== undefined) upd.vehicle = String(b.vehicle || "").trim().slice(0, 60) || null;
+        // Rider profile shown to customers on a delivery (item 16)
+        if (b.vehicle_model !== undefined) upd.vehicle_model = String(b.vehicle_model || "").trim().slice(0, 40) || null;
+        if (b.vehicle_color !== undefined) upd.vehicle_color = String(b.vehicle_color || "").trim().slice(0, 30) || null;
+        if (b.plate !== undefined) upd.plate = String(b.plate || "").trim().toUpperCase().slice(0, 12) || null;
+        if (b.photo_path !== undefined) {
+          const pp = String(b.photo_path || "");
+          if (pp && !new RegExp("^riders/" + t.user_id + "/[A-Za-z0-9_-]{6,40}\\.(jpg|png|webp)$").test(pp)) return json(req, { error: "That photo upload didn’t finish. Try again." }, 422);
+          upd.photo_path = pp || null;
+        }
         if (role === "rider" && !(upd.phone ?? t.phone)) return json(req, { error: "Riders need a mobile number." }, 422);
         if (role === "rider" && b.active === false) {
           const { count } = await db.from("orders").select("id", { count: "exact", head: true }).eq("rider_id", t.user_id).in("status", ["new", "preparing", "ready"]);
@@ -123,21 +136,82 @@ Deno.serve(async (req) => {
 
 
 
+    /* ---------- marketing: sender address and email campaigns (Phase 4, item 11) ---------- */
+    if (b.action === "marketing_sender" || b.action === "campaign_send") {
+      const canMkt = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("marketing"));
+      if (!canMkt) return json(req, { error: "You don’t have marketing access." }, 403);
+      const { data: ps } = await db.from("payment_settings").select("resend_api_key, marketing_from").eq("id", 1).single();
+      if (b.action === "marketing_sender") {
+        if (b.marketing_from !== undefined) {
+          if (!isOwner) return json(req, { error: "Only the owner can change the sender address." }, 403);
+          const from = String(b.marketing_from || "").trim();
+          if (from && !/^[^<>@\s]{1,60} <[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}>$|^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(from)) return json(req, { error: "Use an address like promos@yourdomain.com or The Brew Box <promos@yourdomain.com>." }, 422);
+          if (/@resend\.dev>?$/i.test(from)) return json(req, { error: "resend.dev addresses only reach your own inbox. Add your domain in Resend and use an address on it." }, 422);
+          const { error } = await db.from("payment_settings").update({ marketing_from: from || null }).eq("id", 1);
+          if (error) throw error;
+          return json(req, { ok: true, has_key: !!ps?.resend_api_key, marketing_from: from || null });
+        }
+        return json(req, { has_key: !!ps?.resend_api_key, marketing_from: ps?.marketing_from || null });
+      }
+      // campaign_send: email only. SMS waits for an SMS provider (the back office shows the count, never a send button).
+      const { data: c } = await db.from("campaigns").select("*").eq("id", String(b.id || "")).maybeSingle();
+      if (!c) return json(req, { error: "That campaign no longer exists." }, 404);
+      if (c.channel !== "email") return json(req, { error: "Text messages start once an SMS provider is connected." }, 409);
+      if (c.status !== "draft") return json(req, { error: "This campaign was already sent." }, 409);
+      if (!ps?.resend_api_key) return json(req, { error: "Paste the Resend API key in Payments → Email first." }, 422);
+      if (!ps?.marketing_from) return json(req, { error: "The owner needs to set a sender address on your own domain first." }, 422);
+      const { data: people, error: pe } = await db.rpc("campaign_recipients", { p_channel: "email", p_aud: c.audience || {} });
+      if (pe) throw pe;
+      const list = (people || []) as { id: string; name: string; email: string }[];
+      if (Number(b.expect) !== list.length) return json(req, { error: `The list changed: it now reaches ${list.length}. Check the count and send again.`, recipients: list.length }, 409);
+      if (!list.length) return json(req, { error: "Nobody matches this audience yet." }, 422);
+      // claim the campaign so a double tap or a second staff member can't send it twice
+      const { data: claimed } = await db.from("campaigns").update({ status: "sending", recipients: list.length, sent_by: u.user.id }).eq("id", c.id).eq("status", "draft").select("id").maybeSingle();
+      if (!claimed) return json(req, { error: "This campaign is already being sent." }, 409);
+      const { data: tok } = await db.from("customers").select("id, unsub_token").in("id", list.map((x) => x.id));
+      const unsub = new Map((tok || []).map((x: any) => [x.id, x.unsub_token]));
+      let promoHtml = "";
+      if (c.promo_id) {
+        const { data: pr } = await db.from("promos").select("title, body, price, was_price, photo_path").eq("id", c.promo_id).maybeSingle();
+        if (pr) {
+          const img = pr.photo_path ? db.storage.from("marketing").getPublicUrl(pr.photo_path).data.publicUrl : "";
+          promoHtml = `<div style="border:1px solid #E8DCC4;border-radius:14px;padding:14px;margin:16px 0">${img ? `<img src="${img}" alt="" style="width:100%;border-radius:10px">` : ""}<h3 style="margin:10px 0 4px">${esc(pr.title)}</h3>${pr.body ? `<p style="margin:0 0 6px">${esc(pr.body)}</p>` : ""}${pr.price != null ? `<p style="margin:0;font-weight:700">₱${pr.price}${pr.was_price ? ` <s style="color:#8a7a66;font-weight:400">₱${pr.was_price}</s>` : ""}</p>` : ""}</div>`;
+        }
+      }
+      const site = "https://thebrewbox.onrender.com";
+      const html = (p: { id: string; name: string }) => `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#2A1F14"><p>Hi ${esc(String(p.name || "").split(" ")[0])},</p>${esc(c.body).replace(/\n/g, "<br>")}${promoHtml}<p><a href="${site}/menu.html" style="background:#182D09;color:#fff;padding:10px 18px;border-radius:999px;text-decoration:none">Order now</a></p><p style="font-size:12px;color:#8a7a66;margin-top:24px">You get this because you said yes to Brew Box promos. <a href="${site}/unsubscribe.html#${unsub.get(p.id) || ""}">Unsubscribe</a></p></div>`;
+      let sent = 0, failed = 0, lastErr = "";
+      for (let i = 0; i < list.length; i += 100) {
+        const batch = list.slice(i, i + 100).map((p) => ({ from: ps.marketing_from, to: [p.email], subject: c.subject || c.name, html: html(p),
+          headers: { "List-Unsubscribe": `<${site}/unsubscribe.html#${unsub.get(p.id) || ""}>` } }));
+        const r = await fetch("https://api.resend.com/emails/batch", { method: "POST", headers: { Authorization: "Bearer " + ps.resend_api_key, "Content-Type": "application/json", "Idempotency-Key": `campaign-${c.id}-${i}` }, body: JSON.stringify(batch) });
+        if (r.ok) sent += batch.length; else { failed += batch.length; lastErr = `${r.status} ${(await r.text()).slice(0, 200)}`; console.error("resend batch", lastErr); }
+      }
+      await db.from("campaigns").update({ status: sent ? "sent" : "failed", sent_count: sent, failed_count: failed, last_error: lastErr || null, sent_at: new Date().toISOString() }).eq("id", c.id);
+      return json(req, { ok: sent > 0, sent, failed, error: sent ? undefined : "Resend refused the send: " + lastErr });
+    }
+
     /* ---------- riders list for assigning deliveries (anyone who manages orders) ---------- */
     if (b.action === "riders") {
       const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
       if (!canWork) return json(req, { error: "You don’t have access to orders." }, 403);
-      const { data: rs } = await db.from("admins").select("user_id, name, phone, vehicle, active, last_seen_at, on_duty, duty_at, duty_lat, duty_lng, call_key").eq("role", "rider").order("name");
+      const { data: rs } = await db.from("admins").select("user_id, name, phone, vehicle, vehicle_model, vehicle_color, plate, photo_path, active, last_seen_at, on_duty, duty_at, duty_lat, duty_lng, call_key").eq("role", "rider").order("name");
+      const { data: kp } = await db.from("rider_ratings").select("rider_id, stars, created_at");
+      const kpi = (id: string) => { const m = (kp || []).filter((x: any) => x.rider_id === id); const r30 = m.filter((x: any) => Date.parse(x.created_at) > Date.now() - 30 * 864e5);
+        const avg = (a: any[]) => (a.length ? Math.round((a.reduce((s, x) => s + x.stars, 0) / a.length) * 10) / 10 : null); return { ratings: m.length, avg_stars: avg(m), avg_30d: avg(r30) }; };
+      const photo = async (p: string | null) => { if (!p) return null; const { data } = await db.storage.from("team").createSignedUrl(p, 3600); return data?.signedUrl || null; };
       const { data: st } = await db.from("store_settings").select("store_lat, store_lng").limit(1).maybeSingle();
       const ids = (rs || []).map((r: any) => r.user_id);
       const { data: act } = ids.length ? await db.from("orders").select("rider_id, ref, out_at").in("rider_id", ids).in("status", ["new", "preparing", "ready"]) : { data: [] };
       const { data: tr } = ids.length ? await db.from("delivery_tracks").select("rider_id, rider_at").in("rider_id", ids).is("ended_at", null) : { data: [] };
+      const photos: Record<string, string | null> = {};
+      for (const r of rs || []) photos[r.user_id] = await photo(r.photo_path);
       return json(req, { riders: (rs || []).map((r: any) => {
         const mine = (act || []).filter((x: any) => x.rider_id === r.user_id);
         const last = (tr || []).filter((x: any) => x.rider_id === r.user_id && x.rider_at).map((x: any) => x.rider_at).sort().pop() || null;
-        return { id: r.user_id, name: r.name, phone: r.phone, vehicle: r.vehicle, active: r.active !== false, deliveries: mine.length, on_the_way: mine.filter((x: any) => x.out_at).length, refs: mine.map((x: any) => x.ref), last_location_at: last,
+        return { id: r.user_id, name: r.name, phone: r.phone, vehicle: r.vehicle, vehicle_model: r.vehicle_model, vehicle_color: r.vehicle_color, plate: r.plate, photo_path: r.photo_path, ...kpi(r.user_id), active: r.active !== false, deliveries: mine.length, on_the_way: mine.filter((x: any) => x.out_at).length, refs: mine.map((x: any) => x.ref), last_location_at: last,
           on_duty: !!r.on_duty && !!r.duty_at && Date.parse(r.duty_at) > Date.now() - 15 * 60e3, duty_at: r.duty_at, call_key: r.active !== false ? r.call_key : null,
-          from_store_m: r.on_duty && r.duty_lat != null && st?.store_lat != null ? Math.round(metres(r.duty_lat, r.duty_lng, st.store_lat, st.store_lng)) : null };
+          photo_url: photos[r.user_id], from_store_m: r.on_duty && r.duty_lat != null && st?.store_lat != null ? Math.round(metres(r.duty_lat, r.duty_lng, st.store_lat, st.store_lng)) : null };
       }) });
     }
 

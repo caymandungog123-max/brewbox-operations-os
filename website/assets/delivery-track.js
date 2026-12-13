@@ -121,11 +121,51 @@
     if (o.status === 'cancelled') { t.textContent = 'Delivery cancelled'; s.textContent = ''; return; }
     if (d.delivered_at) { t.textContent = 'Delivered ✓'; s.textContent = 'At ' + new Date(d.delivered_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '. Enjoy!'; return; }
     if (d.arrived_at) { t.textContent = (r.name || 'Your rider') + ' is here'; s.textContent = 'Your rider has arrived at your location.'; return; }
-    if (d.out_at) { t.textContent = (dist != null && dist <= 300 ? 'Arriving soon' : 'On the way') + (dist != null ? ' · ' + TBBMap.fmtDist(dist) + ' away' : ''); s.textContent = (r.name || 'Your rider') + (r.vehicle ? ' · ' + r.vehicle : '') + (dist == null ? ' · share your location to see the distance' : ''); return; }
+    if (d.out_at) { t.textContent = (dist != null && dist <= 300 ? 'Arriving soon' : 'On the way') + (dist != null ? ' · ' + TBBMap.fmtDist(dist) + ' away' : ''); var bk = [r.color, r.model].filter(Boolean).join(' ') || r.vehicle; s.textContent = (r.name || 'Your rider') + (bk ? ' · ' + bk : '') + (dist == null ? ' · share your location to see the distance' : ''); return; }
     if (r.name) { t.textContent = 'Rider assigned: ' + r.name; s.textContent = (r.vehicle ? r.vehicle + ' · ' : '') + (o.status === 'ready' ? 'Picking up your order now.' : 'Will pick up your order when it’s ready.'); return; }
     t.textContent = o.status === 'ready' ? 'Waiting for a rider' : 'Delivery'; s.textContent = 'To: ' + (d.address || '') + (d.landmark ? ' (' + d.landmark + ')' : '');
   }
 
+  function starText(avg, n) { return avg ? '★ ' + Number(avg).toFixed(1) + ' (' + n + ')' : ''; }
+  function riderCard(r, on) {
+    var c = $('dlv-card'); if (!c) return;
+    c.hidden = !on; if (!on) return;
+    $('dlv-rname').textContent = r.name || 'Your rider';
+    $('dlv-stars').textContent = starText(r.stars, r.ratings || 0);
+    var bike = [r.color, r.model].filter(Boolean).join(' ') || r.vehicle || '';
+    $('dlv-bike').textContent = bike ? '🛵 ' + bike : '';
+    $('dlv-plate').hidden = !r.plate; $('dlv-plate').textContent = r.plate || '';
+    var img = $('dlv-photo');
+    if (r.photo) { if (img.dataset.src !== r.photo.split('?')[0]) { img.dataset.src = r.photo.split('?')[0]; img.src = r.photo; } img.hidden = false; $('dlv-noph').hidden = true; img.alt = 'Photo of ' + (r.name || 'your rider'); }
+    else { img.hidden = true; $('dlv-noph').hidden = false; }
+  }
+  var pick = 0, rateBusy = false;
+  function rateUi(d, r) {
+    var box = $('dlv-rate'), done = $('dlv-rated'); if (!box) return;
+    if (d.my_rating) { box.hidden = true; done.hidden = false; done.textContent = 'You rated ' + (r.name || 'your rider') + ' ' + '★★★★★'.slice(0, d.my_rating) + '. Thank you!'; return; }
+    done.hidden = true; box.hidden = !d.can_rate; if (!d.can_rate) return;
+    $('dlv-rate-h').textContent = 'Rate ' + (r.name || 'your rider');
+    var wrap = $('dlv-rate-stars');
+    if (!wrap.childNodes.length) for (var i = 1; i <= 5; i++) (function (n) {
+      var b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', n + (n === 1 ? ' star' : ' stars'));
+      b.style.cssText = 'border:0;background:none;cursor:pointer;font-size:32px;line-height:1;padding:2px;color:#CDBF9F';
+      b.textContent = '★'; b.onclick = function () { pick = n; paint(); }; wrap.appendChild(b);
+    })(i);
+    paint();
+    $('dlv-rate-send').onclick = sendRating;
+  }
+  function paint() {
+    Array.prototype.forEach.call($('dlv-rate-stars').childNodes, function (b, i) { b.style.color = i < pick ? '#E0A526' : '#CDBF9F'; b.setAttribute('aria-checked', String(i + 1 === pick)); });
+    $('dlv-rate-send').disabled = !pick || rateBusy;
+  }
+  function sendRating() {
+    if (!pick || rateBusy) return; rateBusy = true; paint(); $('dlv-rate-msg').textContent = 'Sending…';
+    post({ action: 'rate_rider', stars: pick, comment: $('dlv-rate-note').value.trim() }).then(function (j) {
+      rateBusy = false;
+      if (j._status >= 400 && !/already/i.test(j.error || '')) { $('dlv-rate-msg').textContent = j.error || 'Could not send. Try again.'; paint(); return; }
+      o.delivery.my_rating = pick; o.delivery.can_rate = false; rateUi(o.delivery, o.delivery.rider || {});
+    }).catch(function () { rateBusy = false; $('dlv-rate-msg').textContent = 'No connection. Try again.'; paint(); });
+  }
   function update(order, r, t) {
     o = order; ref = r; token = t;
     var d = o.delivery; if (!d) return;
@@ -138,6 +178,7 @@
     var riderOn = !!(r2.name && !d.ended);
     $('dlv-rider').hidden = !riderOn;
     if (riderOn) { $('dlv-tel').href = r2.phone ? 'tel:' + r2.phone : '#'; $('dlv-tel').hidden = !r2.phone; $('dlv-call').onclick = function () { if (call && call.supported) call.call(); else if (r2.phone) location.href = 'tel:' + r2.phone; }; $('dlv-chat').onclick = function () { setTo('rider'); }; }
+    riderCard(r2, riderOn); rateUi(d, r2);
     // chat target switch
     $('chat-to').hidden = !riderOn; if (!riderOn && sendTo === 'rider') sendTo = 'store';
     $('chat-title').textContent = riderOn ? 'Messages' : 'Talk to the store'; $('chat-hint').hidden = riderOn;
