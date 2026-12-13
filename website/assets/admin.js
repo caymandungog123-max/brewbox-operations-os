@@ -40,6 +40,7 @@
         if (!r.data) { show('v-login'); $('login-err').textContent = 'This account has no back-office access.'; $('login-err').hidden = false; sb.auth.signOut(); return; }
         if (r.data.active === false) { show('v-login'); $('login-err').textContent = 'This login has been switched off by the owner.'; $('login-err').hidden = false; sb.auth.signOut(); return; }
         if (r.data.role === 'rider') { location.replace('rider.html'); return; } // riders use their own portal
+        if (r.data.role === 'purchaser') { location.replace('purchasing.html'); return; } // purchasers too
         if (r.data.must_change_password) return show('v-pass');
         acct = r.data;
         $('me-email').textContent = me.email; $('me-email-2').textContent = me.email;
@@ -62,10 +63,12 @@
     menu: ['Menu & prices', 'Edit products, prices, sold-out'],
     customers: ['Customers & points', 'Members, points, store visits, points rules'],
     store: ['Store settings', 'Ordering on/off, dine-in, take-out, payment options'],
-    exports: ['CSV exports', 'Download orders and customers']
+    exports: ['CSV exports', 'Download orders and customers'],
+    purchasing: ['Commissary buying', 'Purchase requests, suppliers and items (purchasing page)'],
+    purchase_approve: ['Approve purchases', 'Approve or reject purchase requests (Operations Manager)']
   };
-  var ROLE_NAME = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', marketing: 'Marketing', custom: 'Custom', rider: 'Rider' };
-  var PRESETS = { manager: ['orders', 'backdate', 'menu', 'store', 'customers', 'exports'], cashier: ['orders'], marketing: ['customers', 'exports'], custom: [] };
+  var ROLE_NAME = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', marketing: 'Marketing', custom: 'Custom', rider: 'Rider', purchaser: 'Purchaser' };
+  var PRESETS = { manager: ['orders', 'backdate', 'menu', 'store', 'customers', 'exports'], cashier: ['orders'], marketing: ['customers', 'exports'], purchaser: ['purchasing'], custom: [] };
   function isOwner() { return !!acct && acct.role === 'owner'; }
   function can(p) { return isOwner() || (!!acct && (acct.perms || []).indexOf(p) >= 0); }
   var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, delivery: function () { return can('orders'); }, catering: function () { return can('customers') || can('store'); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
@@ -858,7 +861,7 @@
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><strong style="font-size:16px">' + esc(m.name || m.email) + '</strong> <span style="color:#6B5A45;font-size:13px">' + esc(ROLE_NAME[m.role] || m.role) + '</span><div style="font-size:13px;color:#4A3B2C">' + esc(m.email) + ' · ' + seen + '</div></div>' + status + '</div>' +
         '<div>' + chips + '</div>' +
         (owner ? '' : '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn" data-act="edit" type="button">EDIT ACCESS</button><button class="abtn" data-act="reset" type="button">NEW TEMPORARY PASSWORD</button><button class="abtn ghost" data-act="toggle" type="button">' + (m.active === false ? 'SWITCH ON' : 'SWITCH OFF') + '</button><button class="abtn ghost" data-act="remove" type="button" style="color:#8A2A14">REMOVE</button></div>' +
-          '<div class="tm-edit" hidden style="display:flex;flex-direction:column;gap:10px;background:#FBF8F2;border-radius:14px;padding:14px"><div class="grid2"><div class="field"><label>Name</label><input data-f="name" maxlength="60" value="' + esc(m.name || '') + '"></div><div class="field"><label>Role</label><select data-f="role">' + ['manager', 'cashier', 'marketing', 'custom', 'rider'].map(function (r) { return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_NAME[r] + '</option>'; }).join('') + '</select></div></div><div class="grid2" data-f="riderbox"' + (m.role === 'rider' ? '' : ' hidden') + '><div class="field"><label>Mobile</label><input data-f="phone" type="tel" value="' + esc(m.phone || '') + '"></div><div class="field"><label>Vehicle</label><input data-f="vehicle" maxlength="60" value="' + esc(m.vehicle || '') + '"></div></div><div class="areas" data-f="areas"' + (m.role === 'rider' ? ' hidden' : '') + '></div><div style="display:flex;gap:8px"><button class="abtn primary" data-act="save" type="button">SAVE ACCESS</button><button class="abtn ghost" data-act="cancel" type="button">CANCEL</button></div></div>') +
+          '<div class="tm-edit" hidden style="display:flex;flex-direction:column;gap:10px;background:#FBF8F2;border-radius:14px;padding:14px"><div class="grid2"><div class="field"><label>Name</label><input data-f="name" maxlength="60" value="' + esc(m.name || '') + '"></div><div class="field"><label>Role</label><select data-f="role">' + ['manager', 'cashier', 'marketing', 'purchaser', 'custom', 'rider'].map(function (r) { return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_NAME[r] + '</option>'; }).join('') + '</select></div></div><div class="grid2" data-f="riderbox"' + (m.role === 'rider' ? '' : ' hidden') + '><div class="field"><label>Mobile</label><input data-f="phone" type="tel" value="' + esc(m.phone || '') + '"></div><div class="field"><label>Vehicle</label><input data-f="vehicle" maxlength="60" value="' + esc(m.vehicle || '') + '"></div></div><div class="areas" data-f="areas"' + (m.role === 'rider' ? ' hidden' : '') + '></div><div style="display:flex;gap:8px"><button class="abtn primary" data-act="save" type="button">SAVE ACCESS</button><button class="abtn ghost" data-act="cancel" type="button">CANCEL</button></div></div>') +
         '</div>';
     }).join('') || '<p style="color:#6B5A45">No one yet.</p>';
     Array.prototype.forEach.call($('tm-list').querySelectorAll('.tm-edit'), function (ed) {
