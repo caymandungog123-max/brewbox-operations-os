@@ -249,6 +249,13 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
             <div class="field"><label for="l-welcome">Welcome points on joining</label><input id="l-welcome" type="number" min="0" step="1" placeholder="e.g. 0"></div>
           </div>
           <div class="field"><label for="l-redeem">How points can be used (shown to members)</label><input id="l-redeem" maxlength="200" placeholder="e.g. 100 points = free 12 oz drink"></div>
+          <div id="l-rd-wrap" hidden style="display:flex;flex-direction:column;gap:8px;padding:6px 0 10px">
+            <label class="toggle"><input type="checkbox" id="l-rd-online"><span><strong>Members can use points at online checkout</strong><small>Signed-in members see “Use points” at checkout. Points come off in whole blocks, never more than the food and drinks, and come back if the order is cancelled or refunded.</small></span></label>
+            <div class="grid2">
+              <div class="field"><label for="l-rd-points">Points in one block</label><input id="l-rd-points" type="number" min="1" step="1" placeholder="100"></div>
+              <div class="field"><label for="l-rd-value">Pesos off for one block</label><input id="l-rd-value" type="number" min="0" step="1" placeholder="50"></div>
+            </div>
+          </div>
           <label class="toggle"><input type="checkbox" id="l-popup"><span><strong>Invite visitors to join</strong><small>A small card appears after a few seconds on the website. Visitors can close it.</small></span></label>
           <div class="field"><label for="l-delay">Show the invite after (seconds)</label><input id="l-delay" type="number" min="3" max="60" step="1"></div>
           <h3 style="font-size:19px;padding-top:14px">TBB card levels</h3>
@@ -386,6 +393,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
             <div id="s-pinmap" style="height:240px;border-radius:14px;overflow:hidden;margin-top:6px;background:#E8E3D5"></div>
           </div>
         </div>
+        <label class="toggle" id="s-hitpay-row" hidden><input type="checkbox" id="s-accept_hitpay"><span><strong>Accept online payment through HitPay (GCash · QR Ph · cards)</strong><small>Only works after you save your LIVE HitPay API key and webhook salt in the Payments tab.</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-accept_online"><span><strong>Accept online payment (Maya · QR Ph · cards)</strong><small>Only works after you save your LIVE Maya keys in the Payments tab.</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-accept_gcash"><span><strong>Accept GCash</strong><small>Only works after you save your LIVE Xendit key in the Payments tab.</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-accept_cash"><span><strong>Pay at the counter</strong><small>Customers order now and pay when they get their order.</small></span></label>
@@ -416,6 +424,28 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">SAVE</button><button class="abtn ghost" id="em-test" type="button">SEND A TEST EMAIL</button></div>
           <p id="em-result" style="font-size:14px;font-weight:600" aria-live="polite"></p>
         </form>
+      </div>
+      <div class="card" id="hp-card" hidden style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:28px">HitPay payment portal</h2><span id="hp-mode" class="pill">NOT SET UP</span></div>
+        <p style="color:#4A3B2C;font-size:14px">HitPay is the one online payment step on your website. The customer taps “Pay online”, picks GCash, QR Ph or card on HitPay’s secure page, and the money settles to your HitPay account, then to the bank in your HitPay payout settings. An order counts as paid only after HitPay confirms it to our server.</p>
+        <form id="hp-form" style="display:flex;flex-direction:column;gap:14px">
+          <span class="flabel">Mode</span>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <label class="radio"><input type="radio" name="hpenv" id="hp-env-sand"><span><strong>Sandbox (test)</strong><br><small style="color:#6B5A45">Practice payments. HitPay stays off for customers.</small></span></label>
+            <label class="radio"><input type="radio" name="hpenv" id="hp-env-prod"><span><strong>Production (live)</strong><br><small style="color:#6B5A45">Real payments into your HitPay account.</small></span></label>
+          </div>
+          <div class="field"><label for="hp-key">API key (HitPay dashboard → Settings → API Keys)</label><input id="hp-key" type="password" autocomplete="new-password" spellcheck="false"></div>
+          <div class="field"><label for="hp-salt">Webhook salt (HitPay dashboard → Developers → Webhook Endpoints)</label><input id="hp-salt" type="password" autocomplete="new-password" spellcheck="false"><small style="color:#6B5A45">Both are stored only on our server and never shown again.</small></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">SAVE HITPAY KEYS</button><button class="abtn ghost" id="hp-test" type="button">TEST WITH HITPAY</button></div>
+          <p id="hp-result" style="font-size:14px;color:#3F6421;font-weight:600" aria-live="polite"></p>
+        </form>
+        <div style="border-top:1px solid #EFE6D3;padding-top:14px;font-size:14px"><strong>Webhook URL</strong> (add it in HitPay for the event <em>payment_request.completed</em>): <code id="hp-webhook"></code></div>
+        <ol class="steps">
+          <li>Finish your HitPay account verification. HitPay turns on each payment method (GCash, QR Ph, cards) once it approves your business.</li>
+          <li>In the HitPay <strong>sandbox</strong> dashboard: <strong>Settings → API Keys</strong>, copy the API key. <strong>Developers → Webhook Endpoints</strong>: add the Webhook URL above for <em>payment_request.completed</em>, then copy its salt.</li>
+          <li>Paste both here with <strong>Sandbox</strong> picked, tap <strong>Save</strong>, then <strong>Test</strong>. Try a practice order at <a href="menu.html?test=1" target="_blank">menu.html?test=1</a>.</li>
+          <li>Repeat with your <strong>live</strong> API key and live webhook salt, choose <strong>Production</strong>, then turn on <strong>Accept online payment through HitPay</strong> in Store settings.</li>
+        </ol>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:16px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:28px">Maya payment portal</h2><span id="pay-mode" class="pill"></span></div>
@@ -491,7 +521,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <button class="fchip" data-f="all" aria-pressed="true" type="button">All</button>
           <button class="fchip" data-f="flagged" aria-pressed="false" type="button">Needs attention</button>
           <button class="fchip" data-f="maya" aria-pressed="false" type="button">Maya</button>
-          <button class="fchip" data-f="gcash" aria-pressed="false" type="button">GCash</button>
+          <button class="fchip" data-f="hitpay" aria-pressed="false" type="button">HitPay</button><button class="fchip" data-f="gcash" aria-pressed="false" type="button">GCash</button>
           <button class="fchip" data-f="qr" aria-pressed="false" type="button">InstaPay QR</button>
           <button class="fchip" data-f="cash" aria-pressed="false" type="button">Cash</button>
           <input id="st-search" placeholder="Search order no., reference, name, mobile" style="flex:1;min-width:220px;min-height:36px;border:1px solid #CDBF9F;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px">
@@ -556,6 +586,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612100100"></script>
 <script src="assets/tbbmap.js?v=202612100100"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612122300"></script>
+<script src="assets/admin.js?v=202612131500"></script>
 </body>
 </html>

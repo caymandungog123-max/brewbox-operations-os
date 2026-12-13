@@ -64,6 +64,8 @@ Deno.serve(async (req) => {
           customer: done ? first(o.customer_name) : o.customer_name, phone: done ? null : o.phone, address: done ? null : o.delivery_address, landmark: done ? null : o.delivery_landmark, notes: o.notes,
           items: o.items, total: o.total, delivery_fee: o.delivery_fee, payment_status: o.payment_status, payment_method: o.payment_method, paid_with: o.paid_with,
           collect: o.payment_status === "paid" ? 0 : o.total, cod_collected: o.cod_collected,
+          // cash on delivery: the bill the customer said they will pay with, and the change the rider should carry
+          tendered: o.payment_status === "paid" ? null : (o.cash_tendered ?? null), change: o.payment_status !== "paid" && o.cash_tendered > o.total ? o.cash_tendered - o.total : 0, points_discount: o.points_discount || 0,
           track_key: done ? null : t.track_key, sharing: t.cust_sharing || "none",
           cust: !done && t.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : null,
           messages: done ? [] : (msgs || []).filter((m: any) => m.order_id === o.id).map((m: any) => ({ from: m.sender, body: m.body, at: m.created_at, unread: m.sender === "customer" && !m.read_by_store_at, seen: m.sender === "rider" && !!m.read_by_customer_at })),

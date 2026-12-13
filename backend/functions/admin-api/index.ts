@@ -1,7 +1,8 @@
-import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup } from "./shared.ts";
+import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup, hitpayBase } from "./shared.ts";
 import { pushOrder, pushRider, emailTeam, metres } from "./notify.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
+const HWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/hitpay-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
 const SHARED_SANDBOX_PK = "pk-Z0OSzLvIcOI2UIvDhdTGVVfRSSeiGStnceqwUE7n0Ah";
 const SHARED_SANDBOX_SK = "sk-X8qolYjy62kIzEbr0QRK1h4b4KDVHaNcwMYk39jInSl";
@@ -258,7 +259,9 @@ Deno.serve(async (req) => {
     if (!isOwner) return json(req, { error: "Only the owner can see or change payment settings." }, 403);
     const ps = await paySettings(db);
     const view = (p: typeof ps) => ({ env: p.env, public_key: p.public_key, secret_key_masked: mask(p.secret_key), has_secret: !!p.secret_key, shared_test_keys: p.public_key === SHARED_SANDBOX_PK, webhook_url: WEBHOOK, webhook_registered_at: p.webhook_registered_at,
-      gcash: { secret_masked: mask(p.xendit_secret_key), has_secret: !!p.xendit_secret_key, has_token: !!p.xendit_callback_token, mode: !p.xendit_secret_key ? null : p.xendit_secret_key.startsWith("xnd_production_") ? "live" : "test", webhook_url: XWEBHOOK } });
+      gcash: { secret_masked: mask(p.xendit_secret_key), has_secret: !!p.xendit_secret_key, has_token: !!p.xendit_callback_token, mode: !p.xendit_secret_key ? null : p.xendit_secret_key.startsWith("xnd_production_") ? "live" : "test", webhook_url: XWEBHOOK },
+      // HitPay shows only once the Phase 2 migration has added its columns.
+      hitpay: "hitpay_env" in p ? { env: p.hitpay_env, key_masked: mask(p.hitpay_api_key ?? null), has_key: !!p.hitpay_api_key, has_salt: !!p.hitpay_salt, webhook_url: HWEBHOOK } : null });
 
     if (b.action === "get_payment") return json(req, view(ps));
 
@@ -323,6 +326,33 @@ Deno.serve(async (req) => {
       const live = ps.xendit_secret_key.startsWith("xnd_production_");
       return json(req, { mode: live ? "LIVE" : "TEST", secret_key: r.ok ? "OK" : `Rejected by Xendit (${r.status})`, callback_token: ps.xendit_callback_token ? "Saved" : "Missing — paste it so GCash results can reach you",
         hint: r.ok ? "" : r.status === 401 ? "Xendit doesn’t recognise this key. Copy the SECRET key again from Xendit Dashboard → Settings → API keys (no spaces)." : r.status === 403 ? "The key needs permission to read balance and write money-in. Edit the key’s permissions in Xendit." : "" });
+    }
+
+    if (b.action === "save_hitpay") {
+      if (!("hitpay_env" in ps)) return json(req, { error: "HitPay needs the Phase 2 database update first." }, 409);
+      const env = b.env === "production" ? "production" : "sandbox";
+      const key = String(b.api_key || "").trim(), salt = String(b.salt || "").trim();
+      if (key && !/^[A-Za-z0-9_-]{20,200}$/.test(key)) return json(req, { error: "That doesn’t look like a HitPay API key. Copy it again from HitPay → Settings → API Keys (no spaces)." }, 422);
+      if (salt && !/^[A-Za-z0-9_-]{16,200}$/.test(salt)) return json(req, { error: "That doesn’t look like a webhook salt. Copy it again from HitPay → Developers → Webhook Endpoints." }, 422);
+      if (!key && !ps.hitpay_api_key) return json(req, { error: "Paste your HitPay API key." }, 422);
+      if (env !== ps.hitpay_env && (!key || !salt)) return json(req, { error: `Switching to ${env === "production" ? "live" : "sandbox"}: paste the ${env === "production" ? "live" : "sandbox"} API key and webhook salt together.` }, 422);
+      const upd: Record<string, unknown> = { hitpay_env: env };
+      if (key) upd.hitpay_api_key = key;
+      if (salt) upd.hitpay_salt = salt;
+      if (env === "sandbox") await db.from("store_settings").update({ accept_hitpay: false }).eq("id", 1);
+      const { data, error } = await db.from("payment_settings").update(upd).eq("id", 1).select().single();
+      if (error) throw error;
+      return json(req, view(data));
+    }
+
+    if (b.action === "test_hitpay") {
+      if (!ps.hitpay_api_key) return json(req, { error: "Save your HitPay API key first." }, 422);
+      // Look up a payment request that can't exist: 404 means HitPay accepted the key, 401/403 means it didn't. Nothing is created.
+      const r = await fetch(hitpayBase(ps.hitpay_env) + "/payment-requests/00000000-0000-4000-8000-000000000000", { headers: { "X-BUSINESS-API-KEY": ps.hitpay_api_key, "X-Requested-With": "XMLHttpRequest", Accept: "application/json" } });
+      const ok = r.status === 404 || r.ok;
+      const live = ps.hitpay_env === "production";
+      return json(req, { mode: live ? "LIVE" : "TEST", api_key: ok ? "OK" : `Rejected by HitPay (${r.status})`, salt: ps.hitpay_salt ? "Saved" : "Missing — paste it so payment results can reach you",
+        hint: ok ? "" : (r.status === 401 || r.status === 403) ? `HitPay doesn’t recognise this key on ${live ? "live" : "sandbox"}. Make sure the key and the mode match (sandbox keys only work in Sandbox).` : "" });
     }
 
     if (b.action === "register_webhooks") {

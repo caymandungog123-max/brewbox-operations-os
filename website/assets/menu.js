@@ -255,16 +255,16 @@
   }
   function dxPay() { // the payment one tap uses: your usual if it needs no extra step, else cash on delivery
     var cur = document.querySelector('input[name="pay"]:checked'), v = cur && !cur.closest('label').hidden ? cur.value : '';
-    if ((v === 'online' || v === 'gcash') && $('co-terms').checked) return v;
+    if ((v === 'online' || v === 'gcash' || v === 'hitpay') && $('co-terms').checked) return v;
     return S.accept_cash ? 'cash' : (v && v !== 'qr' && $('co-terms').checked ? v : '');
   }
-  var DXN = { cash: 'Cash on delivery', online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash' };
+  var DXN = { cash: 'Cash on delivery', online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', hitpay: 'Pay online (GCash, QR Ph or card)' };
   function dxSum() {
     if (otype !== 'delivery') return;
     var n = $('co-name').value.trim(), ph = $('co-phone').value.trim(), ad = $('co-addr').value.trim(), pv = dxPay();
     $('dx-sum').innerHTML = '👤 ' + (n && ph ? esc(n) + ' · ' + esc(ph) : '<b style="color:#FFD8A8">Add your name &amp; mobile below once</b>') +
       '<br>📍 ' + (ad ? esc(ad) : 'Your current location (we’ll find you)') +
-      '<br>💵 ' + (pv ? DXN[pv] : '<b style="color:#FFD8A8">Choose how you’ll pay below</b>') + ' · <b>' + peso(drawCart().total + fee()) + '</b>';
+      '<br>💵 ' + (pv ? DXN[pv] : '<b style="color:#FFD8A8">Choose how you’ll pay below</b>') + ' · <b>' + peso(due()) + '</b>';
   }
   function dxMsg(t) { $('dx-msg').hidden = !t; $('dx-msg').textContent = t || ''; }
   ['co-name', 'co-phone', 'co-addr'].forEach(function (id) { $(id).addEventListener('input', dxSum); });
@@ -294,14 +294,56 @@
     });
   });
   function fee() { return otype === 'delivery' ? (Number(S.delivery_fee) || 0) : 0; }
+  /* ---------- points off the bill (item 14): signed-in members, when the store has switched it on ---------- */
+  var PTS = null; // { points, rp, rv } once loaded
+  function ptsBlocks() { if (!PTS || !(PTS.rv > 0)) return 0; return Math.max(0, Math.min(Math.floor(PTS.points / PTS.rp), Math.floor(drawCart().total / PTS.rv))); }
+  function ptsOff() { var b = $('pts-use') && $('pts-use').checked ? ptsBlocks() : 0; return b * (PTS ? PTS.rv : 0); }
+  function due() { return drawCart().total + fee() - ptsOff(); }
+  function loadPts() {
+    var tok = window.TBBClub && window.TBBClub.token(); if (!tok || PTS) return;
+    Promise.all([T.rest('loyalty_settings?select=enabled,redeem_online,redeem_points,redeem_value&id=eq.1'), T.post('member', { action: 'me', token: tok })]).then(function (r) {
+      var ls = r[0] && r[0][0], me = r[1];
+      if (!ls || !ls.enabled || !ls.redeem_online || !(ls.redeem_value > 0) || !me || !me.token) return;
+      PTS = { points: Number(me.points) || 0, rp: Number(ls.redeem_points) || 100, rv: Number(ls.redeem_value) || 0 };
+      if (!co.hidden) { summary(); showQr(); dxSum(); }
+    }).catch(function () {});
+  }
+  function codBox() { // cash on delivery: which bill the customer pays with, so the rider brings change
+    var b = $('cod-box');
+    if (!b) {
+      b = document.createElement('div'); b.id = 'cod-box';
+      b.style.cssText = 'display:flex;flex-direction:column;gap:8px;background:#FFFFFF;border:1px solid #CDBF9F;border-radius:14px;padding:12px 14px';
+      b.innerHTML = '<label for="co-cash" style="font-weight:700;font-size:14px">Paying cash? Tell your rider which bill you’ll use</label>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap" id="cod-chips"><button type="button" class="chip" style="min-height:40px;min-width:0;padding:6px 14px;justify-content:center;font-weight:700" data-v="" aria-pressed="false">Exact amount</button><button type="button" class="chip" style="min-height:40px;min-width:0;padding:6px 14px;justify-content:center;font-weight:700" data-v="500" aria-pressed="false">₱500</button><button type="button" class="chip" style="min-height:40px;min-width:0;padding:6px 14px;justify-content:center;font-weight:700" data-v="1000" aria-pressed="false">₱1,000</button></div>' +
+        '<input id="co-cash" inputmode="numeric" placeholder="Or type the amount, e.g. 1500" style="font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid #CDBF9F">' +
+        '<span id="cod-change" style="font-size:13.5px;color:#3F6421;font-weight:700"></span><span id="e-cash_tendered" hidden style="color:#8A2A14;font-size:13px;font-weight:600"></span>';
+      var anchor = $('pay-cash-row'); anchor.parentNode.insertBefore(b, anchor.nextSibling);
+      b.addEventListener('click', function (e) { var c = e.target.closest('[data-v]'); if (!c) return; $('co-cash').value = c.getAttribute('data-v'); codSync(); });
+      $('co-cash').addEventListener('input', codSync);
+    }
+    var el = document.querySelector('input[name="pay"]:checked');
+    b.hidden = !(otype === 'delivery' && el && el.value === 'cash');
+    codSync();
+  }
+  function codCash() { var v = String(($('co-cash') || {}).value || '').replace(/[^0-9]/g, ''); return v ? parseInt(v, 10) : null; }
+  function codSync() {
+    var c = codCash(), t = due(), out = $('cod-change'); if (!out) return;
+    Array.prototype.forEach.call(document.querySelectorAll('#cod-chips [data-v]'), function (x) { x.setAttribute('aria-pressed', String(String(c == null ? '' : c) === x.getAttribute('data-v'))); });
+    out.textContent = c == null ? 'Your rider will expect the exact amount: ' + peso(t) + '.' : c < t ? '' : c === t ? 'Exact amount. No change needed.' : 'Your rider will bring ' + peso(c - t) + ' change.';
+    err('cash_tendered', c != null && c < t ? 'That’s less than your total of ' + peso(t) + '.' : '');
+  }
+  function kmFrom(lat, lng) { var R = 6371, r = Math.PI / 180, a = Math.sin((lat - S.store_lat) * r / 2), b = Math.sin((lng - S.store_lng) * r / 2); return 2 * R * Math.asin(Math.sqrt(a * a + Math.cos(lat * r) * Math.cos(S.store_lat * r) * b * b)); }
   function summary() {
     var t = drawCart();
     var sum = cart.map(function (c) { var L = lineInfo(c); return '<div style="display: flex; justify-content: space-between; gap: 10px"><span>' + c.qty + ' × ' + esc(L.p.name) + ' <span style="color: #6B5A45">' + esc(L.meta) + '</span></span><span style="font-weight: 700">' + peso(L.total) + '</span></div>'; }).join('');
-    var f = fee();
-    $('co-summary').innerHTML = sum + (otype === 'delivery' ? '<div style="display: flex; justify-content: space-between; gap: 10px"><span>🛵 Delivery fee</span><span style="font-weight: 700">' + (f ? peso(f) : 'Free') + '</span></div>' : '') +
-      '<div style="display: flex; justify-content: space-between; border-top: 1px solid #CDBF9F; padding-top: 8px; margin-top: 4px; font-size: 17px; font-weight: 700"><span>Total</span><span>' + peso(t.total + f) + '</span></div>';
-    $('qr-total').textContent = peso(t.total + f);
-    return t.total + f;
+    var f = fee(), pb = ptsBlocks(), was = $('pts-use') && $('pts-use').checked;
+    var pts = pb > 0 ? '<label style="display:flex;justify-content:space-between;gap:10px;align-items:center;background:#F1EBDD;border-radius:12px;padding:8px 10px;cursor:pointer"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pts-use"' + (was ? ' checked' : '') + ' style="width:20px;height:20px;accent-color:#182D09"><span>★ Use ' + (pb * PTS.rp) + ' of your ' + PTS.points + ' points</span></span><span style="font-weight:700;color:#3F6421">−' + peso(pb * PTS.rv) + '</span></label>' : '';
+    $('co-summary').innerHTML = sum + (otype === 'delivery' ? '<div style="display: flex; justify-content: space-between; gap: 10px"><span>🛵 Delivery fee</span><span style="font-weight: 700">' + (f ? peso(f) : 'Free') + '</span></div>' : '') + pts +
+      '<div style="display: flex; justify-content: space-between; border-top: 1px solid #CDBF9F; padding-top: 8px; margin-top: 4px; font-size: 17px; font-weight: 700"><span>Total</span><span>' + peso(due()) + '</span></div>';
+    if ($('pts-use')) $('pts-use').addEventListener('change', function () { summary(); showQr(); dxSum(); });
+    $('qr-total').textContent = peso(due());
+    codBox();
+    return due();
   }
   function err(k, m) { var e = $('e-' + k); if (e) { e.textContent = m || ''; e.hidden = !m; } }
   function openCheckout() {
@@ -327,6 +369,13 @@
       $('pay-online-row').parentNode.insertBefore(gRow, $('pay-online-row').nextSibling);
     }
     gRow.hidden = !(S.accept_gcash || TEST);
+    var hRow = $('pay-hitpay-row'); // item 17: one HitPay page where the customer picks GCash, QR Ph or card
+    if (!hRow) {
+      hRow = document.createElement('label'); hRow.id = 'pay-hitpay-row'; hRow.className = $('pay-online-row').className; hRow.style.cssText = $('pay-online-row').style.cssText;
+      hRow.innerHTML = '<input type="radio" name="pay" value="hitpay"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 700">Pay online: GCash, QR Ph or card</span><span style="font-size: 13px; color: #6B5A45">Secure payment page by HitPay. Maya and bank apps can pay with QR Ph.</span></span><span class="paybadge">SECURE</span>';
+      $('pay-online-row').parentNode.insertBefore(hRow, $('pay-online-row'));
+    }
+    hRow.hidden = !(S.accept_hitpay || TEST);
     $('ot-dine').hidden = !S.dine_in; $('ot-take').hidden = !S.take_out;
     var meT = ''; try { meT = JSON.parse(localStorage.getItem('tbb_me') || '{}').type || ''; } catch (e) {}
     if (!otype) setType(deliv && meT === 'delivery' ? 'delivery' : S.dine_in ? 'dine_in' : S.take_out ? 'take_out' : 'delivery'); else setType(otype);
@@ -334,7 +383,7 @@
     var radios = document.querySelectorAll('input[name="pay"]');
     var cur = document.querySelector('input[name="pay"]:checked'); if (cur && cur.closest('label').hidden) { cur.checked = false; cur = null; }
     if (!cur) { var first = Array.prototype.filter.call(radios, function (r) { return !r.closest('label').hidden; })[0]; if (first) first.checked = true; }
-    applyPref(!cur); loadPref();
+    applyPref(!cur); loadPref(); loadPts();
     showQr();
     $('co-error').hidden = true;
     try { var me = JSON.parse(localStorage.getItem('tbb_me') || '{}'); if (me.name && !$('co-name').value) $('co-name').value = me.name; if (me.phone && !$('co-phone').value) $('co-phone').value = me.phone; if (me.addr && !$('co-addr').value) $('co-addr').value = me.addr; if (me.landmark && !$('co-landmark').value) $('co-landmark').value = me.landmark; } catch (e) {}
@@ -343,7 +392,7 @@
     if (otype === 'delivery') { $('ot-group').scrollIntoView({ block: 'start' }); $('dx-go').focus({ preventScroll: true }); } else $('co-name').focus();
   }
   var busy = false;
-  var PAY_TERMS = '2026-12-08', PAY_NAMES = { online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', qr: 'our InstaPay QR', cash: 'pay at the counter' };
+  var PAY_TERMS = '2026-12-13', PAY_NAMES = { online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', qr: 'our InstaPay QR', cash: 'pay at the counter', hitpay: 'online payment (GCash, QR Ph or card)' };
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   var payPref = { pay: ls('tbb_pay'), terms: ls('tbb_terms'), terms_at: ls('tbb_terms_at') }, prefAsked = false;
   function loadPref() { // the member's remembered payment type follows them to any phone
@@ -360,7 +409,7 @@
     if (select && r && !r.closest('label').hidden) r.checked = true;
     var ok = r && !r.closest('label').hidden;
     usual.hidden = !ok;
-    if (ok) usual.textContent = '★ Your usual: ' + PAY_NAMES[payPref.pay] + (payPref.pay === 'online' || payPref.pay === 'gcash' ? '. Place order takes you straight to its secure page.' : '.');
+    if (ok) usual.textContent = '★ Your usual: ' + PAY_NAMES[payPref.pay] + (payPref.pay === 'online' || payPref.pay === 'gcash' || payPref.pay === 'hitpay' ? '. Place order takes you straight to its secure page.' : '.');
     if (payPref.terms === PAY_TERMS && !$('co-terms').dataset.touched) {
       $('co-terms').checked = true;
       $('terms-when').textContent = payPref.terms_at ? 'You accepted this on ' + new Date(payPref.terms_at).toLocaleDateString('en-PH', { dateStyle: 'medium' }) + '.' : '';
@@ -369,10 +418,11 @@
   function showQr() {
     var el = document.querySelector('input[name="pay"]:checked'), v = el && el.value;
     $('qr-box').hidden = v !== 'qr';
-    $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr');
+    $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr' || v === 'hitpay');
     if (S.accept_online || TEST) $('pay-online-note').hidden = v !== 'online';
-    var tot = drawCart().total + fee(), btn = $('co-submit');
-    if (!busy) btn.textContent = v === 'online' ? 'PAY ' + peso(tot) + ' WITH MAYA' : v === 'gcash' ? 'PAY ' + peso(tot) + ' WITH GCASH' : 'PLACE ORDER';
+    var tot = due(), btn = $('co-submit');
+    if (!busy) btn.textContent = v === 'online' ? 'PAY ' + peso(tot) + ' WITH MAYA' : v === 'gcash' ? 'PAY ' + peso(tot) + ' WITH GCASH' : v === 'hitpay' ? 'PAY ' + peso(tot) + ' ONLINE' : 'PLACE ORDER';
+    codBox();
   }
   document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') showQr(); });
   function closeCheckout() { co.hidden = true; document.body.classList.remove('modal-open'); }
@@ -413,23 +463,27 @@
     if (otype === 'delivery') {
       var aOk = addr.length >= 5; err('delivery_address', aOk ? '' : 'Type your full address so the rider can find you.'); if (!aOk) ok = false;
       if (S.delivery_min_order && drawCart().total < S.delivery_min_order) { err('order_type', 'Delivery needs a minimum order of ' + peso(S.delivery_min_order) + '.'); ok = false; }
+      if (custLoc && S.delivery_max_km && S.store_lat != null && S.store_lng != null) { var dkm = kmFrom(custLoc.lat, custLoc.lng); if (dkm > Number(S.delivery_max_km)) { err('order_type', 'Your location is about ' + dkm.toFixed(1) + ' km away, and we deliver within ' + S.delivery_max_km + ' km. Please choose take-out.'); ok = false; } }
+      if ($('cod-box') && !$('cod-box').hidden && codCash() != null && codCash() < due()) { err('cash_tendered', 'That’s less than your total of ' + peso(due()) + '.'); ok = false; }
       if (!$('dc-terms').checked) { err('delivery_consent', 'Tick “Accept all” (or the privacy rules) so we can deliver to you.'); ok = false; } else err('delivery_consent', '');
     } else err('delivery_address', '');
     err('payment', payEl ? '' : 'Choose how you’ll pay.'); if (!payEl) ok = false;
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
     if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef); err('pay_ref', rOk ? '' : 'Type the reference number from your payment receipt.'); if (!rOk) ok = false; } else err('pay_ref', '');
-    var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr');
+    var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr' || payEl.value === 'hitpay');
     if (needTerms && !$('co-terms').checked) { err('pay_terms', 'Please tick to accept the Payment Terms & Privacy Policy to pay this way.'); ok = false; } else err('pay_terms', '');
     if (!ok) return;
     ls('tbb_pay', payEl.value); if (needTerms) { ls('tbb_terms', PAY_TERMS); ls('tbb_terms_at', new Date().toISOString()); }
     try { var prev = JSON.parse(localStorage.getItem('tbb_me') || '{}'); prev.name = name; prev.phone = phone; prev.type = otype; if (otype === 'delivery') { prev.addr = addr; prev.landmark = $('co-landmark').value.trim(); } localStorage.setItem('tbb_me', JSON.stringify(prev)); } catch (e) {}
-    busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : payEl.value === 'gcash' ? 'OPENING GCASH…' : 'PLACING ORDER…';
+    busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : payEl.value === 'gcash' ? 'OPENING GCASH…' : payEl.value === 'hitpay' ? 'OPENING PAYMENT PAGE…' : 'PLACING ORDER…';
     $('co-error').hidden = true;
     T.post('place-order', {
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: withBeans($('co-notes').value.trim()),
       delivery_address: otype === 'delivery' ? addr : undefined, delivery_landmark: otype === 'delivery' ? $('co-landmark').value.trim() : undefined, delivery_fee: otype === 'delivery' ? fee() : undefined,
       delivery_consent: otype === 'delivery' && $('dc-terms').checked ? DTERMS : undefined, share_location: otype === 'delivery' && $('dc-loc').checked, cust_loc: otype === 'delivery' && $('dc-loc').checked ? custLoc : undefined,
-      payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
+      payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined,
+      cash_tendered: otype === 'delivery' && payEl.value === 'cash' && codCash() != null ? codCash() : undefined,
+      redeem_blocks: ptsOff() ? ptsBlocks() : undefined, points_discount: ptsOff() || undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
     }).then(function (r) {
       if (r.redirectUrl || r.next) {
         try { localStorage.setItem('tbb_last_order', JSON.stringify({ ref: r.ref, token: r.token })); } catch (e) {}

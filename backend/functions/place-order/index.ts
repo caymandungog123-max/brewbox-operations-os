@@ -1,4 +1,11 @@
-import { admin, json, cors, siteFor, paySettings, createCheckout, createGcash, xenditTest } from "./shared.ts";
+import { admin, json, cors, siteFor, paySettings, createCheckout, createGcash, createHitpay, xenditTest } from "./shared.ts";
+
+// Straight-line distance in km (for the delivery area; no routing service, so it is a little shorter than the road).
+function km(aLat: number, aLng: number, bLat: number, bLng: number) {
+  const R = 6371, r = Math.PI / 180, dLat = (bLat - aLat) * r, dLng = (bLng - aLng) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 
 function manilaYmd() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
@@ -9,7 +16,7 @@ function rand(n: number) {
   return Array.from(b, (x) => a[x % a.length]).join("");
 }
 // Current Payment Terms & Privacy version (website/payments.html). Bump both together when the text changes.
-const PAY_TERMS = "2026-12-08";
+const PAY_TERMS = "2026-12-13";
 const DELIVERY_TERMS = "dlv-2026-12-10"; // delivery privacy + live location + Google Maps navigation consent
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
 
@@ -32,7 +39,7 @@ Deno.serve(async (req) => {
     const delivery_fee = order_type === "delivery" ? Math.max(0, Math.round(Number(st.delivery_fee) || 0)) : 0;
     const table_no = order_type === "dine_in" ? clean(b.table_no, 10) || null : null;
     const notes = clean(b.notes, 300) || null;
-    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : "";
+    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : b.payment === "hitpay" ? "hitpay" : "";
     const pay_ref = payment === "qr" ? clean(b.pay_ref, 40).replace(/\s+/g, "") : null;
     const errs: Record<string, string> = {};
     if (name.length < 2) errs.name = "Please enter your name.";
@@ -49,7 +56,19 @@ Deno.serve(async (req) => {
       ? { lat: +cl.lat, lng: +cl.lng, acc: Number.isFinite(+cl.acc) ? Math.min(100000, Math.max(0, Math.round(+cl.acc))) : null } : null;
     if (!payment) errs.payment = "Choose how you’ll pay.";
     if (payment === "qr" && !/^[A-Za-z0-9-]{6,30}$/.test(pay_ref || "")) errs.pay_ref = "Type the reference number from your payment receipt.";
-    const needsTerms = payment === "online" || payment === "gcash" || payment === "qr";
+    // Cash on delivery: the bill the customer will hand the rider (blank = exact amount), so the rider brings change.
+    let cash_tendered: number | null = null;
+    if (order_type === "delivery" && payment === "cash" && b.cash_tendered != null && String(b.cash_tendered).trim() !== "") {
+      const c = Number(String(b.cash_tendered).replace(/[^0-9.]/g, ""));
+      if (!Number.isFinite(c) || c <= 0 || c > 100000) errs.cash_tendered = "Type the amount you’ll pay with, e.g. 1000.";
+      else cash_tendered = Math.round(c);
+    }
+    // Delivery area: when the customer shared their location and the store set a limit, check the distance.
+    if (order_type === "delivery" && custLoc && st.delivery_max_km && st.store_lat != null && st.store_lng != null) {
+      const d = km(st.store_lat, st.store_lng, custLoc.lat, custLoc.lng);
+      if (d > Number(st.delivery_max_km)) errs.order_type = `Your location is about ${d.toFixed(1)} km away, and we deliver within ${st.delivery_max_km} km. Please choose take-out.`;
+    }
+    const needsTerms = payment === "online" || payment === "gcash" || payment === "qr" || payment === "hitpay";
     if (needsTerms && b.pay_terms !== PAY_TERMS) errs.pay_terms = "Please read and accept the Payment Terms & Privacy Policy to pay this way.";
     if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
 
@@ -64,6 +83,10 @@ Deno.serve(async (req) => {
     if (payment === "gcash" && !ps.xendit_secret_key) return json(req, { error: "GCash isn’t set up yet. Please choose another way to pay." }, 409);
     if (payment === "gcash" && !st.accept_gcash && !(gTest && b.test === true))
       return json(req, { error: "GCash isn’t switched on yet. Please choose another way to pay." }, 409);
+    const hTest = ps.hitpay_env !== "production";
+    if (payment === "hitpay" && !ps.hitpay_api_key) return json(req, { error: "Online payment isn’t set up yet. Please choose another way to pay." }, 409);
+    if (payment === "hitpay" && !st.accept_hitpay && !(hTest && b.test === true))
+      return json(req, { error: "Online payment isn’t switched on yet. Please choose another way to pay." }, 409);
 
     const items = Array.isArray(b.items) ? b.items.slice(0, 40) : [];
     if (!items.length) return json(req, { error: "Your cart is empty." }, 422);
@@ -93,7 +116,7 @@ Deno.serve(async (req) => {
     if (order_type === "delivery" && st.delivery_min_order && subtotal < st.delivery_min_order) return json(req, { error: `Delivery needs a minimum order of ₱${st.delivery_min_order}.`, fields: { order_type: `Minimum order for delivery is ₱${st.delivery_min_order}.` } }, 422);
     // The fee always comes from Store settings; if it changed while the customer was checking out, ask them to look again.
     if (order_type === "delivery" && b.delivery_fee != null && Number(b.delivery_fee) !== delivery_fee) return json(req, { error: `The delivery fee is now ₱${delivery_fee}. Please check your total and place the order again.` }, 409);
-    const total = subtotal + delivery_fee;
+    let total = subtotal + delivery_fee;
     // Link to a Brew Box Club member: their private token first, then their mobile number.
     let customer_id: string | null = null, byToken = false;
     const p09 = ph.startsWith("+63") ? "0" + ph.slice(3) : ph;
@@ -108,15 +131,41 @@ Deno.serve(async (req) => {
     }
     if (!customer_id) { const { data: m } = await db.from("customers").select("id").eq("phone", p09).maybeSingle(); customer_id = m?.id ?? null; }
     const ref = "TBB-" + manilaYmd() + "-" + rand(4);
+    // Points off the bill (wish list item 14): only the signed-in member, only when the store switched it on.
+    // Points come off in whole blocks (e.g. 100 points = ₱50) and never more than the food and drinks.
+    let points_redeemed = 0, points_discount = 0;
+    const blocks = Math.max(0, Math.min(1000, parseInt(b.redeem_blocks) || 0));
+    if (blocks > 0) {
+      const { data: ls } = await db.from("loyalty_settings").select("enabled, redeem_online, redeem_points, redeem_value").eq("id", 1).single();
+      if (!ls?.enabled || !ls?.redeem_online || !(ls.redeem_value > 0)) return json(req, { error: "Using points online isn’t switched on right now. Please place the order without points." }, 409);
+      if (!customer_id || !byToken) return json(req, { error: "Sign in to your Brew Box Club card on this phone to use points." }, 409);
+      const { data: cu } = await db.from("customers").select("points").eq("id", customer_id).single();
+      const maxBlocks = Math.min(Math.floor((cu?.points || 0) / ls.redeem_points), Math.floor(subtotal / ls.redeem_value));
+      if (blocks > maxBlocks) return json(req, { error: "You don’t have enough points for that. Please check and place the order again." }, 409);
+      points_redeemed = blocks * ls.redeem_points; points_discount = blocks * ls.redeem_value;
+      if (b.points_discount != null && Number(b.points_discount) !== points_discount) return json(req, { error: `Your points are now worth ₱${points_discount} off. Please check your total and place the order again.` }, 409);
+      // Take the points first: the ledger refuses to go below zero, so two orders at once can’t spend the same points.
+      const { error: le } = await db.from("points_ledger").insert({ customer_id, delta: -points_redeemed, reason: "Used on order " + ref, order_ref: ref });
+      if (le) return json(req, { error: "You don’t have enough points for that. Please check and place the order again." }, 409);
+      total -= points_discount;
+    }
+    if (total < 1 && payment !== "cash" && payment !== "qr") {
+      if (points_redeemed) await db.from("points_ledger").insert({ customer_id, delta: points_redeemed, reason: "Points returned: order " + ref + " was not saved", order_ref: ref });
+      return json(req, { error: "Your points cover the whole order, so there’s nothing to pay online. Please choose pay at the counter." }, 422);
+    }
     const { data: order, error: oe } = await db.from("orders").insert({
       ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total, delivery_address, delivery_landmark, delivery_fee,
+      points_redeemed, points_discount, cash_tendered,
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
-      payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
+      payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : payment === "hitpay" ? "hitpay" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
       ...(payment === "qr" ? { paid_with: "qrph", pay_ref } : {}),
       ...(order_type === "delivery" ? { delivery_consent_at: new Date().toISOString(), delivery_consent_v: DELIVERY_TERMS } : {}),
-      ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : testMode && payment === "online", customer_id,
+      ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : payment === "hitpay" ? hTest : testMode && payment === "online", customer_id,
     }).select("id, ref, access_token").single();
-    if (oe || !order) throw new Error("Could not save order: " + (oe?.message || ""));
+    if (oe || !order) {
+      if (points_redeemed) await db.from("points_ledger").insert({ customer_id, delta: points_redeemed, reason: "Points returned: order " + ref + " was not saved", order_ref: ref });
+      throw new Error("Could not save order: " + (oe?.message || ""));
+    }
     if (custLoc) { // first position for the rider, straight from checkout (wiped automatically when the delivery ends)
       await db.from("delivery_tracks").update({ cust_lat: custLoc.lat, cust_lng: custLoc.lng, cust_acc: custLoc.acc, cust_at: new Date().toISOString(), cust_sharing: "sharing" }).eq("order_id", order.id);
       await db.from("delivery_events").insert({ order_id: order.id, actor: "customer", kind: "location_shared", meta: { at: "checkout", consent: DELIVERY_TERMS } });
@@ -134,7 +183,7 @@ Deno.serve(async (req) => {
 
     const { data: full } = await db.from("orders").select("*").eq("ref", ref).single();
     try {
-      const co = payment === "gcash" ? await createGcash(db, full, site) : await createCheckout(db, full, site);
+      const co = payment === "gcash" ? await createGcash(db, full, site) : payment === "hitpay" ? await createHitpay(db, full, site) : await createCheckout(db, full, site);
       return json(req, { ref, token: order.access_token, redirectUrl: co.redirectUrl, test: co.test });
     } catch (e) {
       await db.from("orders").update({ payment_status: "failed", maya_error: "Checkout could not be opened" }).eq("ref", ref);
