@@ -28,15 +28,18 @@ Deno.serve(async (req) => {
         cashier: ["orders"],
         marketing: ["customers", "exports"],
         rider: ["deliver"],
+        purchaser: ["purchasing"],
       };
-      const ALLOWED = ["orders", "backdate", "menu", "customers", "store", "exports"];
+      const ALLOWED = ["orders", "backdate", "menu", "customers", "store", "exports", "purchasing", "purchase_approve"];
       // Riders get the delivery portal only; office roles never get the rider permission.
+      // Purchasers get the purchasing page only (buying, suppliers, items). Approving purchases is a separate tick for the Operations Manager.
       const cleanPerms = (role: string, perms: unknown) => {
         if (role === "rider") return ["deliver"];
+        if (role === "purchaser") return ["purchasing"];
         const list = Array.isArray(perms) ? perms.map(String) : PRESETS[role] || [];
         return [...new Set(list.filter((x) => ALLOWED.includes(x)))];
       };
-      const cleanRole = (r: unknown) => (["manager", "cashier", "marketing", "custom", "rider"].includes(String(r)) ? String(r) : "custom");
+      const cleanRole = (r: unknown) => (["manager", "cashier", "marketing", "custom", "rider", "purchaser"].includes(String(r)) ? String(r) : "custom");
       const cleanPhone = (p: unknown) => { const d = String(p ?? "").replace(/[\s-]/g, ""); const n = d.startsWith("+63") ? "0" + d.slice(3) : d; return /^09\d{9}$/.test(n) ? n : null; };
       const tempPass = () => {
         const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
