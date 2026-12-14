@@ -253,9 +253,12 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <div class="field"><label for="l-delay">Show the invite after (seconds)</label><input id="l-delay" type="number" min="3" max="60" step="1"></div>
           <h3 style="font-size:19px;padding-top:14px">TBB card levels</h3>
           <p style="font-size:13px;color:#6B5A45">You choose each member’s level in their profile below. Write what each level gets; members see it on their TBB card. Nothing is discounted automatically.</p>
-          <div class="field"><label for="l-silver">Silver — what members get</label><input id="l-silver" maxlength="300" placeholder="e.g. 5% off drinks"></div>
-          <div class="field"><label for="l-gold">Gold — what members get</label><input id="l-gold" maxlength="300" placeholder="e.g. 10% off drinks, free birthday drink"></div>
-          <div class="field"><label for="l-platinum">Platinum — what members get</label><input id="l-platinum" maxlength="300" placeholder="e.g. 15% off, priority pickup"></div>
+          <div style="display:grid;grid-template-columns:1fr;gap:10px;background:#FBF8F2;border-radius:14px;padding:12px">
+            <strong style="font-size:14px">Privilege Club tiers <span style="font-weight:500;color:#6B5A45">(spend over the last <input id="l-window" type="number" min="1" max="24" step="1" style="width:56px"> months)</span></strong>
+            <div class="field"><label for="l-silver">Silver — free on joining · points ×<input id="l-silver-mult" type="number" min="1" max="5" step="0.05" style="width:70px"></label><textarea id="l-silver" maxlength="600" rows="3" placeholder="One benefit per line, e.g.&#10;Birthday month: free drink upgrade&#10;Member-only promos"></textarea></div>
+            <div class="field"><label for="l-gold">Gold — from ₱<input id="l-gold-min" type="number" min="1" step="500" style="width:100px"> spend · points ×<input id="l-gold-mult" type="number" min="1" max="5" step="0.05" style="width:70px"></label><textarea id="l-gold" maxlength="600" rows="3" placeholder="One benefit per line"></textarea></div>
+            <div class="field"><label for="l-platinum">Platinum — from ₱<input id="l-platinum-min" type="number" min="1" step="500" style="width:100px"> spend · points ×<input id="l-platinum-mult" type="number" min="1" max="5" step="0.05" style="width:70px"></label><textarea id="l-platinum" maxlength="600" rows="3" placeholder="One benefit per line"></textarea></div>
+          </div>
           <div class="field"><label for="l-family">Family members per card</label><input id="l-family" type="number" min="0" max="10" step="1"></div>
           <div style="padding-top:12px"><button class="btn" type="submit">SAVE PROGRAM</button></div>
           <p id="l-note" style="font-size:13px;color:#7A4A12"></p>
@@ -556,6 +559,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612140900"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612140900"></script>
+<script src="assets/admin.js?v=202612140930"></script>
 </body>
 </html>

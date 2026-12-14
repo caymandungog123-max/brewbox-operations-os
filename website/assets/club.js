@@ -110,7 +110,7 @@
     hello(r);
   }
   /* Front page: greet the signed-in member by name (once per visit) */
-  function isHome() { return /(^\/$|index\.html$)/.test(location.pathname); }
+  function isHome() { return /(^\/$|index\.html$|app\.html$|menu\.html$)/.test(location.pathname); }
   function bar(html) {
     if (!isHome() || document.querySelector('.club-hello')) return null;
     var b = document.createElement('div'); b.className = 'club-hello'; b.setAttribute('role', 'status');
@@ -121,7 +121,7 @@
   }
   function hello(r) {
     try { if (sessionStorage.getItem('tbb_hello')) return; } catch (e) {}
-    var hr = new Date(Date.now() + 8 * 3600e3).getUTCHours(), g = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+    var hr = new Date(Date.now() + 8 * 3600e3).getUTCHours(), g = hr < 12 ? 'Maayong buntag' : hr < 18 ? 'Maayong hapon' : 'Maayong gabii';
     bar('<span><strong>' + g + ', ' + esc(r.first_name || String(r.name || '').split(' ')[0]) + '!</strong> ' + (r.tier_label ? esc(r.tier_label) + ' member · ' : '') + (r.points || 0) + ' points on your TBB card.</span>' +
       '<span style="display:flex;gap:8px;flex-wrap:wrap"><a class="club-btn" href="menu.html" style="background:#182D09;color:#F5EEDF;text-decoration:none;display:inline-flex;align-items:center;min-height:40px">ORDER</a><a class="club-btn" href="account.html" style="background:transparent;color:#182D09;box-shadow:inset 0 0 0 1px #182D09;text-decoration:none;display:inline-flex;align-items:center;min-height:40px">MY CARD</a></span>');
   }

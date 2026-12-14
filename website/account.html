@@ -159,6 +159,20 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
           </div>
           <div class="bc" id="a-bc" style="display: flex; flex-direction: column; align-items: center; gap: 2px; background: #fff; border-radius: 14px; padding: 10px 12px 6px; max-width: 440px; color: #182D09; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: .14em"></div>
           <p id="a-benefits" hidden style="background: rgba(245,238,223,.1); border-radius: 14px; padding: 12px 14px; font-size: 14.5px"></p>
+          <section id="a-club" hidden aria-label="Privilege Club membership" style="background: rgba(245,238,223,.08); border: 1px solid rgba(217,191,143,.45); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 440px">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><span style="font-size: 11px; font-weight: 800; letter-spacing: .22em; color: #D9BF8F">THE BREW BOX PRIVILEGE CLUB</span><span id="ac-tier" style="font-size: 12px; font-weight: 800; letter-spacing: .12em; border-radius: 999px; padding: 5px 12px"></span></div>
+            <div id="ac-motto" style="font-family: 'Fraunces', Georgia, serif; font-size: 19px; color: #F5EEDF"></div>
+            <div style="display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap"><div><div style="font-size: 11px; letter-spacing: .14em; color: #C9D9A8">AVAILABLE REWARDS</div><div id="ac-worth" style="font-weight: 800; font-size: 17px; color: #F5EEDF"></div></div><div style="text-align: right"><div style="font-size: 11px; letter-spacing: .14em; color: #C9D9A8">POINTS MULTIPLIER</div><div id="ac-mult" style="font-weight: 800; font-size: 17px; color: #F5EEDF"></div></div></div>
+            <div id="ac-prog-wrap">
+              <div style="display: flex; justify-content: space-between; font-size: 13px; color: #E8DFC9"><span id="ac-prog-l"></span><span id="ac-prog-pct" style="font-weight: 800"></span></div>
+              <div role="progressbar" id="ac-bar" aria-valuemin="0" aria-valuemax="100" style="height: 10px; border-radius: 999px; background: rgba(245,238,223,.15); overflow: hidden; margin-top: 6px"><div id="ac-fill" style="height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #C9A45C, #F2D9A6); transition: width .8s ease"></div></div>
+              <div id="ac-gap" style="font-size: 13px; color: #E8DFC9; margin-top: 6px"></div>
+            </div>
+            <div id="ac-down" hidden style="background: #4A2A12; color: #FFD8A8; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 700"></div>
+            <div><div style="font-size: 11px; font-weight: 800; letter-spacing: .14em; color: #C9D9A8; margin-bottom: 6px">YOUR PRIVILEGES</div><ul id="ac-ben" style="margin: 0; padding-left: 18px; color: #F5EEDF; font-size: 14.5px; line-height: 1.6"></ul></div>
+            <button type="button" id="ac-qr-btn" style="min-height: 44px; border-radius: 999px; border: 1px solid #D9BF8F; background: none; color: #F5EEDF; font: 800 13px Manrope, system-ui, sans-serif; letter-spacing: .08em; cursor: pointer">SHOW MY QR CARD</button>
+            <div id="ac-qr" hidden style="background: #fff; border-radius: 14px; padding: 14px; display: grid; place-items: center; gap: 6px; color: #182D09; text-align: center"></div>
+          </section>
         </div>
         <div class="acard">
           <p id="a-how" style="color: #4A3B2C"></p>
@@ -202,9 +216,10 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
   </footer>
 </div>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/club.js?v=202612071640"></script>
+<script src="assets/club.js?v=202612140930"></script>
 <script src="assets/passkey.js?v=202612071640"></script>
 <script src="assets/app.js?v=202612091700"></script>
-<script src="assets/account.js?v=202612071640"></script>
+<script src="assets/vendor/qrcode.js?v=1.4.4"></script>
+<script src="assets/account.js?v=202612140930"></script>
 </body>
 </html>

@@ -537,7 +537,8 @@
     $('l-welcome').value = loy.welcome_points == null ? '' : loy.welcome_points;
     $('l-redeem').value = loy.redeem_note || '';
     $('l-popup').checked = loy.popup_enabled; $('l-delay').value = loy.popup_delay_s;
-    var tiers = loy.tiers || {}; ['silver', 'gold', 'platinum'].forEach(function (k) { $('l-' + k).value = (tiers[k] && tiers[k].benefits) || ''; });
+    var tiers = loy.tiers || {}; ['silver', 'gold', 'platinum'].forEach(function (k) { var t = tiers[k] || {}; $('l-' + k).value = t.benefits || ''; $('l-' + k + '-mult').value = t.multiplier || 1; if ($('l-' + k + '-min')) $('l-' + k + '-min').value = t.min_spend || ''; });
+    $('l-window').value = loy.tier_window_months || 10;
     $('l-family').value = loy.max_family == null ? 3 : loy.max_family;
     $('l-note').textContent = loy.enabled ? '' : 'Points are OFF until you set your rule and switch them on. Members can still join.';
   }
@@ -545,11 +546,14 @@
     e.preventDefault();
     var pesos = parseInt($('l-pesos').value, 10), welcome = $('l-welcome').value === '' ? null : parseInt($('l-welcome').value, 10);
     if ($('l-enabled').checked && !(pesos >= 1)) { toast('Set how many pesos earn 1 point before switching points on.', true); return; }
+    if ((parseInt($('l-platinum-min').value, 10) || 0) <= (parseInt($('l-gold-min').value, 10) || 0)) { toast('Platinum must need more spend than Gold.', true); return; }
     sb.from('loyalty_settings').update({
       enabled: $('l-enabled').checked, points_per_peso: pesos >= 1 ? 1 / pesos : null, welcome_points: welcome,
       redeem_note: $('l-redeem').value.trim() || null, popup_enabled: $('l-popup').checked,
       popup_delay_s: Math.min(60, Math.max(3, parseInt($('l-delay').value, 10) || 8)), updated_at: new Date().toISOString(),
-      tiers: ['silver', 'gold', 'platinum'].reduce(function (o, k) { o[k] = { label: k.charAt(0).toUpperCase() + k.slice(1), benefits: $('l-' + k).value.trim() }; return o; }, {}),
+      // keep every tier setting (spend threshold, multiplier) — never drop fields the form doesn't show
+      tiers: ['silver', 'gold', 'platinum'].reduce(function (o, k) { var t = Object.assign({}, (loy.tiers || {})[k]); t.label = t.label || k.charAt(0).toUpperCase() + k.slice(1); t.benefits = $('l-' + k).value.trim(); t.multiplier = Math.min(5, Math.max(1, parseFloat($('l-' + k + '-mult').value) || 1)); t.min_spend = k === 'silver' ? 0 : Math.max(1, parseInt($('l-' + k + '-min').value, 10) || t.min_spend || 0); o[k] = t; return o; }, {}),
+      tier_window_months: Math.min(24, Math.max(1, parseInt($('l-window').value, 10) || 10)), peso_per_point: pesos >= 1 ? pesos : loy.peso_per_point,
       max_family: Math.min(10, Math.max(0, parseInt($('l-family').value, 10) || 0))
     }).eq('id', 1).select().single().then(function (r) {
       if (r.error) { toast(r.error.message, true); return; }

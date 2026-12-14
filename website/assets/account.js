@@ -19,7 +19,39 @@
     codes.forEach(function (c) { var p = C128[c]; for (var j = 0; j < p.length; j++) { var w = +p[j]; if (j % 2 === 0) bars += '<rect x="' + x + '" y="0" width="' + w + '" height="40"/>'; x += w; } });
     return '<svg viewBox="0 0 ' + (x + 10) + ' 40" preserveAspectRatio="none" role="img" aria-label="Barcode ' + esc(text) + '" style="width:100%;height:52px">' + bars + '</svg>';
   }
-  function greet() { var h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); return h < 12 ? 'GOOD MORNING' : h < 18 ? 'GOOD AFTERNOON' : 'GOOD EVENING'; }
+  function greet() { var h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); return h < 12 ? 'MAAYONG BUNTAG' : h < 18 ? 'MAAYONG HAPON' : 'MAAYONG GABII'; }
+  var TIERS = { silver: ['Discover the Experience', '#C9CED6', '#1E2430'], gold: ['Enjoy the Privilege', '#E2C27A', '#2A1E05'], platinum: ['Experience Exclusivity', '#E8E4DC', '#1A1A1A'] };
+  function club(r) {
+    var c = r.club, box = $('a-club');
+    box.hidden = !(c && c.enabled); if (box.hidden) return;
+    $('a-benefits').hidden = true;
+    var t = TIERS[c.tier] || TIERS.silver, peso = function (n) { return '₱' + Number(n || 0).toLocaleString('en-PH'); };
+    $('ac-tier').textContent = String(c.label || c.tier).toUpperCase(); $('ac-tier').style.background = t[1]; $('ac-tier').style.color = t[2];
+    $('ac-motto').textContent = (c.label || '') + ' — ' + t[0];
+    $('ac-worth').textContent = Number(r.points || 0).toLocaleString('en-PH') + ' pts · ' + peso(c.points_value);
+    $('ac-mult').textContent = (c.multiplier || 1) + '×';
+    if (c.next_tier) {
+      $('ac-prog-wrap').hidden = false;
+      $('ac-prog-l').textContent = 'Progress to ' + c.next_label + ': ' + peso(c.rolling_spend) + ' / ' + peso(c.next_min_spend);
+      $('ac-prog-pct').textContent = (c.progress_pct || 0) + '%';
+      $('ac-bar').setAttribute('aria-valuenow', c.progress_pct || 0);
+      setTimeout(function () { $('ac-fill').style.width = Math.min(100, c.progress_pct || 0) + '%'; }, 60);
+      $('ac-gap').textContent = 'Spend another ' + peso(c.gap) + ' in eligible purchases within ' + c.window_months + ' months to unlock ' + c.next_label + '.';
+    } else {
+      $('ac-prog-l').textContent = 'You’re at our highest tier'; $('ac-prog-pct').textContent = '★'; $('ac-fill').style.width = '100%';
+      $('ac-gap').textContent = 'Keep ' + peso(c.rolling_spend) + ' of spend in the last ' + c.window_months + ' months to stay Platinum.';
+    }
+    $('ac-down').hidden = !c.down_at;
+    if (c.down_at) $('ac-down').textContent = 'Heads up: your tier moves to ' + String(c.down_to || '').replace(/^./, function (x) { return x.toUpperCase(); }) + ' on ' + new Date(c.down_at).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' }) + ' unless your spending reaches the threshold again.';
+    var ben = String(r.tier_benefits || '').split(/\n|;/).map(function (x) { return x.trim(); }).filter(Boolean);
+    ben.unshift('Earn ' + (c.multiplier || 1) + '× points · every ' + peso(c.peso_per_point) + ' = 1 point · ' + c.redeem_points + ' points = ' + peso(c.redeem_value) + ' off your bill');
+    $('ac-ben').innerHTML = ben.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+  }
+  function drawQr(text) {
+    if (!window.qrcode || !text) return;
+    var q = qrcode(0, 'M'); q.addData(text); q.make();
+    $('ac-qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }).replace('<svg ', '<svg role="img" aria-label="QR code for card ' + esc(text) + '" style="width:220px;height:220px" ') + '<strong style="letter-spacing:.12em">' + esc(text) + '</strong><span style="font-size:12px;color:#6B5A45">Show this at the counter to earn and use points</span>';
+  }
 
   function none() {
     $('a-loading').hidden = true; $('a-card').hidden = true; $('a-none').hidden = false;
@@ -36,6 +68,7 @@
     $('a-cardname').textContent = r.me_name || r.name; $('a-cardno').textContent = r.card_no || '';
     $('a-bc').innerHTML = r.card_no ? barcode(r.card_no) + '<span>' + esc(r.card_no) + '</span><span style="font-weight:500;letter-spacing:0;color:#6B5A45">Show this at the counter</span>' : '';
     var ben = r.tier_benefits; $('a-benefits').hidden = !r.tier_label;
+    setTimeout(function () { club(r); }, 0);
     if (r.tier_label) $('a-benefits').innerHTML = '<strong>' + esc(r.tier_label) + ' benefits</strong><br>' + (ben ? esc(ben) : 'Your benefits will be announced soon.');
     var p = r.program || {};
     $('a-how').innerHTML = p.enabled && p.points_per_peso > 0 ? 'You earn <strong>1 point for every ₱' + Math.round(1 / p.points_per_peso) + '</strong> on paid orders, online and at the counter.' + (p.redeem_note ? '<br>' + esc(p.redeem_note) : '') : 'Points will start soon — we’ll let you know.';
@@ -114,6 +147,10 @@
   $('a-mkt').addEventListener('change', function () {
     var el = this; el.disabled = true;
     T.post('member', { action: 'marketing', token: tok(), marketing: el.checked }).then(function (r) { el.disabled = false; if (r.token) { draw(r); $('a-msg').textContent = r.marketing ? 'You’ll get our promos.' : 'Promos stopped. You can turn them back on anytime.'; } });
+  });
+  $('ac-qr-btn').addEventListener('click', function () {
+    var open = $('ac-qr').hidden; $('ac-qr').hidden = !open; this.textContent = open ? 'HIDE QR CARD' : 'SHOW MY QR CARD';
+    if (open && ME) { drawQr(ME.card_no); try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {} }
   });
   $('a-signout').addEventListener('click', function () { if (window.confirm('Sign out on this phone? Your card and points stay safe.')) { clear(); location.href = 'index.html'; } });
   $('a-delete').addEventListener('click', function () {
