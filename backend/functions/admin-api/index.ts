@@ -202,6 +202,42 @@ Deno.serve(async (req) => {
       return json(req, { has_key: !!data?.resend_api_key, key_masked: data?.resend_api_key ? data.resend_api_key.slice(0, 3) + "••••••••" + data.resend_api_key.slice(-4) : null, notify_email: data?.notify_email || "coreteambrewcore@gmail.com", tested: b.action === "test_email" });
     }
 
+    /* ---------- verified accounts: Semaphore SMS key + anti-fraud switches (owner only) ---------- */
+    if (b.action === "get_sms" || b.action === "save_sms" || b.action === "test_sms") {
+      if (!isOwner) return json(req, { error: "Only the owner can change verified-account settings." }, 403);
+      const { data: cur } = await db.from("payment_settings").select("semaphore_api_key, semaphore_sender, resend_api_key").eq("id", 1).single();
+      if (b.action === "save_sms") {
+        const upd: Record<string, unknown> = {};
+        const key = String(b.api_key || "").trim(), sender = b.sender === undefined ? undefined : String(b.sender || "").trim();
+        if (key) { if (!/^[A-Za-z0-9]{20,64}$/.test(key)) return json(req, { error: "That doesn’t look like a Semaphore API key — copy it again from semaphore.co → Account → API." }, 422); upd.semaphore_api_key = key; }
+        if (sender !== undefined) { if (sender && !/^[A-Za-z0-9 ]{3,11}$/.test(sender)) return json(req, { error: "Sender names are 3–11 letters or numbers." }, 422); upd.semaphore_sender = sender || null; }
+        if (Object.keys(upd).length) { const { error } = await db.from("payment_settings").update(upd).eq("id", 1); if (error) throw error; }
+        const st: Record<string, unknown> = {};
+        if (typeof b.require === "boolean") {
+          if (b.require && !(key || cur?.semaphore_api_key)) return json(req, { error: "Add your Semaphore key and send a test text first — customers need text codes to verify." }, 409);
+          st.require_account = b.require;
+        }
+        if (typeof b.require_email === "boolean") {
+          if (b.require_email && !cur?.resend_api_key) return json(req, { error: "Set up your Resend email first (Team email alerts above)." }, 409);
+          st.require_email_verified = b.require_email;
+        }
+        if (Object.keys(st).length) { const { error } = await db.from("store_settings").update(st).eq("id", 1); if (error) throw error; }
+      }
+      if (b.action === "test_sms") {
+        const to = String(b.to || "").replace(/[\s-]/g, "").replace(/^\+63/, "0");
+        if (!/^09\d{9}$/.test(to)) return json(req, { error: "Type the mobile number to send the test to." }, 422);
+        if (!cur?.semaphore_api_key) return json(req, { error: "Save your Semaphore key first." }, 422);
+        const f = new FormData(); f.set("apikey", cur.semaphore_api_key); f.set("number", to); f.set("message", "The Brew Box: test text from your back office. Verified accounts are ready.");
+        if (cur.semaphore_sender) f.set("sendername", cur.semaphore_sender);
+        const r = await fetch("https://api.semaphore.co/api/v4/messages", { method: "POST", body: f });
+        const out = await r.text();
+        if (!r.ok || /error|invalid/i.test(out.slice(0, 200))) return json(req, { error: "Semaphore refused: " + out.slice(0, 200) }, 422);
+      }
+      const { data: p2 } = await db.from("payment_settings").select("semaphore_api_key, semaphore_sender").eq("id", 1).single();
+      const { data: s2 } = await db.from("store_settings").select("require_account, require_email_verified").eq("id", 1).single();
+      return json(req, { has_key: !!p2?.semaphore_api_key, key_masked: p2?.semaphore_api_key ? mask(p2.semaphore_api_key) : null, sender: p2?.semaphore_sender || null, require: !!s2?.require_account, require_email: !!s2?.require_email_verified });
+    }
+
     /* ---------- settlement: payment ledger + discrepancy check (owner, or staff with CSV exports) ---------- */
     if (String(b.action || "").startsWith("settlement_")) {
       const canSee = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("exports"));

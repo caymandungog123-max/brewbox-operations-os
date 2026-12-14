@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
 
     const name = clean(b.name, 60);
     const phone = clean(b.phone, 20);
-    const ph = phone.replace(/[\s-]/g, "");
+    let ph = phone.replace(/[\s-]/g, "");
     const order_type = b.order_type === "dine_in" ? "dine_in" : b.order_type === "take_out" ? "take_out" : b.order_type === "delivery" ? "delivery" : "";
     const delivery_address = order_type === "delivery" ? clean(b.delivery_address, 300) : null;
     const delivery_landmark = order_type === "delivery" ? clean(b.delivery_landmark, 200) || null : null;
@@ -34,6 +34,16 @@ Deno.serve(async (req) => {
     const notes = clean(b.notes, 300) || null;
     const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : "";
     const pay_ref = payment === "qr" ? clean(b.pay_ref, 40).replace(/\s+/g, "") : null;
+    // Anti-fraud: take-out, delivery and online/QR payments need a signed-in Brew Box account with a verified mobile (and email if required).
+    const needAcct = !!st.require_account && (order_type === "delivery" || order_type === "take_out" || ["online", "gcash", "qr"].includes(payment));
+    if (needAcct) {
+      const tok = /^[0-9a-f-]{36}$/i.test(String(b.member || "")) ? String(b.member) : null;
+      const { data: acct } = tok ? await db.rpc("member_otp", { p: { action: "status", token: tok } }) : { data: null };
+      const good = acct && !acct.error && acct.phone_verified && (!st.require_email_verified || acct.email_verified);
+      if (!good) return json(req, { error: "Please sign in to your Brew Box account first — it keeps take-out, delivery and online orders safe from scams.", need_account: true,
+        need: !acct || acct.error ? "signin" : !acct.phone_verified ? "phone" : "email" }, 401);
+      ph = acct.phone; // orders always go to the verified mobile on the account
+    }
     const errs: Record<string, string> = {};
     if (name.length < 2) errs.name = "Please enter your name.";
     if (!/^(09\d{9}|\+639\d{9})$/.test(ph)) errs.phone = "Enter a valid PH mobile number, e.g. 0917 123 4567.";

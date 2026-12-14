@@ -201,7 +201,7 @@
     $('table-wrap').hidden = t !== 'dine_in'; $('deliv-wrap').hidden = t !== 'delivery';
     var cs = document.querySelectorAll('#pay-cash-row span span');
     cs.forEach(function (el, i) { if (!el.dataset.orig) el.dataset.orig = el.textContent; el.textContent = t === 'delivery' ? (i ? 'Pay the rider in cash when your order arrives' : 'Cash on delivery') : el.dataset.orig; });
-    if (!co.hidden) { summary(); showQr(); dxSum(); }
+    if (!co.hidden) { summary(); showQr(); dxSum(); gate(); }
   }
   $('ot-dine').addEventListener('click', function () { setType('dine_in'); });
   $('ot-take').addEventListener('click', function () { setType('take_out'); });
@@ -279,6 +279,32 @@
       if (typeof $('co-form').requestSubmit === 'function') $('co-form').requestSubmit(); else $('co-submit').click();
     });
   });
+  /* ---------- anti-fraud: verified account for take-out, delivery and online payments (when the owner turns it on) ---------- */
+  var ACCT = null, gateFor = '';
+  function memberTok() { try { return localStorage.getItem('tbb_member'); } catch (e) { return null; } }
+  function acctNeeded() { var pe = document.querySelector('input[name="pay"]:checked'), pv = pe ? pe.value : ''; return !!S.require_account && (otype === 'delivery' || otype === 'take_out' || ['online', 'gcash', 'qr'].indexOf(pv) > -1); }
+  function acctOk() { return !!(ACCT && !ACCT.error && ACCT.phone_verified && (!S.require_email_verified || ACCT.email_verified)); }
+  function loadAcct() {
+    var t = memberTok(); if (!t || !S.require_account) { ACCT = null; return gate(); }
+    T.post('member', { action: 'otp_status', token: t }).then(function (r) {
+      ACCT = r && !r.error ? r : null;
+      if (ACCT && acctNeeded()) { if (!$('co-name').value) $('co-name').value = ACCT.name || ''; $('co-phone').value = ACCT.phone || ''; }
+      gate();
+    }).catch(function () { gate(); });
+  }
+  function gate() {
+    var need = acctNeeded() && !acctOk(), g = $('acct-gate');
+    g.hidden = !need; $('co-phone').readOnly = !!(acctNeeded() && acctOk());
+    if (!need) { gateFor = ''; return; }
+    var t = memberTok(), mode = !ACCT ? 'signin' : !ACCT.phone_verified ? 'sms' : 'email';
+    if (gateFor === mode) return; gateFor = mode;
+    $('ag-title').textContent = mode === 'signin' ? '🔒 Sign in to order' : mode === 'sms' ? '📱 Verify your mobile to continue' : '✉️ Verify your email to continue';
+    $('ag-join').hidden = mode !== 'signin';
+    TBBVerify.mount($('ag-box'), mode === 'signin' ? { mode: 'signin', channel: 'sms', phone: $('co-phone').value, onDone: function () { gateFor = ''; loadAcct(); } }
+      : { mode: 'verify', channel: mode, token: t, onDone: function () { gateFor = ''; loadAcct(); } });
+  }
+  $('ag-join').addEventListener('click', function () { if (window.TBBClub) { window.TBBClub.join(); var w = setInterval(function () { if (memberTok()) { clearInterval(w); gateFor = ''; loadAcct(); } }, 1500); setTimeout(function () { clearInterval(w); }, 300000); } });
+  document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') gate(); });
   function fee() { return otype === 'delivery' ? (Number(S.delivery_fee) || 0) : 0; }
   function summary() {
     var t = drawCart();
@@ -324,7 +350,7 @@
     showQr();
     $('co-error').hidden = true;
     try { var me = JSON.parse(localStorage.getItem('tbb_me') || '{}'); if (me.name && !$('co-name').value) $('co-name').value = me.name; if (me.phone && !$('co-phone').value) $('co-phone').value = me.phone; if (me.addr && !$('co-addr').value) $('co-addr').value = me.addr; if (me.landmark && !$('co-landmark').value) $('co-landmark').value = me.landmark; } catch (e) {}
-    dxSum();
+    dxSum(); loadAcct();
     co.hidden = false; document.body.classList.add('modal-open');
     if (otype === 'delivery') { $('ot-group').scrollIntoView({ block: 'start' }); $('dx-go').focus({ preventScroll: true }); } else $('co-name').focus();
   }
@@ -422,6 +448,7 @@
       if (!$('dc-terms').checked) { err('delivery_consent', 'Tick “Accept all” (or the privacy rules) so we can deliver to you.'); ok = false; } else err('delivery_consent', '');
     } else err('delivery_address', '');
     err('payment', payEl ? '' : 'Choose how you’ll pay.'); if (!payEl) ok = false;
+    if (acctNeeded() && !acctOk()) { gate(); $('acct-gate').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (payEl && payEl.value === 'cash' && otype !== 'dine_in' && cashFor && cashFor < drawCart().total + fee()) { err('payment', 'The cash you’ll pay with is less than your total.'); ok = false; }
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
     if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef); err('pay_ref', rOk ? '' : 'Type the reference number from your payment receipt.'); if (!rOk) ok = false; } else err('pay_ref', '');
@@ -451,6 +478,7 @@
         location.href = r.redirectUrl || r.next;
         return;
       }
+      if (r.need_account) { ACCT = null; gateFor = ''; loadAcct(); $('acct-gate').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
       if (r.fields) Object.keys(r.fields).forEach(function (k) { err(k, r.fields[k]); });
       $('co-error').textContent = r.error || 'Something went wrong. Please try again.'; $('co-error').hidden = false;
       if (r._status === 409) refresh();

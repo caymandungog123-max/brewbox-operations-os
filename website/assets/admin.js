@@ -49,7 +49,7 @@
         show('v-app'); tab(location.hash.replace('#', '') || firstTab());
         if (can('orders') || can('backdate')) { loadOrders(); subscribe(); if (can('orders')) { subscribeMsgs(); setTimeout(soundCheck, 500); } } if (can('customers')) catWatch();
         loadProducts(); loadSettings();
-        if (isOwner()) { loadPayment(); loadTeam(); api('get_email').then(emailView).catch(function () {}); }
+        if (isOwner()) { loadPayment(); loadTeam(); api('get_email').then(emailView).catch(function () {}); api('get_sms').then(smsView).catch(function () {}); }
         if (can('customers') || can('exports')) { loadClub(); if (window.TBBSupport) window.TBBSupport.badge(); }
       });
     });
@@ -1125,6 +1125,35 @@
     $('em-test').addEventListener('click', function () {
       var r = $('em-result'); r.style.color = '#6B5A45'; r.textContent = 'Sending…';
       api('test_email').then(function (d) { if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Sent! Check ' + d.notify_email + ' (and the Spam folder the first time).'; emailView(d); });
+    });
+  }
+
+  /* ---------- verified accounts: Semaphore SMS codes + the anti-fraud switches (owner) ---------- */
+  function smsView(d) {
+    if (!d || d.error) return;
+    $('sm-key').value = ''; $('sm-key').placeholder = d.has_key ? 'Saved: ' + d.key_masked + ' (paste to replace)' : 'Paste to add';
+    $('sm-sender').value = d.sender || '';
+    var st = $('sm-state'); st.textContent = d.require ? 'REQUIRED' : d.has_key ? 'READY' : 'NOT SET UP'; st.className = 'pill ' + (d.require ? 'ok' : d.has_key ? 'wait' : '');
+    $('sm-require').checked = !!d.require; $('sm-require-email').checked = !!d.require_email; $('sm-require').disabled = !d.has_key && !d.require;
+  }
+  if ($('sm-form')) {
+    $('sm-form').addEventListener('submit', function (e) {
+      e.preventDefault(); var r = $('sm-result');
+      api('save_sms', { api_key: $('sm-key').value.trim(), sender: $('sm-sender').value.trim() }).then(function (d) {
+        if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Saved.'; smsView(d);
+      });
+    });
+    $('sm-test').addEventListener('click', function () {
+      var r = $('sm-result'); r.style.color = '#6B5A45'; r.textContent = 'Sending…';
+      api('test_sms', { to: $('sm-to').value.trim() }).then(function (d) { if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Sent! The text should arrive within a minute.'; });
+    });
+    ['sm-require', 'sm-require-email'].forEach(function (id) {
+      $(id).addEventListener('change', function () {
+        var r = $('sm-result');
+        api('save_sms', { require: $('sm-require').checked, require_email: $('sm-require-email').checked }).then(function (d) {
+          if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; api('get_sms').then(smsView); return; } r.style.color = '#3F6421'; r.textContent = d.require ? 'On: take-out, delivery and online payments now need a verified account.' : 'Off: guests can order without an account.'; smsView(d);
+        });
+      });
     });
   }
 

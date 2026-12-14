@@ -47,6 +47,23 @@
     ben.unshift('Earn ' + (c.multiplier || 1) + '× points · every ' + peso(c.peso_per_point) + ' = 1 point · ' + c.redeem_points + ' points = ' + peso(c.redeem_value) + ' off your bill');
     $('ac-ben').innerHTML = ben.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
   }
+  /* ---------- verified mobile / email (needed to order take-out, delivery or pay online) ---------- */
+  var NEXT = (function () { var m = /[?&]next=([^&]+)/.exec(location.search); var n = m ? decodeURIComponent(m[1]) : ''; return /^[a-z]+\.html([?#][\w=&%#-]*)?$/.test(n) ? n : ''; })();
+  function security() {
+    var t = tok(); if (!t || !window.TBBVerify) return;
+    T.post('member', { action: 'otp_status', token: t }).then(function (st) {
+      if (st.error) return;
+      var row = function (icon, label, val, ok, ch) {
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>' + icon + ' ' + label + ' <span style="opacity:.8">' + esc(val) + '</span></span>' +
+          (ok ? '<span style="color:#C9D9A8;font-weight:800">✓ VERIFIED</span>' : st.is_owner ? '<button type="button" data-ver="' + ch + '" style="min-height:40px;border-radius:999px;border:1px solid #F2B544;background:none;color:#F2D9A6;font:800 12px Manrope,system-ui,sans-serif;letter-spacing:.08em;padding:0 14px;cursor:pointer">VERIFY</button>' : '<span style="opacity:.7">not verified</span>') + '</div>';
+      };
+      $('a-sec-rows').innerHTML = row('📱', 'Mobile', st.phone, st.phone_verified, 'sms') + (st.email ? row('✉️', 'Email', st.email, st.email_verified, 'email') : '<div style="opacity:.8;font-size:13px">Add an email to your account at the counter or when you next join.</div>');
+      Array.prototype.forEach.call($('a-sec-rows').querySelectorAll('[data-ver]'), function (b) {
+        b.onclick = function () { $('a-sec-box').hidden = false; TBBVerify.mount($('a-sec-box'), { mode: 'verify', channel: b.dataset.ver, token: t, onDone: function () { $('a-sec-box').hidden = true; security(); } }); };
+      });
+      $('a-next').hidden = !(NEXT && st.phone_verified); if (NEXT) $('a-next').href = NEXT;
+    });
+  }
   function drawQr(text) {
     if (!window.qrcode || !text) return;
     var q = qrcode(0, 'M'); q.addData(text); q.make();
@@ -68,7 +85,7 @@
     $('a-cardname').textContent = r.me_name || r.name; $('a-cardno').textContent = r.card_no || '';
     $('a-bc').innerHTML = r.card_no ? barcode(r.card_no) + '<span>' + esc(r.card_no) + '</span><span style="font-weight:500;letter-spacing:0;color:#6B5A45">Show this at the counter</span>' : '';
     var ben = r.tier_benefits; $('a-benefits').hidden = !r.tier_label;
-    setTimeout(function () { club(r); }, 0);
+    setTimeout(function () { club(r); security(); }, 0);
     if (r.tier_label) $('a-benefits').innerHTML = '<strong>' + esc(r.tier_label) + ' benefits</strong><br>' + (ben ? esc(ben) : 'Your benefits will be announced soon.');
     var p = r.program || {};
     $('a-how').innerHTML = p.enabled && p.points_per_peso > 0 ? 'You earn <strong>1 point for every ₱' + Math.round(1 / p.points_per_peso) + '</strong> on paid orders, online and at the counter.' + (p.redeem_note ? '<br>' + esc(p.redeem_note) : '') : 'Points will start soon — we’ll let you know.';
@@ -105,6 +122,7 @@
       .catch(function () { $('a-loading').textContent = 'We couldn’t reach our system. Please refresh.'; });
   }
 
+  if (window.TBBVerify) TBBVerify.mount($('a-otp'), { mode: 'signin', channel: 'sms', onDone: function (r) { if (r.token) { load(); offerBio(); } } });
   $('a-join').addEventListener('click', function () { if (window.TBBClub) window.TBBClub.join(); });
   $('a-pk').addEventListener('click', function () {
     var b = this; b.disabled = true; show($('a-pkmsg'), '');

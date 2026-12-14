@@ -28,10 +28,16 @@ const MSG: Record<string, [string, number]> = {
   too_many: ["Too many requests. Please try again later or call us.", 429],
   expired: ["That took too long. Please try again.", 400],
   mismatch: ["Please try again.", 400],
+  no_email: ["Add your email to your account first.", 409],
 };
 
 async function api(db: Db, p: Record<string, unknown>) {
   const { data, error } = await db.rpc("member_api", { p });
+  if (error) throw new Error(error.message);
+  return data as Record<string, any>;
+}
+async function otp(db: Db, p: Record<string, unknown>) {
+  const { data, error } = await db.rpc("member_otp", { p });
   if (error) throw new Error(error.message);
   return data as Record<string, any>;
 }
@@ -60,6 +66,50 @@ export async function handle(req: Request, db: Db): Promise<Response> {
     const r = await api(db, { action: "join", name, phone, email, birthday, marketing: b.marketing === true, consent_version: CONSENT_VERSION });
     if (r.error === "exists") return json(req, { error: MSG.exists[0], fields: { phone: "Already a member." } }, 409);
     return reply(req, r);
+  }
+
+  /* ----- verified accounts: one-time codes by SMS (Semaphore) or email (Resend) ----- */
+  if (a === "otp_send") {
+    const channel = b.channel === "email" ? "email" : "sms", purpose = b.purpose === "signin" ? "signin" : "verify";
+    const phone = normPhone(clean(b.phone, 20));
+    if (purpose === "signin" && !/^09\d{9}$/.test(phone)) return json(req, { error: "Enter your mobile number, e.g. 0917 123 4567." }, 422);
+    const { data: ps } = await (db as any).from("payment_settings").select("semaphore_api_key, semaphore_sender, resend_api_key").eq("id", 1).single();
+    if (channel === "sms" && !ps?.semaphore_api_key) return json(req, { error: "Text codes aren’t switched on yet. Please ask our counter for a sign-in code.", code: "no_sms" }, 409);
+    if (channel === "email" && !ps?.resend_api_key) return json(req, { error: "Email codes aren’t switched on yet.", code: "no_email_provider" }, 409);
+    const issued = await otp(db, { action: "issue", purpose, channel, token, phone });
+    if (issued.error) return issued.error === "no_email" ? json(req, { error: "Add your email to your account first.", code: "no_email" }, 409) : reply(req, issued);
+    const msg = `The Brew Box: your code is ${issued.code}. It expires in 10 minutes. Never share it — our team will never ask for it.`;
+    try {
+      if (channel === "sms") {
+        const f = new FormData();
+        f.set("apikey", ps.semaphore_api_key); f.set("number", issued.target); f.set("message", msg.replace(issued.code, "{otp}")); f.set("code", issued.code);
+        if (ps.semaphore_sender) f.set("sendername", ps.semaphore_sender);
+        const res = await fetch("https://api.semaphore.co/api/v4/otp", { method: "POST", body: f });
+        const out = await res.json().catch(() => null);
+        const sent = Array.isArray(out) ? out[0] : out;
+        if (!res.ok || !sent || String(sent.code ?? issued.code) !== issued.code) throw new Error("sms " + res.status + " " + JSON.stringify(out).slice(0, 160));
+      } else {
+        const res = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + ps.resend_api_key, "Content-Type": "application/json" },
+          body: JSON.stringify({ from: "The Brew Box <onboarding@resend.dev>", to: [issued.target], subject: `Your Brew Box code: ${issued.code}`,
+            html: `<div style="font-family:Arial,sans-serif;font-size:16px;color:#2E2418"><p>Hi ${String(issued.name || "there").replace(/[<>&"]/g, "")},</p><p>Your Brew Box code is</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px;color:#182D09">${issued.code}</p><p>It expires in 10 minutes. Never share it — our team will never ask for it.</p></div>` }) });
+        if (!res.ok) throw new Error("email " + res.status + " " + (await res.text()).slice(0, 160));
+      }
+    } catch (e) {
+      console.error(e);
+      return json(req, { error: channel === "sms" ? "We couldn’t send the text right now. Please try again in a minute." : "We couldn’t send the email right now. Please try again in a minute." }, 502);
+    }
+    const t = String(issued.target);
+    const masked = channel === "sms" ? t.slice(0, 4) + "•••" + t.slice(-4) : t.replace(/^(.).*?(@.*)$/, "$1•••$2");
+    return json(req, { id: issued.id, sent_to: masked, channel });
+  }
+  if (a === "otp_check") {
+    const id = String(b.id || ""), code = clean(b.code, 10);
+    if (!UUID.test(id) || !/^\d{6}$/.test(code)) return reply(req, { error: "bad_code" });
+    return reply(req, await otp(db, { action: "check", id, code }));
+  }
+  if (a === "otp_status") {
+    if (!token) return reply(req, { error: "not_found" });
+    return reply(req, await otp(db, { action: "status", token }));
   }
 
   if (a === "code_signin") {

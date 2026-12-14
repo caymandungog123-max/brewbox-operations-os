@@ -423,6 +423,20 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <p id="em-result" style="font-size:14px;font-weight:600" aria-live="polite"></p>
         </form>
       </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:28px">Verified accounts &amp; SMS</h2><span id="sm-state" class="pill"></span></div>
+        <p style="font-size:14px;color:#4A3B2C">Stops fake and scam orders: customers sign in to their Brew Box account and confirm their mobile with a one-time text code before ordering take-out, delivery or paying online. Dine-in at a table stays fast. Texts use <strong>Semaphore</strong> (about 2 credits per code): create an account at semaphore.co, buy credits, then paste your API key here. Your key stays on the server.</p>
+        <form id="sm-form" style="display:flex;flex-direction:column;gap:12px">
+          <div class="grid2">
+            <div class="field"><label for="sm-key">Semaphore API key</label><input id="sm-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste to add or replace"></div>
+            <div class="field"><label for="sm-sender">Sender name (optional, approved by Semaphore)</label><input id="sm-sender" maxlength="11" placeholder="e.g. BREWBOX"></div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><button class="btn" type="submit">SAVE</button><div class="field" style="width:190px"><label for="sm-to">Test to mobile</label><input id="sm-to" inputmode="tel" placeholder="09XX XXX XXXX"></div><button class="abtn ghost" id="sm-test" type="button">SEND TEST TEXT</button></div>
+          <p id="sm-result" style="font-size:14px;font-weight:600" aria-live="polite"></p>
+        </form>
+        <label class="toggle"><input type="checkbox" id="sm-require"><span><strong>Require a verified account</strong><small>Take-out, delivery and online/QR payments need a signed-in account with a verified mobile. Turn this on after your test text arrives.</small></span></label>
+        <label class="toggle"><input type="checkbox" id="sm-require-email"><span><strong>Also require a verified email</strong><small>Needs your Resend email set up with your own domain, so codes can reach any customer’s inbox.</small></span></label>
+      </div>
       <div class="card" style="display:flex;flex-direction:column;gap:16px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:28px">Maya payment portal</h2><span id="pay-mode" class="pill"></span></div>
         <div id="pay-shared" hidden style="background:#F4E2C4;color:#5B3A24;border-radius:14px;padding:12px 16px;font-size:14px">You’re using Maya’s shared <strong>test</strong> keys, so you can try ordering safely at <a href="menu.html?test=1" target="_blank">menu.html?test=1</a>. Replace them with your own keys from Maya Business Manager.</div>
@@ -565,6 +579,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612140900"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612141000"></script>
+<script src="assets/admin.js?v=202612141100"></script>
 </body>
 </html>

@@ -122,6 +122,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
           <h2 style="font-size: 26px">Sign in on this phone</h2>
           <button class="btn dbtn" id="a-pk" type="button" hidden>SIGN IN WITH FINGERPRINT OR FACE</button>
           <p id="a-pkmsg" class="aerr" hidden aria-live="polite"></p>
+          <details id="a-otpbox" open><summary style="cursor: pointer; font-weight: 700; padding: 8px 0">Sign in with a text code</summary><div id="a-otp" style="padding-top: 8px"></div></details>
           <details id="a-codebox"><summary style="cursor: pointer; font-weight: 700; padding: 8px 0">I have a sign-in code from the counter</summary>
             <form id="a-codeform" novalidate style="display: flex; flex-direction: column; gap: 12px; padding-top: 8px">
               <p style="color: #6B5A45; font-size: 14px">Ask our staff for a 6-digit sign-in code. They’ll check it’s you first. The code works once, for 15 minutes.</p>
@@ -159,6 +160,12 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
           </div>
           <div class="bc" id="a-bc" style="display: flex; flex-direction: column; align-items: center; gap: 2px; background: #fff; border-radius: 14px; padding: 10px 12px 6px; max-width: 440px; color: #182D09; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: .14em"></div>
           <p id="a-benefits" hidden style="background: rgba(245,238,223,.1); border-radius: 14px; padding: 12px 14px; font-size: 14.5px"></p>
+          <section id="a-sec" aria-label="Account security" style="background: rgba(245,238,223,.08); border: 1px solid rgba(201,217,168,.35); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; max-width: 440px">
+            <div style="font-size: 11px; font-weight: 800; letter-spacing: .2em; color: #C9D9A8">ACCOUNT SECURITY</div>
+            <div id="a-sec-rows" style="display: flex; flex-direction: column; gap: 8px; color: #F5EEDF; font-size: 14.5px"></div>
+            <div id="a-sec-box" hidden style="background: #FBF8F2; border-radius: 14px; padding: 14px; color: #182D09"></div>
+            <a id="a-next" hidden class="btn" style="background: #F2B544; color: #182D09; text-align: center">CONTINUE TO CHECKOUT →</a>
+          </section>
           <section id="a-club" hidden aria-label="Privilege Club membership" style="background: rgba(245,238,223,.08); border: 1px solid rgba(217,191,143,.45); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 440px">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><span style="font-size: 11px; font-weight: 800; letter-spacing: .22em; color: #D9BF8F">THE BREW BOX PRIVILEGE CLUB</span><span id="ac-tier" style="font-size: 12px; font-weight: 800; letter-spacing: .12em; border-radius: 999px; padding: 5px 12px"></span></div>
             <div id="ac-motto" style="font-family: 'Fraunces', Georgia, serif; font-size: 19px; color: #F5EEDF"></div>
@@ -220,6 +227,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 <script src="assets/passkey.js?v=202612071640"></script>
 <script src="assets/app.js?v=202612091700"></script>
 <script src="assets/vendor/qrcode.js?v=1.4.4"></script>
-<script src="assets/account.js?v=202612140930"></script>
+<script src="assets/verify.js?v=202612141100"></script>
+<script src="assets/account.js?v=202612141100"></script>
 </body>
 </html>
