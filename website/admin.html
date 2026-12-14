@@ -343,6 +343,12 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
             <div class="field"><label for="cp-lead">Book at least … days ahead (blank = any)</label><input id="cp-lead" type="number" min="0" max="365" inputmode="numeric"></div>
           </div>
           <div class="field"><label for="cp-note">Short note under the form title (e.g. travel fee outside Jasaan)</label><input id="cp-note" maxlength="600"></div>
+          <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Page photos</span>
+            <div style="display:flex;gap:14px;flex-wrap:wrap">
+              <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img id="cp-hero-img" alt="Main catering photo" style="width:200px;height:130px;object-fit:cover;border-radius:12px;background:#EFE6D3"><label class="abtn ghost" style="cursor:pointer">CHANGE MAIN PHOTO<input type="file" id="cp-hero-in" accept="image/jpeg,image/png,image/webp" hidden></label></div>
+              <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img id="cp-p2-img" alt="Second catering photo" style="width:130px;height:130px;object-fit:cover;border-radius:12px;background:#EFE6D3"><label class="abtn ghost" style="cursor:pointer">CHANGE SECOND PHOTO<input type="file" id="cp-p2-in" accept="image/jpeg,image/png,image/webp" hidden></label></div>
+            </div><small style="color:#6B5A45">Use your best event photos. Big photos are resized automatically.</small></div>
+          <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Drinks we offer for catering</span><small style="color:#6B5A45">Tick the drinks customers can pick. Leave all unticked to offer the whole drinks menu.</small><div id="cp-drinks" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
           <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Packages (optional, up to 10)</span><div id="cp-packages" style="display:flex;flex-direction:column;gap:10px"></div><button type="button" class="abtn ghost" id="cp-addpkg" style="align-self:flex-start">+ ADD PACKAGE</button></div>
           <div style="display:flex;gap:10px;align-items:center"><button class="btn" type="submit">SAVE PAGE</button><span id="cp-result" style="font-size:14px;font-weight:600" aria-live="polite"></span></div>
         </form>
@@ -559,6 +565,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612140900"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612140930"></script>
+<script src="assets/admin.js?v=202612141000"></script>
 </body>
 </html>

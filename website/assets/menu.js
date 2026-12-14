@@ -368,6 +368,7 @@
     $('cash-change').style.color = amt && amt < tot ? '#A12B1F' : '#3F6421';
     $('cash-change').textContent = !amt ? '' : amt < tot ? 'That’s less than your total of ' + peso(tot) + '.' : amt === tot ? 'Exact amount — no change needed.' : 'We’ll bring ' + peso(amt - tot) + ' change.';
   }
+  $('co-note-add').addEventListener('click', function () { $('co-note-wrap').hidden = false; this.hidden = true; $('co-notes').focus(); });
   $('cash-chips').addEventListener('click', function (e) { var b = e.target.closest('[data-cash]'); if (!b) return; cashPick = b.dataset.cash; drawCash(); if (cashPick === 'other') $('cash-other').focus(); });
   $('cash-other').addEventListener('input', drawCash);
   function showQr() {

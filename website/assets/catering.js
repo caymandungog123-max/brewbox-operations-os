@@ -55,8 +55,16 @@
     if (!sizes.length) sb.innerHTML = '<span class="hint">We’ll suggest sizes with your quote.</span>';
   }
 
-  T.rest('catering_settings?id=eq.1&select=*').then(function (r) { applySettings(r && r[0]); }).catch(function () { applySettings({}); });
-  T.rest('products?select=name,category,sizes,available,sort&order=sort').then(applyMenu).catch(function () { applyMenu([]); });
+  // settings first (they say which drinks are offered and which photos to show), then the menu
+  var sP = T.rest('catering_settings?id=eq.1&select=*').then(function (r) { return r && r[0]; }).catch(function () { return {}; });
+  var mP = T.rest('products?select=id,name,category,sizes,available,sort&order=sort').catch(function () { return []; });
+  sP.then(function (s) {
+    applySettings(s);
+    var M = T.SUPABASE_URL + '/storage/v1/object/public/site-media/';
+    if (s && s.hero_path) $('ct-hero-img').src = M + s.hero_path;
+    if (s && s.photo2_path) $('ct-p2-img').src = M + s.photo2_path;
+    mP.then(function (list) { var pick = s && Array.isArray(s.drinks) && s.drinks.length ? s.drinks : null; applyMenu(pick ? (list || []).filter(function (p) { return pick.indexOf(p.id) > -1; }) : list); });
+  });
 
   $('ct-form').addEventListener('submit', function (ev) {
     ev.preventDefault();
