@@ -70,9 +70,17 @@
     $('ac-qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }).replace('<svg ', '<svg role="img" aria-label="QR code for card ' + esc(text) + '" style="width:220px;height:220px" ') + '<strong style="letter-spacing:.12em">' + esc(text) + '</strong><span style="font-size:12px;color:#6B5A45">Show this at the counter to earn and use points</span>';
   }
 
+  /* Rewards tab (account.html#rewards): jump to the Privilege Club card, or to joining */
+  function toRewards() {
+    if (!/rewards/.test(location.hash)) return;
+    var el = $('a-club'); if (!el || el.hidden) el = $('a-none') && !$('a-none').hidden ? $('a-none') : null;
+    if (el) setTimeout(function () { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120);
+  }
+  window.addEventListener('hashchange', toRewards);
   function none() {
     $('a-loading').hidden = true; $('a-card').hidden = true; $('a-none').hidden = false;
     if (P) P.platform().then(function (ok) { $('a-pk').hidden = !ok && !P.supported(); });
+    toRewards();
   }
   function draw(r) {
     ME = r; $('a-loading').hidden = true; $('a-none').hidden = true; $('a-card').hidden = false;
@@ -85,7 +93,7 @@
     $('a-cardname').textContent = r.me_name || r.name; $('a-cardno').textContent = r.card_no || '';
     $('a-bc').innerHTML = r.card_no ? barcode(r.card_no) + '<span>' + esc(r.card_no) + '</span><span style="font-weight:500;letter-spacing:0;color:#6B5A45">Show this at the counter</span>' : '';
     var ben = r.tier_benefits; $('a-benefits').hidden = !r.tier_label;
-    setTimeout(function () { club(r); security(); }, 0);
+    setTimeout(function () { club(r); security(); toRewards(); }, 0);
     if (r.tier_label) $('a-benefits').innerHTML = '<strong>' + esc(r.tier_label) + ' benefits</strong><br>' + (ben ? esc(ben) : 'Your benefits will be announced soon.');
     var p = r.program || {};
     $('a-how').innerHTML = p.enabled && p.points_per_peso > 0 ? 'You earn <strong>1 point for every ₱' + Math.round(1 / p.points_per_peso) + '</strong> on paid orders, online and at the counter.' + (p.redeem_note ? '<br>' + esc(p.redeem_note) : '') : 'Points will start soon — we’ll let you know.';

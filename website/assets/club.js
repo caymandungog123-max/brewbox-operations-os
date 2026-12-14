@@ -103,7 +103,8 @@
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="club-btn" href="menu.html" style="background:#182D09;color:#F5EEDF;display:inline-flex;align-items:center;text-decoration:none">ORDER NOW</a><a class="club-btn" href="account.html" style="background:transparent;color:#182D09;box-shadow:inset 0 0 0 1px #182D09;display:inline-flex;align-items:center;text-decoration:none">MY POINTS</a></div>';
   }
   function chip(r) {
-    if (/account\.html/.test(location.pathname)) return;
+    try { window.TBBClub.me = r; window.dispatchEvent(new CustomEvent('tbb:member', { detail: r })); } catch (e) {}
+    if (/account\.html/.test(location.pathname) || document.body.classList.contains('has-tabs')) return;
     var c = document.querySelector('.club-chip') || document.createElement('a');
     c.className = 'club-chip'; if (/menu\.html/.test(location.pathname)) c.style.bottom = '92px'; c.href = 'account.html'; c.textContent = '★ ' + (r.tier_label ? r.tier_label + ' · ' : '') + (r.points || 0) + ' pts · My Club';
     document.body.appendChild(c);
