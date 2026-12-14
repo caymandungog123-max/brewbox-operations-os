@@ -360,6 +360,7 @@
       if (r.error) return toast(r.error.message, true);
       SETS.forEach(function (k) { $('s-' + k).checked = !!r.data[k]; });
       $('s-announcement').value = r.data.announcement || '';
+      loadZones();
       $('s-delivery_fee').value = r.data.delivery_fee || 0; $('s-delivery_base_km').value = r.data.delivery_base_km != null ? r.data.delivery_base_km : 2; $('s-delivery_per_km').value = r.data.delivery_per_km || 0; $('s-delivery_road_factor').value = r.data.delivery_road_factor || 1.3; $('s-delivery_max_km').value = r.data.delivery_max_km || ''; $('s-delivery_min_order').value = r.data.delivery_min_order || ''; $('s-delivery_note').value = r.data.delivery_note || '';
       storePin = r.data.store_lat != null ? { lat: r.data.store_lat, lng: r.data.store_lng } : null;
       if (storePin) setTimeout(function () { setPin(storePin.lat, storePin.lng); }, 50); else setPin(null, null);
@@ -1390,7 +1391,7 @@
     var rs = riders.filter(function (r) { return r.active || r.id === o.rider_id; });
     var sel = open && can('orders') && !o.out_at ? '<label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>Rider</strong><select data-assign aria-label="Assign rider"><option value="">— choose a rider —</option>' + rs.map(function (r) { return '<option value="' + r.id + '"' + (r.id === o.rider_id ? ' selected' : '') + '>' + esc(r.name) + (r.deliveries ? ' (' + r.deliveries + ' active)' : '') + '</option>'; }).join('') + '</select></label>' : '';
     var rn = riders.filter(function (r) { return r.id === o.rider_id; })[0];
-    return '<div class="dbox"><div><strong>📍 ' + esc(o.delivery_address || '') + '</strong>' + (o.delivery_landmark ? '<br><span style="color:#4A3B2C">Landmark: ' + esc(o.delivery_landmark) + '</span>' : '') + '</div>' +
+    return '<div class="dbox"><div><strong>📍 ' + esc(o.delivery_address || '') + '</strong>' + (o.delivery_landmark ? '<br><span style="color:#4A3B2C">Landmark: ' + esc(o.delivery_landmark) + '</span>' : '') + (o.delivery_zone_flag ? '<br><span style="color:#A12B1F;font-weight:700">⚠ ' + esc(o.delivery_zone_flag) + ' — check the fee with the rider</span>' : '') + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pill">' + esc(dStage(o)).toUpperCase() + '</span>' + (o.delivery_fee ? '<span class="pill">FEE ' + T.peso(o.delivery_fee) + '</span>' : '') +
       (rn && !sel ? '<span>🛵 ' + esc(rn.name) + '</span>' : '') +
       (o.out_at && t.rider_at ? '<span style="color:#4A3B2C">Rider GPS ' + ago(t.rider_at) + '</span>' : '') +
@@ -1489,4 +1490,42 @@
       el.innerHTML = r.data.length ? r.data.map(function (e) { return '<span>' + new Date(e.created_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ' + esc(KIND[e.kind] || e.kind) + (e.actor !== 'system' ? ' <span style="color:#6B5A45">(' + e.actor + ')</span>' : '') + (e.meta && e.meta.secs ? ' · ' + e.meta.secs + ' s' : '') + (e.meta && e.meta.reason ? ' · “' + esc(e.meta.reason) + '”' : '') + (e.meta && e.meta.timeout ? ' · no answer in 3 min' : '') + '</span>'; }).join('') : '<span>No events yet.</span>';
     });
   }
+  /* ---------- delivery rates by barangay (table delivery_zones; place-order charges the tapped zone's fee) ---------- */
+  function zoneRow(z) {
+    var d = document.createElement('div'); d.className = 'zrow' + (z.active ? '' : ' off');
+    d.innerHTML = '<input type="text" maxlength="40" aria-label="Place name" value="' + esc(z.name) + '">' +
+      '<input type="number" min="0" max="5000" step="1" inputmode="numeric" aria-label="Fee in pesos" value="' + z.fee + '">' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer"><input type="checkbox" ' + (z.active ? 'checked' : '') + ' style="width:20px;height:20px;accent-color:#182D09">On</label>' +
+      '<button type="button" class="zdel" aria-label="Delete ' + esc(z.name) + '">🗑</button>' +
+      '<div class="zmeta">' + (z.lat != null && z.samples > 0 ? '📍 Standard point learned from ' + z.samples + ' deliver' + (z.samples === 1 ? 'y' : 'ies') + ' · <a href="https://www.google.com/maps?q=' + z.lat.toFixed(6) + ',' + z.lng.toFixed(6) + '" target="_blank" rel="noopener">view</a>' : z.lat != null ? '📍 Starting point set · learns from deliveries' : '📍 Point not learned yet — it sets itself after the first completed delivery with a pin') + '</div>';
+    var ins = d.querySelectorAll('input');
+    function save(patch, okMsg) {
+      sb.from('delivery_zones').update(Object.assign({ updated_at: new Date().toISOString() }, patch)).eq('id', z.id).select().single().then(function (r) {
+        if (r.error) { toast(/duplicate|unique/i.test(r.error.message) ? 'That place name already exists.' : 'Could not save: ' + r.error.message, true); return loadZones(); }
+        Object.assign(z, r.data); d.className = 'zrow' + (z.active ? '' : ' off'); toast(okMsg);
+      });
+    }
+    ins[0].addEventListener('change', function () { var v = ins[0].value.trim(); if (v.length < 2) { ins[0].value = z.name; return toast('Name needs at least 2 letters.', true); } save({ name: v }, 'Saved: ' + v); });
+    ins[1].addEventListener('change', function () { var v = Math.round(Number(ins[1].value)); if (!(v >= 0 && v <= 5000)) { ins[1].value = z.fee; return toast('Fee must be ₱0–₱5,000.', true); } save({ fee: v }, z.name + ' fee is now ₱' + v); });
+    ins[2].addEventListener('change', function () { save({ active: ins[2].checked }, z.name + (ins[2].checked ? ' is on' : ' is hidden from customers')); });
+    d.querySelector('.zdel').addEventListener('click', function () {
+      if (!confirm('Delete ' + z.name + '? Past orders keep their fee. (To hide it for now, untick “On” instead.)')) return;
+      sb.from('delivery_zones').delete().eq('id', z.id).then(function (r) { if (r.error) return toast('Could not delete: ' + r.error.message, true); toast(z.name + ' deleted'); loadZones(); });
+    });
+    return d;
+  }
+  function loadZones() {
+    var el = $('z-list'); if (!el) return;
+    sb.from('delivery_zones').select('*').order('sort').order('fee').then(function (r) {
+      if (r.error) { el.innerHTML = '<small style="color:#A12B1F">Could not load delivery rates: ' + esc(r.error.message) + '</small>'; return; }
+      el.innerHTML = ''; if (!r.data.length) el.innerHTML = '<small style="color:#6B5A45">No places yet — customers are charged the distance fare. Tap “+ ADD LOCATION”.</small>';
+      r.data.forEach(function (z) { el.appendChild(zoneRow(z)); });
+    });
+  }
+  if ($('z-add')) $('z-add').addEventListener('click', function () {
+    var n = (prompt('Place name (barangay, sitio or town):') || '').trim(); if (!n) return;
+    if (n.length < 2 || n.length > 40) return toast('Name must be 2–40 letters.', true);
+    var f = Math.round(Number(prompt('Delivery fee for ' + n + ' (₱):', '50'))); if (!(f >= 0 && f <= 5000)) return toast('Fee must be ₱0–₱5,000.', true);
+    sb.from('delivery_zones').insert({ name: n, fee: f, sort: 500 }).then(function (r) { if (r.error) return toast(/duplicate|unique/i.test(r.error.message) ? n + ' already exists.' : 'Could not add: ' + r.error.message, true); toast(n + ' added at ₱' + f); loadZones(); });
+  });
 })();

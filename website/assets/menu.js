@@ -199,7 +199,7 @@
   function setType(t) {
     otype = t; $('ot-dine').setAttribute('aria-checked', String(t === 'dine_in')); $('ot-take').setAttribute('aria-checked', String(t === 'take_out')); $('ot-deliv').setAttribute('aria-checked', String(t === 'delivery'));
     $('table-wrap').hidden = t !== 'dine_in'; $('deliv-wrap').hidden = t !== 'delivery';
-    if (t === 'delivery') openPinMap(); else stopGps();
+    if (t === 'delivery') { if (zoneId == null) zoneId = ls('tbb_zone'); drawZones(); if ($('co-terms').checked && !locAsked) askLoc(); } else stopGps();
     var cs = document.querySelectorAll('#pay-cash-row span span');
     cs.forEach(function (el, i) { if (!el.dataset.orig) el.dataset.orig = el.textContent; el.textContent = t === 'delivery' ? (i ? 'Pay the rider in cash when your order arrives' : 'Cash on delivery') : el.dataset.orig; });
     if (!co.hidden) { summary(); showQr(); dxSum(); gate(); }
@@ -207,84 +207,45 @@
   $('ot-dine').addEventListener('click', function () { setType('dine_in'); });
   $('ot-take').addEventListener('click', function () { setType('take_out'); });
   $('ot-deliv').addEventListener('click', function () { setType('delivery'); });
-  /* ---------- delivery consent: Accept all = privacy rules + live location for the rider (Google Maps navigation) ---------- */
-  var DTERMS = 'dlv-2026-12-14', custLoc = null, locAsked = false;
-  function dcStatus(t, bad) { var el = $('dc-status'); el.hidden = !t; el.textContent = t || ''; el.style.color = bad ? '#A12B1F' : '#3F6421'; }
+  /* ---------- delivery: tap your barangay (fixed fee, back office → Delivery rates) · location optional · one "I agree" ---------- */
+  var DTERMS = 'dlv-2026-12-14.2', custLoc = null, locAsked = false, ZONES = [], zoneId = null;
+  function zoneSel() { for (var i = 0; i < ZONES.length; i++) if (String(ZONES[i].id) === String(zoneId)) return ZONES[i]; return null; }
+  function zkm(z, p) { return Math.sqrt(Math.pow((p.lat - z.lat) * 110.57, 2) + Math.pow((p.lng - z.lng) * 111.32 * Math.cos(z.lat * Math.PI / 180), 2)); }
+  function drawZones() {
+    var el = $('zone-chips'), on = ZONES.length > 0;
+    el.hidden = !on; $('pin-adjust').hidden = !on; $('loc-row').hidden = false;
+    if (!on) { $('pin-box').hidden = false; $('loc-row').hidden = true; openPinMap(); return; } // no rates set → distance fare with the map
+    if (zoneId != null && !zoneSel()) zoneId = null;
+    el.innerHTML = ZONES.map(function (z) { var on2 = String(z.id) === String(zoneId); return '<button type="button" class="zchip" role="radio" aria-checked="' + on2 + '" data-zone="' + z.id + '"><span>' + esc(z.name) + '</span><b>' + (z.fee ? peso(z.fee) : 'Free') + '</b></button>'; }).join('');
+  }
+  $('zone-chips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-zone]'); if (!b) return;
+    zoneId = b.dataset.zone; ls('tbb_zone', zoneId); err('delivery_zone', ''); drawZones(); pinFare(); summary(); showQr();
+  });
+  function autoZone() { // GPS or map pin → pre-select the barangay whose learned point is nearest (customer can still change it)
+    if (!ZONES.length || !pin || zoneSel()) return;
+    var best = null; ZONES.forEach(function (z) { if (z.lat == null || !z.samples) return; var d = zkm(z, pin); if (d <= Math.max(Number(z.radius_km) * 1.5, 1) && (!best || d < best.d)) best = { z: z, d: d }; });
+    if (best) { zoneId = String(best.z.id); drawZones(); summary(); showQr(); }
+  }
+  function dcStatus(t, bad) { var el = $('loc-status'); el.hidden = !t; el.textContent = t || ''; el.style.color = bad ? '#A12B1F' : '#3F6421'; }
   function askLoc() {
-    if (!navigator.geolocation) { $('dc-loc').checked = false; syncAll(); dcStatus('This browser can’t share location. Your rider will use your typed address.', true); return; }
-    locAsked = true; dcStatus('📍 Getting your location…');
+    if (!navigator.geolocation) { dcStatus('This phone can’t share location — add your house or a landmark so the rider finds you.', true); return; }
+    locAsked = true; dcStatus('📍 Finding you…'); $('loc-btn').disabled = true;
     navigator.geolocation.getCurrentPosition(function (p) {
-      custLoc = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
-      if (!pin) setPin(custLoc.lat, custLoc.lng, custLoc.acc, false);
-      dcStatus('📍 Location on' + (p.coords.accuracy ? ' (within about ' + Math.round(p.coords.accuracy) + ' m)' : '') + '. Your rider will find you.');
+      $('loc-btn').disabled = false;
+      custLoc = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; $('dc-loc').checked = true;
+      if (!pinMoved) setPin(custLoc.lat, custLoc.lng, custLoc.acc, false);
+      err('delivery_address', '');
+      dcStatus('✓ Location shared' + (p.coords.accuracy ? ' (within about ' + Math.round(p.coords.accuracy) + ' m)' : '') + ' — your rider will find you.');
     }, function (e) {
-      custLoc = null;
-      if (e.code === 1) { $('dc-loc').checked = false; syncAll(); dcStatus('Location is blocked for this site. To turn it on: tap the lock icon beside the web address → Location → Allow. Your rider will use your typed address meanwhile.', true); }
-      else dcStatus('We couldn’t get a GPS fix yet. We’ll keep trying on your order page.', true);
+      $('loc-btn').disabled = false; custLoc = null; $('dc-loc').checked = false;
+      dcStatus(e.code === 1 ? 'Location is off — that’s okay, just add your house or a landmark.' : 'Couldn’t get your location — add your house or a landmark.', true);
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   }
-  function syncAll() { $('dc-all').checked = $('dc-terms').checked && $('dc-loc').checked; }
-  $('dc-all').addEventListener('change', function () {
-    var on = $('dc-all').checked; $('dc-terms').checked = on; $('dc-loc').checked = on; err('delivery_consent', '');
-    if (on) askLoc(); else { custLoc = null; dcStatus(''); }
-  });
-  $('dc-terms').addEventListener('change', function () { syncAll(); if ($('dc-terms').checked) err('delivery_consent', ''); });
-  $('dc-loc').addEventListener('change', function () { syncAll(); if ($('dc-loc').checked) askLoc(); else { custLoc = null; dcStatus(''); } });
-  /* ---------- one-tap delivery: saved details + location + consent + cash on delivery, in one button ---------- */
-  function getLoc(ms) {
-    return new Promise(function (res) {
-      if (custLoc) return res(custLoc);
-      if (!navigator.geolocation) return res(null);
-      var done = false, t = setTimeout(function () { if (!done) { done = true; res(null); } }, ms);
-      navigator.geolocation.getCurrentPosition(function (p) { if (done) return; done = true; clearTimeout(t); custLoc = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; dcStatus('📍 Location on' + (p.coords.accuracy ? ' (within about ' + Math.round(p.coords.accuracy) + ' m)' : '') + '. Your rider will find you.'); res(custLoc); },
-        function (e) { if (done) return; done = true; clearTimeout(t); if (e.code === 1) { $('dc-loc').checked = false; syncAll(); dcStatus('Location is blocked for this site, so your rider will use your address. To allow it: tap the lock icon beside the web address → Location → Allow.', true); } res(null); },
-        { enableHighAccuracy: true, timeout: ms, maximumAge: 60000 });
-    });
-  }
-  function dxPay() { // the payment one tap uses: your usual if it needs no extra step, else cash on delivery
-    var cur = document.querySelector('input[name="pay"]:checked'), v = cur && !cur.closest('label').hidden ? cur.value : '';
-    if ((v === 'online' || v === 'gcash' || v === 'hitpay') && $('co-terms').checked) return v;
-    return S.accept_cash ? 'cash' : (v && v !== 'qr' && $('co-terms').checked ? v : '');
-  }
-  var DXN = { cash: 'Cash on delivery', online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash' };
-  function dxSum() {
-    if (otype !== 'delivery') return;
-    var n = $('co-name').value.trim(), ph = $('co-phone').value.trim(), ad = $('co-addr').value.trim(), pv = dxPay();
-    $('dx-sum').innerHTML = '👤 ' + (n && ph ? esc(n) + ' · ' + esc(ph) : '<b style="color:#FFD8A8">Add your name &amp; mobile below once</b>') +
-      '<br>📍 ' + (ad ? esc(ad) : 'Your current location (we’ll find you)') +
-      '<br>💵 ' + (pv ? DXN[pv] : '<b style="color:#FFD8A8">Choose how you’ll pay below</b>') + ' · <b>' + peso(drawCart().total + fee()) + '</b>';
-  }
-  function dxMsg(t) { $('dx-msg').hidden = !t; $('dx-msg').textContent = t || ''; }
-  ['co-name', 'co-phone', 'co-addr'].forEach(function (id) { $(id).addEventListener('input', dxSum); });
-  document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') dxSum(); });
-  $('dx-edit').addEventListener('click', function () { $('co-addr').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('co-addr').focus(); });
-  $('dx-go').addEventListener('click', function () {
-    if (busy) return;
-    var go = $('dx-go'); dxMsg('');
-    var pv = dxPay();
-    if (!pv) { dxMsg('Choose how you’ll pay below, then tap again.'); $('pay-cash-row').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    var r = document.querySelector('input[name="pay"][value="' + pv + '"]'); if (r) { r.checked = true; showQr(); }
-    $('dc-terms').checked = true; $('dc-loc').checked = true; syncAll(); err('delivery_consent', '');
-    go.disabled = true; go.textContent = '📍 FINDING YOU…';
-    getLoc(10000).then(function (loc) {
-      go.disabled = false; go.textContent = 'ACCEPT & DELIVER TO ME';
-      if (!pin && loc) setPin(loc.lat, loc.lng, loc.acc, false);
-      if (!pin) { dxMsg('Tap the map where you are and drag the pin onto your gate, then tap again.'); $('pin-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-      if (tooFar()) { dxMsg('That spot is outside our delivery area (' + S.delivery_max_km + ' km).'); $('pin-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-      if (!pinMoved && !pinWarned && (!pin.acc || pin.acc > 25)) { pinWarned = true; dxMsg('Check the pin on the map is exactly on your gate or door — drag it if not — then tap again.'); $('pin-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-      if (!$('co-addr').value.trim()) {
-        if (pin || loc) $('co-addr').value = '📍 Map pin ' + (pin || loc).lat.toFixed(5) + ', ' + (pin || loc).lng.toFixed(5);
-        else { dxMsg('We couldn’t find your location. Type your address below, then tap again.'); $('co-addr').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('co-addr').focus(); return; }
-      }
-      dxSum();
-      var n = $('co-name').value.trim(), ph = $('co-phone').value.replace(/[\s-]/g, '');
-      if (n.length < 2 || !/^(09\d{9}|\+639\d{9})$/.test(ph)) {
-        dxMsg('First time? Add your name and mobile below, then tap again. Next time it’s truly one tap.');
-        var f = n.length < 2 ? $('co-name') : $('co-phone'); f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.focus(); return;
-      }
-      if (typeof $('co-form').requestSubmit === 'function') $('co-form').requestSubmit(); else $('co-submit').click();
-    });
-  });
+  $('loc-btn').addEventListener('click', function () { pinMoved = false; askLoc(); });
+  $('pin-adjust').addEventListener('click', function () { $('pin-box').hidden = false; openPinMap(); $('pin-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  function syncAll() {}
+  function dxSum() {}
   /* ---------- anti-fraud: verified account for take-out, delivery and online payments (when the owner turns it on) ---------- */
   var ACCT = null, gateFor = '';
   function memberTok() { try { return localStorage.getItem('tbb_member'); } catch (e) { return null; } }
@@ -325,10 +286,11 @@
   }
   function pinKm() { return pin && S.store_lat != null ? roadKm(pin.lat, pin.lng) : null; }
   function tooFar() { var k = pinKm(); return !!(S.delivery_max_km && k != null && k > Number(S.delivery_max_km)); }
-  function fee() { return otype === 'delivery' ? fareFor(pinKm()) : 0; }
+  function fee() { if (otype !== 'delivery') return 0; if (ZONES.length) { var z = zoneSel(); return z ? z.fee : 0; } return fareFor(pinKm()); }
   function pinStatus(t, bad) { var el = $('pin-status'); el.textContent = t || ''; el.style.color = bad ? '#A12B1F' : '#3F6421'; el.hidden = !t; }
   function pinFare() {
     var k = pinKm(), el = $('pin-fare');
+    if (ZONES.length) { var zz = zoneSel(); err('delivery_pin', ''); el.innerHTML = zz ? '<span>' + esc(zz.name) + '</span><span class="pin-fee">Delivery fee <b>' + (zz.fee ? peso(zz.fee) : 'Free') + '</b></span>' : 'Tap your barangay above to see your fee.'; return; }
     if (k == null) { el.innerHTML = 'Pin your spot to see your delivery fee.'; return; }
     if (tooFar()) { el.innerHTML = '<b style="color:#A12B1F">About ' + k + ' km away — we deliver within ' + S.delivery_max_km + ' km of the store.</b>'; err('delivery_pin', 'This spot is outside our delivery area.'); return; }
     var f = fareFor(k); err('delivery_pin', '');
@@ -346,7 +308,7 @@
       if (pinCirc) { pinMap.removeLayer(pinCirc); pinCirc = null; }
       if (pin.acc && !byHand) pinCirc = L.circle(ll, { radius: pin.acc, color: '#3F6421', weight: 1, fillColor: '#3F6421', fillOpacity: .08, interactive: false }).addTo(pinMap);
     }
-    pinFare(); summary(); dxSum();
+    autoZone(); pinFare(); summary(); dxSum();
   }
   function stopGps() { if (gpsWatch != null) { try { navigator.geolocation.clearWatch(gpsWatch); } catch (e) {} gpsWatch = null; } clearTimeout(gpsTimer); $('pin-gps').disabled = false; }
   // High-accuracy fix: watch the GPS for up to 25 s and keep the best reading; stop early at ±10 m.
@@ -399,7 +361,7 @@
     var t = drawCart();
     var sum = cart.map(function (c) { var L = lineInfo(c); return '<div style="display: flex; justify-content: space-between; gap: 10px"><span>' + c.qty + ' × ' + esc(L.p.name) + ' <span style="color: #6B5A45">' + esc(L.meta) + '</span></span><span style="font-weight: 700">' + peso(L.total) + '</span></div>'; }).join('');
     var f = fee();
-    $('co-summary').innerHTML = sum + (otype === 'delivery' ? '<div style="display: flex; justify-content: space-between; gap: 10px"><span style="display: inline-flex; align-items: center; gap: 7px"><i class="moto-ico" aria-hidden="true"></i>Delivery fee' + (pinKm() != null ? ' · ' + pinKm() + ' km' : '') + '</span><span style="font-weight: 700">' + (pin ? (f ? peso(f) : 'Free') : 'Pin your spot') + '</span></div>' : '') +
+    $('co-summary').innerHTML = sum + (otype === 'delivery' ? '<div style="display: flex; justify-content: space-between; gap: 10px"><span style="display: inline-flex; align-items: center; gap: 7px"><i class="moto-ico" aria-hidden="true"></i>Delivery fee' + (ZONES.length ? (zoneSel() ? ' · ' + esc(zoneSel().name) : '') : pinKm() != null ? ' · ' + pinKm() + ' km' : '') + '</span><span style="font-weight: 700">' + ((ZONES.length ? zoneSel() : pin) ? (f ? peso(f) : 'Free') : ZONES.length ? 'Tap your barangay' : 'Pin your spot') + '</span></div>' : '') +
       '<div style="display: flex; justify-content: space-between; border-top: 1px solid #CDBF9F; padding-top: 8px; margin-top: 4px; font-size: 17px; font-weight: 700"><span>Total</span><span>' + peso(t.total + f) + '</span></div>';
     $('qr-total').textContent = peso(t.total + f);
     return t.total + f;
@@ -411,8 +373,8 @@
     $('ot-deliv').hidden = !deliv; $('ot-group').style.gridTemplateColumns = 'repeat(' + ((S.dine_in ? 1 : 0) + (S.take_out ? 1 : 0) + (deliv ? 1 : 0) || 1) + ', minmax(0, 1fr))';
     if (!deliv && otype === 'delivery') otype = null;
     var dn = [];
-    dn.push(Number(S.delivery_per_km) ? 'Delivery fee: ' + peso(S.delivery_fee || 0) + ' for the first ' + (Number(S.delivery_base_km) || 0) + ' km, then ' + peso(S.delivery_per_km) + ' per km.' : S.delivery_fee ? 'Delivery fee: ' + peso(S.delivery_fee) + '.' : 'Free delivery.');
-    if (S.delivery_max_km) dn.push('We deliver within ' + S.delivery_max_km + ' km of the store.');
+    if (!ZONES.length) dn.push(Number(S.delivery_per_km) ? 'Delivery fee: ' + peso(S.delivery_fee || 0) + ' for the first ' + (Number(S.delivery_base_km) || 0) + ' km, then ' + peso(S.delivery_per_km) + ' per km.' : S.delivery_fee ? 'Delivery fee: ' + peso(S.delivery_fee) + '.' : 'Free delivery.');
+    if (S.delivery_max_km && !ZONES.length) dn.push('We deliver within ' + S.delivery_max_km + ' km of the store.');
     if (S.delivery_min_order) dn.push('Minimum order ' + peso(S.delivery_min_order) + '.');
     if (S.delivery_note) dn.push(S.delivery_note);
     $('deliv-note').textContent = dn.join(' ');
@@ -440,13 +402,13 @@
     applyPref(!cur); loadPref();
     showQr();
     $('co-error').hidden = true;
-    try { var me = JSON.parse(localStorage.getItem('tbb_me') || '{}'); if (me.name && !$('co-name').value) $('co-name').value = me.name; if (me.phone && !$('co-phone').value) $('co-phone').value = me.phone; if (me.addr && !$('co-addr').value) $('co-addr').value = me.addr; if (me.landmark && !$('co-landmark').value) $('co-landmark').value = me.landmark; } catch (e) {}
+    try { var me = JSON.parse(localStorage.getItem('tbb_me') || '{}'); if (me.name && !$('co-name').value) $('co-name').value = me.name; if (me.phone && !$('co-phone').value) $('co-phone').value = me.phone; if (me.landmark && !$('co-landmark').value) $('co-landmark').value = me.landmark; } catch (e) {}
     dxSum(); loadAcct();
     co.hidden = false; document.body.classList.add('modal-open');
-    if (otype === 'delivery') { $('ot-group').scrollIntoView({ block: 'start' }); $('dx-go').focus({ preventScroll: true }); } else $('co-name').focus();
+    if (otype !== 'delivery' && !$('co-name').value) $('co-name').focus();
   }
   var busy = false;
-  var PAY_TERMS = '2026-12-14', PAY_NAMES = { hitpay: 'secure online payment (HitPay)', online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', qr: 'our InstaPay QR', cash: 'pay at the counter' };
+  var PAY_TERMS = '2026-12-14.2', PAY_NAMES = { hitpay: 'secure online payment (HitPay)', online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', qr: 'our InstaPay QR', cash: 'pay at the counter' };
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   var payPref = { pay: ls('tbb_pay'), terms: ls('tbb_terms'), terms_at: ls('tbb_terms_at') }, prefAsked = false;
   function loadPref() { // the member's remembered payment type follows them to any phone
@@ -465,7 +427,7 @@
     usual.hidden = !ok;
     if (ok) usual.textContent = '★ Your usual: ' + PAY_NAMES[payPref.pay] + (payPref.pay === 'online' || payPref.pay === 'gcash' || payPref.pay === 'hitpay' ? '. Place order takes you straight to its secure page.' : '.');
     if (payPref.terms === PAY_TERMS && !$('co-terms').dataset.touched) {
-      $('co-terms').checked = true;
+      $('co-terms').checked = true; $('dc-terms').checked = true;
       $('terms-when').textContent = payPref.terms_at ? 'You accepted this on ' + new Date(payPref.terms_at).toLocaleDateString('en-PH', { dateStyle: 'medium' }) + '.' : '';
     }
   }
@@ -492,7 +454,7 @@
     drawCash();
     var el = document.querySelector('input[name="pay"]:checked'), v = el && el.value;
     $('qr-box').hidden = v !== 'qr';
-    $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr' || v === 'hitpay');
+    $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr' || v === 'hitpay' || otype === 'delivery');
     if (S.accept_online || TEST) $('pay-online-note').hidden = v !== 'online';
     var tot = drawCart().total + fee(), btn = $('co-submit');
     if (!busy) btn.textContent = v === 'hitpay' ? 'PAY ' + peso(tot) + ' SECURELY' : v === 'online' ? 'PAY ' + peso(tot) + ' WITH MAYA' : v === 'gcash' ? 'PAY ' + peso(tot) + ' WITH GCASH' : 'PLACE ORDER';
@@ -523,7 +485,10 @@
     img.onerror = function () { URL.revokeObjectURL(url); txt.textContent = 'We couldn’t open that picture. Try a screenshot.'; };
     img.src = url;
   });
-  $('co-terms').addEventListener('change', function () { $('co-terms').dataset.touched = '1'; err('pay_terms', ''); });
+  $('co-terms').addEventListener('change', function () {
+    var on = $('co-terms').checked; $('co-terms').dataset.touched = '1'; $('dc-terms').checked = on; err('pay_terms', ''); err('delivery_consent', '');
+    if (on && otype === 'delivery' && !locAsked) askLoc();
+  });
   $('co-form').addEventListener('submit', function (ev) {
     ev.preventDefault(); if (busy) return;
     var name = $('co-name').value.trim(), phone = $('co-phone').value.trim(), payEl = document.querySelector('input[name="pay"]:checked');
@@ -532,13 +497,21 @@
     var ph = phone.replace(/[\s-]/g, ''), pOk = /^(09\d{9}|\+639\d{9})$/.test(ph);
     err('phone', pOk ? '' : 'Enter a valid PH mobile number, e.g. 0917 123 4567.'); if (!pOk) ok = false;
     err('order_type', otype ? '' : 'Choose dine-in, take-out or delivery.'); if (!otype) ok = false;
-    var addr = $('co-addr').value.trim();
+    var addr = '', lm = $('co-landmark').value.trim();
     if (otype === 'delivery') {
-      var aOk = addr.length >= 5; err('delivery_address', aOk ? '' : 'Type your full address so the rider can find you.'); if (!aOk) ok = false;
       if (S.delivery_min_order && drawCart().total < S.delivery_min_order) { err('order_type', 'Delivery needs a minimum order of ' + peso(S.delivery_min_order) + '.'); ok = false; }
-      if (!pin) { err('delivery_pin', 'Pin your exact location on the map so the rider finds you.'); ok = false; }
-      else if (tooFar()) { err('delivery_pin', 'This spot is outside our delivery area.'); ok = false; } else err('delivery_pin', '');
-      if (!$('dc-terms').checked) { err('delivery_consent', 'Tick “Accept all” (or the privacy rules) so we can deliver to you.'); ok = false; } else err('delivery_consent', '');
+      if (ZONES.length) {
+        var zs = zoneSel(); err('delivery_zone', zs ? '' : 'Tap your barangay.'); if (!zs) ok = false;
+        addr = (lm ? lm + ', ' : '') + (zs ? zs.name : '') + (zs && !/villanueva/i.test(zs.name) ? ', Jasaan' : '');
+        if (!pin && !lm) { err('delivery_address', 'Add your house or a landmark — or tap “Use my location”.'); ok = false; } else err('delivery_address', '');
+      } else {
+        addr = lm || (pin ? '📍 Map pin ' + pin.lat.toFixed(5) + ', ' + pin.lng.toFixed(5) : '');
+        if (!pin) { err('delivery_pin', 'Pin your exact location on the map so the rider finds you.'); ok = false; }
+        else if (tooFar()) { err('delivery_pin', 'This spot is outside our delivery area.'); ok = false; } else err('delivery_pin', '');
+        err('delivery_address', '');
+      }
+      if (!$('co-terms').checked) { err('pay_terms', 'Tick “I agree” so we can deliver to you.'); ok = false; }
+      $('dc-terms').checked = $('co-terms').checked;
     } else err('delivery_address', '');
     err('payment', payEl ? '' : 'Choose how you’ll pay.'); if (!payEl) ok = false;
     if (acctNeeded() && !acctOk()) { gate(); $('acct-gate').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
@@ -546,15 +519,15 @@
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
     if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef); err('pay_ref', rOk ? '' : 'Type the reference number from your payment receipt.'); if (!rOk) ok = false; } else err('pay_ref', '');
     var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr' || payEl.value === 'hitpay');
-    if (needTerms && !$('co-terms').checked) { err('pay_terms', 'Please tick to accept the Payment Terms & Privacy Policy to pay this way.'); ok = false; } else err('pay_terms', '');
+    if (needTerms && !$('co-terms').checked) { err('pay_terms', 'Tick “I agree” to pay this way.'); ok = false; } else if (otype !== 'delivery' || $('co-terms').checked) err('pay_terms', '');
     if (!ok) return;
-    ls('tbb_pay', payEl.value); if (needTerms) { ls('tbb_terms', PAY_TERMS); ls('tbb_terms_at', new Date().toISOString()); }
-    try { var prev = JSON.parse(localStorage.getItem('tbb_me') || '{}'); prev.name = name; prev.phone = phone; prev.type = otype; if (otype === 'delivery') { prev.addr = addr; prev.landmark = $('co-landmark').value.trim(); } localStorage.setItem('tbb_me', JSON.stringify(prev)); } catch (e) {}
+    ls('tbb_pay', payEl.value); if (needTerms || otype === 'delivery') { ls('tbb_terms', PAY_TERMS); ls('tbb_terms_at', new Date().toISOString()); }
+    try { var prev = JSON.parse(localStorage.getItem('tbb_me') || '{}'); prev.name = name; prev.phone = phone; prev.type = otype; if (otype === 'delivery') { prev.landmark = lm; } localStorage.setItem('tbb_me', JSON.stringify(prev)); } catch (e) {}
     busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : payEl.value === 'gcash' ? 'OPENING GCASH…' : 'PLACING ORDER…';
     $('co-error').hidden = true;
     T.post('place-order', {
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),
-      delivery_address: otype === 'delivery' ? addr : undefined, delivery_landmark: otype === 'delivery' ? $('co-landmark').value.trim() : undefined, delivery_fee: otype === 'delivery' ? fee() : undefined, drop: otype === 'delivery' && pin ? pin : undefined,
+      delivery_address: otype === 'delivery' ? addr : undefined, delivery_landmark: otype === 'delivery' ? lm : undefined, zone: otype === 'delivery' && zoneSel() ? zoneSel().id : undefined, delivery_fee: otype === 'delivery' ? fee() : undefined, drop: otype === 'delivery' && pin ? pin : undefined,
       delivery_consent: otype === 'delivery' && $('dc-terms').checked ? DTERMS : undefined, share_location: otype === 'delivery' && $('dc-loc').checked, cust_loc: otype === 'delivery' && $('dc-loc').checked ? custLoc : undefined,
       payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, bean: c.bean, coffee: c.coffee, qty: c.qty }; }), cash_tendered: payEl.value === 'cash' && cashFor ? cashFor : undefined
     }).then(function (r) {
@@ -591,7 +564,8 @@
   function refresh() {
     return Promise.all([
       T.rest('products?select=*&order=sort.asc').then(function (rows) { if (Array.isArray(rows) && rows.length) P = rows; }),
-      T.rest('store_settings?select=*&id=eq.1').then(function (rows) { if (rows && rows[0]) S = rows[0]; })
+      T.rest('store_settings?select=*&id=eq.1').then(function (rows) { if (rows && rows[0]) S = rows[0]; }),
+      T.rest('delivery_zones?select=id,name,fee,lat,lng,radius_km,samples&active=eq.true&order=sort.asc,fee.asc').then(function (rows) { ZONES = Array.isArray(rows) ? rows : []; }).catch(function () { ZONES = []; })
     ]).catch(function (e) { console.warn('Live menu unavailable, showing saved menu', e); })
       .then(function () { applySettings(); render(); drawCart(); });
   }
