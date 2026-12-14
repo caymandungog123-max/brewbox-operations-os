@@ -122,10 +122,29 @@
     if (d.delivered_at) { t.textContent = 'Delivered ✓'; s.textContent = 'At ' + new Date(d.delivered_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '. Enjoy!'; return; }
     if (d.arrived_at) { t.textContent = (r.name || 'Your rider') + ' is here'; s.textContent = 'Your rider has arrived at your location.'; return; }
     if (d.out_at) { t.textContent = (dist != null && dist <= 300 ? 'Arriving soon' : 'On the way') + (dist != null ? ' · ' + TBBMap.fmtDist(dist) + ' away' : ''); s.textContent = (r.name || 'Your rider') + (r.vehicle ? ' · ' + r.vehicle : '') + (dist == null ? ' · share your location to see the distance' : ''); return; }
-    if (r.name) { t.textContent = 'Rider assigned: ' + r.name; s.textContent = (r.vehicle ? r.vehicle + ' · ' : '') + (o.status === 'ready' ? 'Picking up your order now.' : 'Will pick up your order when it’s ready.'); return; }
+    if (r.name) { t.textContent = r.name + ' is your rider'; s.textContent = (o.status === 'ready' ? 'Picking up your order now.' : 'Will pick up your order when it’s ready.'); return; }
+    if (['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 && o.status !== 'completed') { t.textContent = 'Finding your rider…'; s.textContent = 'Our riders have been alerted. You’ll see who’s bringing your order the moment one accepts.'; return; }
     t.textContent = o.status === 'ready' ? 'Waiting for a rider' : 'Delivery'; s.textContent = 'To: ' + (d.address || '') + (d.landmark ? ' (' + d.landmark + ')' : '');
   }
 
+  var stars = 0;
+  function rateUi(d) {
+    var box = $('dlv-rate');
+    if (d.my_rating) { box.hidden = false; $('dlv-rate-h').textContent = 'Thanks for rating ' + ((d.rider && d.rider.name) || 'your rider') + ' ' + '★'.repeat(d.my_rating); $('dlv-stars').hidden = $('dlv-rate-note').hidden = $('dlv-rate-go').hidden = true; return; }
+    box.hidden = !d.can_rate; if (!d.can_rate || $('dlv-stars').childElementCount) return;
+    $('dlv-rate-h').textContent = 'How was ' + ((d.rider && d.rider.name) || 'your rider') + '?';
+    for (var i = 1; i <= 5; i++) (function (n) {
+      var b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', n + ' star' + (n > 1 ? 's' : '')); b.textContent = '☆';
+      b.style.cssText = 'width:48px;height:48px;border:0;background:none;font-size:34px;color:#D9A21B;cursor:pointer;line-height:1';
+      b.onclick = function () { stars = n; Array.prototype.forEach.call($('dlv-stars').children, function (c, j) { c.textContent = j < n ? '★' : '☆'; c.setAttribute('aria-checked', String(j === n - 1)); }); $('dlv-rate-go').disabled = false; };
+      $('dlv-stars').appendChild(b);
+    })(i);
+    $('dlv-rate-go').onclick = function () {
+      if (!stars) return; var go = $('dlv-rate-go'); go.disabled = true;
+      post({ action: 'rate', stars: stars, comment: $('dlv-rate-note').value }).then(function (j) { if (j.error && !/already/.test(j.error)) { go.disabled = false; return alert(j.error); } if (window.TBBOrderPoll) window.TBBOrderPoll(); d.my_rating = stars; rateUi(d); })
+        .catch(function () { go.disabled = false; });
+    };
+  }
   function update(order, r, t) {
     o = order; ref = r; token = t;
     var d = o.delivery; if (!d) return;
@@ -137,6 +156,15 @@
     var r2 = d.rider || {};
     var riderOn = !!(r2.name && !d.ended);
     $('dlv-rider').hidden = !riderOn;
+    // rider profile: photo, motorcycle, stars (their KPI)
+    $('dlv-prof').hidden = !r2.name;
+    if (r2.name) {
+      if (r2.photo) $('dlv-prof-img').src = r2.photo; $('dlv-prof-img').alt = 'Photo of ' + r2.name;
+      $('dlv-prof-name').textContent = r2.name;
+      $('dlv-prof-stars').textContent = r2.ratings ? '★'.repeat(Math.round(r2.rating)) + '☆'.repeat(5 - Math.round(r2.rating)) + ' ' + r2.rating.toFixed(1) + ' (' + r2.ratings + ')' : 'New rider';
+      $('dlv-prof-moto').textContent = [r2.model || r2.vehicle, r2.color, r2.plate ? 'Plate ' + r2.plate : null].filter(Boolean).join(' · ');
+    }
+    rateUi(d);
     if (riderOn) { $('dlv-tel').href = r2.phone ? 'tel:' + r2.phone : '#'; $('dlv-tel').hidden = !r2.phone; $('dlv-call').onclick = function () { if (call && call.supported) call.call(); else if (r2.phone) location.href = 'tel:' + r2.phone; }; $('dlv-chat').onclick = function () { setTo('rider'); }; }
     // chat target switch
     $('chat-to').hidden = !riderOn; if (!riderOn && sendTo === 'rider') sendTo = 'store';

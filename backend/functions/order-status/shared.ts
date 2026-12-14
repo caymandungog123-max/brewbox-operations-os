@@ -170,28 +170,3 @@ export async function syncXendit(db: SupabaseClient, o: any) {
   const { data: o2 } = await db.from("orders").update(upd).eq("id", o.id).select().single();
   return o2 || o;
 }
-
-// Read-only look at what Maya / Xendit hold for an order (used by the back office settlement check).
-export async function gatewayLookup(db: SupabaseClient, o: any): Promise<{ found: boolean; status?: string; paid?: boolean; amount?: number; receipt?: string | null; error?: string | null; fund?: string | null }> {
-  const ps = await paySettings(db);
-  if (o.gateway === "xendit") {
-    if (!o.xendit_charge_id || !ps.xendit_secret_key) return { found: false };
-    const r = await fetch(XENDIT + "/ewallets/charges/" + encodeURIComponent(o.xendit_charge_id), { headers: { Authorization: basic(ps.xendit_secret_key) } });
-    if (!r.ok) return { found: false, error: `GCash lookup failed (${r.status})` };
-    const c = await r.json().catch(() => ({}));
-    const amt = Number(c.capture_amount ?? c.charge_amount ?? NaN);
-    return { found: true, status: String(c.status || ""), paid: c.status === "SUCCEEDED", amount: Number.isFinite(amt) ? Math.round(amt) : undefined, receipt: c.id || null, error: c.failure_code || null, fund: "GCash" };
-  }
-  if (!ps.secret_key) return { found: false };
-  const r = await fetch(mayaBase(ps.env) + "/payments/v1/payment-rrns/" + encodeURIComponent(o.ref), { headers: { Authorization: basic(ps.secret_key), Accept: "application/json" } });
-  if (!r.ok) return { found: false, error: r.status === 404 ? null : `Maya lookup failed (${r.status})` };
-  const list = await r.json().catch(() => []);
-  const pays: any[] = Array.isArray(list) ? list : (list ? [list] : []);
-  if (!pays.length) return { found: false };
-  pays.sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")));
-  const ok = pays.find((p) => PAID.includes(String(p.status)));
-  const p = ok || pays[0];
-  const amt = Number(p.amount ?? p.totalAmount?.value ?? p.totalAmount?.amount ?? NaN);
-  return { found: true, status: String(p.status || ""), paid: !!ok, amount: Number.isFinite(amt) ? Math.round(amt) : undefined,
-    receipt: p.receiptNumber || p.approvalCode || null, error: p.errorMessage || null, fund: p.fundSource?.type || p.paymentScheme || null };
-}

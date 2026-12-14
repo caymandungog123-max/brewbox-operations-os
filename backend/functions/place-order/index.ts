@@ -85,15 +85,21 @@ Deno.serve(async (req) => {
         const fi = Number.isInteger(it.flavor) ? it.flavor : 0;
         flavor = p.flavors[fi] ?? p.flavors[0];
       }
+      let bean: string | null = null;
+      if (Array.isArray(p.beans) && p.beans.length) { const bi = Number.isInteger(it.bean) ? it.bean : 0; bean = p.beans[bi] ?? p.beans[0]; }
       const coffee = !!(p.is_freeze && it.coffee);
       const unit = Number(z.price) + (coffee ? 80 : 0);
       subtotal += unit * qty;
-      lines.push({ id: p.id, name: p.name, size: sizes.length > 1 || z.label !== "Regular" ? z.label : null, flavor, coffee_based: coffee, qty, unit, total: unit * qty });
+      lines.push({ id: p.id, name: p.name, size: sizes.length > 1 || z.label !== "Regular" ? z.label : null, bean, flavor, coffee_based: coffee, qty, unit, total: unit * qty });
     }
     if (order_type === "delivery" && st.delivery_min_order && subtotal < st.delivery_min_order) return json(req, { error: `Delivery needs a minimum order of ₱${st.delivery_min_order}.`, fields: { order_type: `Minimum order for delivery is ₱${st.delivery_min_order}.` } }, 422);
     // The fee always comes from Store settings; if it changed while the customer was checking out, ask them to look again.
     if (order_type === "delivery" && b.delivery_fee != null && Number(b.delivery_fee) !== delivery_fee) return json(req, { error: `The delivery fee is now ₱${delivery_fee}. Please check your total and place the order again.` }, 409);
     const total = subtotal + delivery_fee;
+    // cash: the bill the customer will hand over, so the team (or rider) brings the right change
+    const ct = Math.round(Number(b.cash_tendered));
+    const cash_tendered = payment === "cash" && order_type !== "dine_in" && Number.isFinite(ct) && ct > 0 ? ct : null;
+    if (cash_tendered != null && (cash_tendered < total || cash_tendered > total + 5000)) return json(req, { error: "Check the cash amount you’ll pay with.", fields: { payment: cash_tendered < total ? "The cash you’ll pay with is less than your total." : "That cash amount looks too high." } }, 422);
     // Link to a Brew Box Club member: their private token first, then their mobile number.
     let customer_id: string | null = null, byToken = false;
     const p09 = ph.startsWith("+63") ? "0" + ph.slice(3) : ph;
@@ -109,7 +115,7 @@ Deno.serve(async (req) => {
     if (!customer_id) { const { data: m } = await db.from("customers").select("id").eq("phone", p09).maybeSingle(); customer_id = m?.id ?? null; }
     const ref = "TBB-" + manilaYmd() + "-" + rand(4);
     const { data: order, error: oe } = await db.from("orders").insert({
-      ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total, delivery_address, delivery_landmark, delivery_fee,
+      ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total, delivery_address, delivery_landmark, delivery_fee, cash_tendered,
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
       payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
       ...(payment === "qr" ? { paid_with: "qrph", pay_ref } : {}),

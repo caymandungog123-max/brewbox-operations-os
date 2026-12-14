@@ -137,19 +137,32 @@ Deno.serve(async (req) => {
       full = u || full;
     }
 
+    if (b.action === "rate") { // 1-5 stars for the rider, once, after the delivery is done
+      if (!isDelivery || !full.rider_id || !full.delivered_at) return json(req, { error: "You can rate your rider once the delivery is done." }, 409);
+      const stars = Math.round(Number(b.stars));
+      if (!(stars >= 1 && stars <= 5)) return json(req, { error: "Pick 1 to 5 stars." }, 422);
+      const { error } = await db.from("delivery_ratings").insert({ order_id: full.id, rider_id: full.rider_id, stars, comment: clean(b.comment, 300) || null });
+      if (error && !/duplicate/i.test(error.message)) throw error;
+      if (error) return json(req, { error: "You already rated this delivery. Thank you!" }, 409);
+    }
+
     const { data: msgs } = await db.from("order_messages").select("sender, body, created_at, read_by_customer_at, read_by_store_at, channel").eq("order_id", full.id).order("created_at").limit(300);
     let delivery: Record<string, unknown> | null = null;
     if (isDelivery) {
       const { data: tr } = await db.from("delivery_tracks").select("*").eq("order_id", full.id).maybeSingle();
       let rider: Record<string, unknown> | null = null;
-      if (full.rider_id) {
-        const { data: r } = await db.from("admins").select("name, phone, vehicle").eq("user_id", full.rider_id).maybeSingle();
-        if (r) rider = { name: String(r.name || "Your rider").split(" ")[0], phone: ended ? null : r.phone, vehicle: r.vehicle };
+      if (full.rider_id && full.rider_accepted_at) { // shown once the rider has accepted the job
+        const { data: r } = await db.from("admins").select("name, phone, vehicle, vehicle_model, vehicle_color, plate_no, photo_path").eq("user_id", full.rider_id).maybeSingle();
+        const { data: rs } = await db.from("delivery_ratings").select("stars").eq("rider_id", full.rider_id).limit(1000);
+        const n = (rs || []).length, avg = n ? Math.round((rs || []).reduce((t: number, x: any) => t + x.stars, 0) / n * 10) / 10 : null;
+        if (r) rider = { name: String(r.name || "Your rider").split(" ")[0], phone: ended ? null : r.phone, vehicle: r.vehicle, model: r.vehicle_model, color: r.vehicle_color, plate: r.plate_no,
+          photo: r.photo_path ? `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/rider-photos/${r.photo_path}` : null, rating: avg, ratings: n };
       }
+      const { data: myRate } = full.delivered_at ? await db.from("delivery_ratings").select("stars").eq("order_id", full.id).maybeSingle() : { data: null };
       const live = !!(tr && full.rider_id && full.out_at && !ended && tr.rider_lat != null);
       const { data: st } = await db.from("store_settings").select("store_lat, store_lng").eq("id", 1).single();
       delivery = {
-        address: full.delivery_address, landmark: full.delivery_landmark, fee: full.delivery_fee, rider,
+        address: full.delivery_address, landmark: full.delivery_landmark, fee: full.delivery_fee, rider, accepted: !!full.rider_accepted_at, my_rating: myRate?.stars ?? null, can_rate: !!(full.delivered_at && full.rider_id && !myRate),
         assigned_at: full.assigned_at, out_at: full.out_at, arrived_at: full.arrived_at, delivered_at: full.delivered_at, cod_collected: full.cod_collected,
         sharing: tr?.cust_sharing || "none", shared_at: tr?.cust_at || null, ended,
         track_key: full.rider_id && !ended ? tr?.track_key : null,

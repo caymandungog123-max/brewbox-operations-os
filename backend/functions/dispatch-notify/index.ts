@@ -1,5 +1,5 @@
 import { admin, json, cors } from "./shared.ts";
-import { pushOrder, pushRider } from "./notify.ts";
+import { pushRider } from "./notify.ts";
 
 // Called by the database (pg_net) right after a delivery is auto-dispatched or lands in the open pool.
 // Safe to call by anyone: it only sends alerts that haven't been sent yet, about a real assignment, to the right phones.
@@ -19,11 +19,8 @@ Deno.serve(async (req) => {
     if (o.rider_id) {
       const { data: claimed } = await db.from("orders").update({ rider_notified_at: new Date().toISOString() }).eq("id", o.id).eq("rider_id", o.rider_id).is("rider_notified_at", null).select("id");
       if (!claimed?.length) return json(req, { ok: true, already: true });
-      const { data: r } = await db.from("admins").select("name").eq("user_id", o.rider_id).maybeSingle();
-      await Promise.allSettled([
-        pushRider(db, o.rider_id, { title: "🛵 New delivery for you", body: `${o.ref} · ${where} · ${collect}`, url: `/rider.html#${encodeURIComponent(o.ref)}`, tag: "job-" + o.ref }),
-        pushOrder(db, o.id, { title: "🛵 Your rider is assigned", body: `${String(r?.name || "Your rider").split(" ")[0]} will bring ${o.ref} once it’s packed.`, url: `/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}`, tag: "rider-" + o.ref }),
-      ]);
+      // the customer is told who their rider is once the rider taps ACCEPT (rider-api)
+      await pushRider(db, o.rider_id, { title: "🛵 New delivery — tap ACCEPT", body: `${o.ref} · ${where} · ${collect}`, url: `/rider.html#${encodeURIComponent(o.ref)}`, tag: "job-" + o.ref });
       return json(req, { ok: true, notified: "rider" });
     }
 
