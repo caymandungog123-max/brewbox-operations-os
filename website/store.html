@@ -50,7 +50,7 @@ a{color:#3F6421}a:hover{color:#182D09}
 [hidden]{display:none !important}
 </style>
 
-<link rel="stylesheet" href="/assets/mfit.css?v=1">
+<link rel="stylesheet" href="/assets/mfit.css?v=2">
 </head>
 <body>
 
@@ -163,7 +163,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
   </section>
 
   <!-- Contact -->
-  <section id="contact" style="background: #182D09; color: #F5EEDF; padding: clamp(64px, 8vw, 112px) clamp(16px, 5vw, 72px)">
+  <section id="contact" class="contact-band" style="background: #182D09; color: #F5EEDF; padding: clamp(64px, 8vw, 112px) clamp(16px, 5vw, 72px)">
     <div style="max-width: 1296px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 56px">
       <div style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
         <div style="font-size: 12px; font-weight: 700; letter-spacing: .22em; color: #C9D9A8">CONTACT US</div>
@@ -171,7 +171,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
         <p style="color: #E6D7BC; font-size: 17px; max-width: 420px">Questions, events, catering or partnerships — send us a message and our team will get back to you.</p>
         <div style="display: flex; flex-direction: column; gap: 12px; padding-top: 8px; font-size: 15px">
                     <a href="tel:+639262886064" style="color: #F5EEDF; font-weight: 600; text-decoration: none">0926 288 6064 · official line</a>
-          <a href="menu.html" style="color: #C9D9A8; font-weight: 600">Order online — dine-in or take-out</a>
+          <a href="menu.html" style="color: #C9D9A8; font-weight: 600">Order online — dine-in, take-out or delivery</a>
         </div>
         <div style="display: flex; gap: 12px; padding-top: 8px">
           <a href="https://www.facebook.com/profile.php?id=100087053355763" target="_blank" rel="noopener" aria-label="The Brew Box on Facebook" style="width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(245,238,223,.4); color: #F5EEDF"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M15 3h-2.5A3.5 3.5 0 0 0 9 6.5V10H6v4h3v7h4v-7h3l1-4h-4V7a1 1 0 0 1 1-1h2z"></path></svg></a>
@@ -190,7 +190,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
           </div>
         </div>
         <form id="c-form" novalidate style="display: flex; flex-direction: column; gap: 18px">
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+          <div class="c-two" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
             <div class="field"><label for="c-name">Name</label><input id="c-name" autocomplete="name" required><span class="err" id="e-name" hidden></span></div>
             <div class="field"><label for="c-phone">Contact number</label><input id="c-phone" type="tel" autocomplete="tel" placeholder="09XX XXX XXXX" required><span class="err" id="e-phone" hidden></span></div>
           </div>

@@ -90,6 +90,17 @@ a{color:#3F6421}a:hover{color:#182D09}
 .payopt{min-height:52px;padding:8px 12px;gap:10px}
 .payopt small,.payopt span[style*="font-size: 13"]{font-size:12px !important}
 #dlv-consent,#dx{padding:12px !important}
+#checkout{align-items:flex-end !important;padding:0 !important}
+#co-form{border-radius:22px 22px 0 0 !important;margin:auto 0 0 !important;padding:16px 14px calc(16px + env(safe-area-inset-bottom)) !important;gap:12px !important}
+#co-title{font-size:24px !important}
+#co-close{top:10px !important;right:10px !important;width:38px !important;height:38px !important}
+#co-summary{padding:10px 12px !important;font-size:13px !important;border-radius:14px !important}
+#co-form .flabel{font-size:13px !important}
+#co-form .seg{min-height:40px;font-size:13.5px !important}
+.payopt{min-height:46px;padding:7px 11px;border-radius:12px;font-size:14px}
+.payopt span[style*="font-weight: 700"]{font-size:14.5px}
+.payopt input{width:18px;height:18px}
+#co-form .btn{min-height:46px}
 }
 .paybadge{font-size:11px;font-weight:700;letter-spacing:.06em;padding:4px 9px;border-radius:999px;background:#E4ECD5;color:#2F4D18}
 .soldout{position:absolute;top:12px;right:12px;background:#8A2A14;color:#FBF8F2;font-size:10px;font-weight:700;letter-spacing:.1em;padding:5px 11px;border-radius:999px}
@@ -100,7 +111,7 @@ body.modal-open{overflow:hidden}
 .pcard.unavail{opacity:.6}
 </style>
 
-<link rel="stylesheet" href="/assets/mfit.css?v=1">
+<link rel="stylesheet" href="/assets/mfit.css?v=2">
 </head>
 <body>
 <div class="tbb" style="min-height: 100vh; background: #FBF8F2; color: #182D09; font-family: 'Manrope', system-ui, sans-serif; font-size: 16px; line-height: 1.55">
@@ -183,7 +194,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
     <a href="#cart" id="mbar" hidden style="position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 15; background: #182D09; color: #F5EEDF; border-radius: 999px; padding: 14px 22px; display: flex; justify-content: space-between; align-items: center; text-decoration: none; font-weight: 700; box-shadow: 0 12px 30px rgba(16,32,10,.35)"><span>View order · <span class="cart-count">0</span></span><span id="mbar-total">₱0</span></a>
 
     <!-- QR band -->
-    <section style="padding: 0 clamp(16px, 5vw, 72px) 96px">
+    <section class="qr-band" style="padding: 0 clamp(16px, 5vw, 72px) 96px">
       <div style="max-width: 1296px; margin: 0 auto; background: #182D09; color: #F5EEDF; border-radius: 28px; overflow: hidden">
         <div class="native" style="height: 18px"></div>
         <div style="padding: clamp(28px, 4vw, 48px); display: flex; flex-wrap: wrap; align-items: center; gap: 32px 48px">
@@ -191,7 +202,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
             <h2 style="font-size: clamp(28px, 3vw, 40px); line-height: 1.1; color: #FBF8F2">Scan, find us, sit with us.</h2>
             <p style="color: #E6D7BC">Point your phone camera at a code — one takes you straight to our store on Google Maps, the other opens this menu.</p>
           </div>
-          <div style="display: flex; flex-wrap: wrap; gap: 20px">
+          <div class="qr-pair" style="display: flex; flex-wrap: wrap; gap: 20px">
             <a href="https://maps.app.goo.gl/EEAu6rjYoNpwtCP36" style="text-decoration: none; background: #FBF8F2; color: #182D09; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 188px">
               <img src="assets/img/qr-location.png" alt="QR code to The Brew Box location on Google Maps" style="width: 156px; height: 156px; image-rendering: pixelated">
               <span style="font-size: 12px; font-weight: 700; letter-spacing: .12em">OUR LOCATION</span>
@@ -240,8 +251,8 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
           <span class="flabel">How are you enjoying it?</span>
           <div role="radiogroup" id="ot-group" aria-label="Order type" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; background: #F5EEDF; padding: 5px; border-radius: 999px">
             <button type="button" class="seg" id="ot-dine" role="radio" aria-checked="false">Dine-in</button>
-            <button type="button" class="seg" id="ot-take" role="radio" aria-checked="false">Take-out</button>
             <button type="button" class="seg" id="ot-deliv" role="radio" aria-checked="false" hidden>🛵 Delivery</button>
+            <button type="button" class="seg" id="ot-take" role="radio" aria-checked="false">Take-out</button>
           </div>
           <span class="err" id="e-order_type" hidden></span>
         </div>

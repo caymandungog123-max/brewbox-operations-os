@@ -61,7 +61,7 @@
   sP.then(function (s) {
     applySettings(s);
     var M = T.SUPABASE_URL + '/storage/v1/object/public/site-media/';
-    if (s && s.hero_path) $('ct-hero-img').src = M + s.hero_path;
+    if (s && s.hero_path) { $('ct-hero-img').src = M + s.hero_path; $('ct-hero-wrap').hidden = false; } // no default hero photo: shows only when one is uploaded in the back office
     if (s && s.photo2_path) $('ct-p2-img').src = M + s.photo2_path;
     mP.then(function (list) { var pick = s && Array.isArray(s.drinks) && s.drinks.length ? s.drinks : null; applyMenu(pick ? (list || []).filter(function (p) { return pick.indexOf(p.id) > -1; }) : list); });
   });

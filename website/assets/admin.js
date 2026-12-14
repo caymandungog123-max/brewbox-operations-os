@@ -1265,7 +1265,7 @@
   }
   var MEDIA = window.TBB.SUPABASE_URL + '/storage/v1/object/public/site-media/';
   function cpPhotos(c) {
-    $('cp-hero-img').src = c.hero_path ? MEDIA + c.hero_path : 'assets/img/photo/catering-cart.jpg';
+    $('cp-hero-img').src = c.hero_path ? MEDIA + c.hero_path : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
     $('cp-p2-img').src = c.photo2_path ? MEDIA + c.photo2_path : 'assets/img/photo/catering-espresso.jpg';
   }
   function cpDrinks(sel) {
