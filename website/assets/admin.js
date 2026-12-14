@@ -157,8 +157,9 @@
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong style="font-size:18px;letter-spacing:.03em">' + esc(o.ref) + '</strong><span class="otype ' + (o.order_type === 'dine_in' ? 'dine">🍽 DINE-IN' + (o.table_no ? ' · TABLE ' + esc(o.table_no) : '') : o.order_type === 'delivery' ? 'deliv">🛵 DELIVERY' : 'take">🥡 TAKE-OUT') + '</span></span><span style="color:#6B5A45;font-size:13px">' + time + '</span></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (o.pay_ref && o.payment_status === 'pay_at_counter' ? 'CHECK QR PAYMENT' : PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + (o.archived_at ? '<span class="pill">ARCHIVED</span>' : '') + '</div>' +
         '<div style="font-size:15px"><strong>' + esc(o.customer_name) + '</strong> · <a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + '</a></div>' +
-        '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:8px">' + (o.items || []).map(function (l) { var m = [l.size, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span>' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
+        '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:8px">' + (o.items || []).map(function (l) { var m = [l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span>' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
         (o.maya_error && o.payment_status !== 'paid' ? '<div style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px">' + (o.gateway === 'xendit' ? '' : 'Maya: ') + esc(o.maya_error) + '</div>' : '') +
+        (o.cash_tendered && o.payment_status === 'pay_at_counter' && !o.pay_ref ? '<div style="font-size:14px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px;font-weight:700">💵 Customer pays with ' + T.peso(o.cash_tendered) + (o.cash_tendered > o.total ? ' — prepare ' + T.peso(o.cash_tendered - o.total) + ' change' + (o.order_type === 'delivery' ? ' for the rider' : '') : ' (exact amount)') + '</div>' : '') +
         (o.pay_ref ? '<div style="font-size:14px;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px">QR payment ref: <strong>' + esc(o.pay_ref) + '</strong>' + (o.payment_status === 'pay_at_counter' ? ' · check it in your Maya app, then MARK PAID' : '') + '</div>' : '') +
         (o.status === 'cancelled' ? '<div class="cxl"><strong>Cancelled by ' + (o.cancelled_by === 'customer' ? 'the customer' : 'the store') + '</strong>' + (o.cancelled_at ? ' · ' + new Date(o.cancelled_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + (o.cancel_reason ? '<br>Reason: ' + esc(o.cancel_reason) : '') + '</div>' : '') +
         (o.order_type === 'delivery' ? dBox(o) : '') +
@@ -213,7 +214,7 @@
   function stamp(d) { return d ? new Date(d).toLocaleString('en-PH', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; }
   function phTxt(p) { p = normPh(p); return /^09\d{9}$/.test(p) ? p.slice(0, 4) + ' ' + p.slice(4, 7) + ' ' + p.slice(7) : p; }
   function today() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
-  function itemText(l) { return l.qty + '× ' + [l.name, l.size, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); }
+  function itemText(l) { return l.qty + '× ' + [l.name, l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); }
   function fetchAll(table, cols, order) {
     var out = [], page = 1000;
     function next(from) { return sb.from(table).select(cols).order(order, { ascending: false }).range(from, from + page - 1).then(function (r) { if (r.error) throw r.error; out = out.concat(r.data); return r.data.length === page ? next(from + page) : out; }); }
@@ -222,7 +223,7 @@
   var OHEAD = ['Reference', 'Date & time', 'Customer', 'Mobile', 'Order type', 'Table', 'Items', 'Total (PHP)', 'Payment', 'Paid with', 'QR reference', 'Payment status', 'Paid at', 'Order status', 'Notes', 'Test', 'Source'];
   function orow(o) { return [o.ref, stamp(o.created_at), o.customer_name, phTxt(o.phone), o.order_type === 'dine_in' ? 'Dine-in' : 'Take-out', o.table_no, (o.items || []).map(itemText).join('; '), o.total, o.payment_method, payWith(o), o.pay_ref, o.payment_status, stamp(o.paid_at), o.status, o.notes, o.is_test ? 'yes' : '', o.entry_source]; }
   function exportOrder(o) {
-    var rows = [orow(o), [], ['Item', 'Size', 'Flavor', 'Coffee-based', 'Qty', 'Unit price', 'Line total']].concat((o.items || []).map(function (l) { return [l.name, l.size, l.flavor, l.coffee_based ? 'yes' : '', l.qty, l.unit, l.total]; }));
+    var rows = [orow(o), [], ['Item', 'Size', 'Flavor', 'Coffee-based', 'Qty', 'Unit price', 'Line total']].concat((o.items || []).map(function (l) { return [l.name, l.size, l.bean, l.flavor, l.coffee_based ? 'yes' : '', l.qty, l.unit, l.total]; }));
     download('order-' + o.ref, OHEAD, rows);
   }
   $('o-export').addEventListener('click', function () {
@@ -277,6 +278,7 @@
       '<div class="field"><label>Description</label><input class="f-desc" maxlength="120" value="' + esc(p.description) + '"></div>' +
       '<div class="grid2"><div class="field"><label>Badge (optional, e.g. SIGNATURE)</label><input class="f-tag" maxlength="30" value="' + esc(p.tag) + '"></div>' +
       '<div class="field"><label>Flavors (comma-separated, optional)</label><input class="f-flav" value="' + esc((p.flavors || []).join(', ')) + '"></div></div>' +
+      '<div class="field"><label>Coffee bean choices (comma-separated, optional — e.g. Arabica, Robusta)</label><input class="f-beans" value="' + esc((p.beans || []).join(', ')) + '"></div>' +
       '<div class="field"><label>Sizes &amp; prices (₱)</label><div class="sizes"></div><button type="button" class="abtn ghost addsize" style="align-self:flex-start">+ ADD SIZE</button></div>' +
       '<div class="grid2"><div class="field"><label>Menu order (lower shows first)</label><input class="f-sort" type="number" value="' + (p.sort || 0) + '"></div>' +
       '<label style="display:flex;align-items:center;gap:10px;padding-top:24px"><input type="checkbox" class="f-freeze"' + (p.is_freeze ? ' checked' : '') + '> Offer “coffee-based +₱80”</label></div>' +
@@ -308,7 +310,7 @@
       });
       if (bad) return toast('Every size needs a label and a price above ₱0.', true);
       var fl = el.querySelector('.f-flav').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-      var patch = { name: el.querySelector('.f-name').value.trim(), category: el.querySelector('.f-cat').value, description: el.querySelector('.f-desc').value.trim(), tag: el.querySelector('.f-tag').value.trim().toUpperCase(), flavors: fl.length ? fl : null, sizes: sz, sort: parseInt(el.querySelector('.f-sort').value, 10) || 0, is_freeze: el.querySelector('.f-freeze').checked };
+      var patch = { name: el.querySelector('.f-name').value.trim(), category: el.querySelector('.f-cat').value, description: el.querySelector('.f-desc').value.trim(), tag: el.querySelector('.f-tag').value.trim().toUpperCase(), flavors: fl.length ? fl : null, beans: (function () { var bb = el.querySelector('.f-beans').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 4); return bb.length ? bb : null; })(), sizes: sz, sort: parseInt(el.querySelector('.f-sort').value, 10) || 0, is_freeze: el.querySelector('.f-freeze').checked };
       if (!patch.name) return toast('Name can’t be empty.', true);
       sb.from('products').update(patch).eq('id', p.id).select().single().then(function (r) {
         if (r.error) return toast(r.error.message, true);
@@ -725,7 +727,7 @@
   }
   function poDraw() {
     var t = 0;
-    $('po-lines').innerHTML = poLines.map(function (l, i) { t += l.total; var m = [l.size, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · ');
+    $('po-lines').innerHTML = poLines.map(function (l, i) { t += l.total; var m = [l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · ');
       return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid #EFE6D3;padding:6px 0"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span style="display:flex;gap:10px;align-items:center"><strong>' + T.peso(l.total) + '</strong><button type="button" class="abtn ghost" data-rm="' + i + '" style="min-height:32px;padding:0 10px">✕</button></span></div>'; }).join('') || '<span style="color:#6B5A45">No items yet.</span>';
     $('po-total').textContent = T.peso(t);
   }
@@ -825,7 +827,7 @@
       var err = $('tm-err'); err.hidden = true;
       var isRider = $('tm-role').value === 'rider';
       var body = { name: $('tm-name').value.trim(), email: $('tm-email').value.trim(), role: $('tm-role').value, perms: isRider ? ['deliver'] : picked($('tm-areas')) };
-      if (isRider) { body.phone = $('tm-phone').value.trim(); body.vehicle = $('tm-vehicle').value.trim(); }
+      if (isRider) { body.phone = $('tm-phone').value.trim(); body.vehicle = $('tm-vehicle').value.trim(); body.vehicle_model = $('tm-model').value.trim(); body.vehicle_color = $('tm-color').value.trim(); body.plate_no = $('tm-plate').value.trim(); }
       if (!body.name) { err.textContent = 'Enter the person’s name.'; err.hidden = false; return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(body.email)) { err.textContent = 'Enter a valid email address.'; err.hidden = false; return; }
       if (isRider && !/^(09\d{9}|\+639\d{9})$/.test((body.phone || '').replace(/[\s-]/g, ''))) { err.textContent = 'Enter the rider’s mobile number, e.g. 0917 123 4567.'; err.hidden = false; return; }
@@ -834,7 +836,7 @@
       api('team_create', body).then(function (d) {
         btn.disabled = false; btn.textContent = 'CREATE LOGIN';
         if (d.error) { err.textContent = d.error; err.hidden = false; return; }
-        $('tm-name').value = ''; $('tm-email').value = ''; $('tm-phone').value = ''; $('tm-vehicle').value = '';
+        $('tm-name').value = ''; $('tm-email').value = ''; $('tm-phone').value = ''; $('tm-vehicle').value = ''; $('tm-model').value = ''; $('tm-color').value = ''; $('tm-plate').value = '';
         showSecret((isRider ? 'Rider login ready for ' : 'Login ready for ') + body.name, d.email, d.temp_password, isRider);
         loadTeam();
       }).catch(function () { btn.disabled = false; btn.textContent = 'CREATE LOGIN'; err.textContent = 'Could not reach the server. Try again.'; err.hidden = false; });
@@ -861,7 +863,7 @@
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><strong style="font-size:16px">' + esc(m.name || m.email) + '</strong> <span style="color:#6B5A45;font-size:13px">' + esc(ROLE_NAME[m.role] || m.role) + '</span><div style="font-size:13px;color:#4A3B2C">' + esc(m.email) + ' · ' + seen + '</div></div>' + status + '</div>' +
         '<div>' + chips + '</div>' +
         (owner ? '' : '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn" data-act="edit" type="button">EDIT ACCESS</button><button class="abtn" data-act="reset" type="button">NEW TEMPORARY PASSWORD</button><button class="abtn ghost" data-act="toggle" type="button">' + (m.active === false ? 'SWITCH ON' : 'SWITCH OFF') + '</button><button class="abtn ghost" data-act="remove" type="button" style="color:#8A2A14">REMOVE</button></div>' +
-          '<div class="tm-edit" hidden style="display:flex;flex-direction:column;gap:10px;background:#FBF8F2;border-radius:14px;padding:14px"><div class="grid2"><div class="field"><label>Name</label><input data-f="name" maxlength="60" value="' + esc(m.name || '') + '"></div><div class="field"><label>Role</label><select data-f="role">' + ['manager', 'cashier', 'marketing', 'purchaser', 'custom', 'rider'].map(function (r) { return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_NAME[r] + '</option>'; }).join('') + '</select></div></div><div class="grid2" data-f="riderbox"' + (m.role === 'rider' ? '' : ' hidden') + '><div class="field"><label>Mobile</label><input data-f="phone" type="tel" value="' + esc(m.phone || '') + '"></div><div class="field"><label>Vehicle</label><input data-f="vehicle" maxlength="60" value="' + esc(m.vehicle || '') + '"></div></div><div class="areas" data-f="areas"' + (m.role === 'rider' ? ' hidden' : '') + '></div><div style="display:flex;gap:8px"><button class="abtn primary" data-act="save" type="button">SAVE ACCESS</button><button class="abtn ghost" data-act="cancel" type="button">CANCEL</button></div></div>') +
+          '<div class="tm-edit" hidden style="display:flex;flex-direction:column;gap:10px;background:#FBF8F2;border-radius:14px;padding:14px"><div class="grid2"><div class="field"><label>Name</label><input data-f="name" maxlength="60" value="' + esc(m.name || '') + '"></div><div class="field"><label>Role</label><select data-f="role">' + ['manager', 'cashier', 'marketing', 'purchaser', 'custom', 'rider'].map(function (r) { return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_NAME[r] + '</option>'; }).join('') + '</select></div></div><div class="grid2" data-f="riderbox"' + (m.role === 'rider' ? '' : ' hidden') + '><div class="field"><label>Mobile</label><input data-f="phone" type="tel" value="' + esc(m.phone || '') + '"></div><div class="field"><label>Vehicle</label><input data-f="vehicle" maxlength="60" value="' + esc(m.vehicle || '') + '"></div><div class="field"><label>Motorcycle model</label><input data-f="vehicle_model" maxlength="60" placeholder="e.g. Honda Click 125" value="' + esc(m.vehicle_model || '') + '"></div><div class="field"><label>Color</label><input data-f="vehicle_color" maxlength="30" placeholder="e.g. Matte black" value="' + esc(m.vehicle_color || '') + '"></div><div class="field"><label>Plate number</label><input data-f="plate_no" maxlength="15" placeholder="e.g. 123 ABC" value="' + esc(m.plate_no || '') + '"></div></div><div class="areas" data-f="areas"' + (m.role === 'rider' ? ' hidden' : '') + '></div><div style="display:flex;gap:8px"><button class="abtn primary" data-act="save" type="button">SAVE ACCESS</button><button class="abtn ghost" data-act="cancel" type="button">CANCEL</button></div></div>') +
         '</div>';
     }).join('') || '<p style="color:#6B5A45">No one yet.</p>';
     Array.prototype.forEach.call($('tm-list').querySelectorAll('.tm-edit'), function (ed) {
@@ -884,7 +886,7 @@
       if (!perms.length) { toast('Tick at least one area, or switch the person off instead.', true); return; }
       b.disabled = true;
       var upd = { user_id: id, name: ed.querySelector('[data-f="name"]').value.trim(), role: rrole, perms: perms };
-      if (rrole === 'rider') { upd.phone = ed.querySelector('[data-f="phone"]').value.trim(); upd.vehicle = ed.querySelector('[data-f="vehicle"]').value.trim(); }
+      if (rrole === 'rider') { ['phone', 'vehicle', 'vehicle_model', 'vehicle_color', 'plate_no'].forEach(function (k) { upd[k] = ed.querySelector('[data-f="' + k + '"]').value.trim(); }); }
       api('team_update', upd).then(function (d) { b.disabled = false; done(d, 'Access saved for ' + who + '. It applies right away.'); });
       return;
     }
@@ -1291,6 +1293,7 @@
       '<span style="color:#4A3B2C">Customer GPS: ' + ({ sharing: 'shared ✓', declined: 'declined', stopped: 'stopped', blocked: 'blocked on phone' }[t.cust_sharing] || 'not shared') + '</span></div>' + sel +
       (!riders.length && open ? '<span style="color:#8A2A14">No riders yet — add one in the Team tab.</span>' : '') +
       (riders.length && open && !o.rider_id && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 ? '<span style="color:#8A5A00;font-weight:700">⚡ ' + (riders.some(function (r) { return r.on_duty; }) ? 'All On-duty riders are full — waiting in Open deliveries. Pick a rider above to assign now.' : 'No rider is On duty — riders were alerted to accept it. Pick one above to assign now.') + '</span>' : '') +
+      (rn && o.rider_id && !o.rider_accepted_at && !o.delivered_at ? '<span style="color:#8A5A00;font-weight:700">🔔 Ringing ' + esc(String(rn.name).split(' ')[0]) + ' — waiting for them to ACCEPT (moves to the next rider after 3 min)</span>' : '') +
       (rn && rn.active ? '<span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn ghost" data-rcall="' + esc(rn.id) + '">📞 CALL ' + esc(String(rn.name).split(' ')[0]).toUpperCase() + '</button></span>' : '') + '</div>';
   }
   function assign(o, riderId) {
@@ -1341,7 +1344,7 @@
     var dist = function (m) { return m == null ? '' : m < 1000 ? m + ' m from store' : (m / 1000).toFixed(1) + ' km from store'; };
     $('d-riders').innerHTML = riders.length ? riders.slice().sort(function (a, b) { return (b.on_duty ? 1 : 0) - (a.on_duty ? 1 : 0); }).map(function (r) {
       var duty = !r.active ? '<span class="pill bad">SWITCHED OFF</span>' : r.on_duty ? '<span class="pill ok">ON DUTY</span>' : '<span class="pill">OFF DUTY</span>';
-      return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid #EFE6D3;font-size:14px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><strong>' + esc(r.name) + '</strong>' + (r.vehicle ? ' · ' + esc(r.vehicle) : '') + '<br><small style="color:#6B5A45">' + esc([dist(r.from_store_m), r.on_duty && r.duty_at ? 'checked in ' + ago(r.duty_at) : '', r.last_location_at ? 'delivery GPS ' + ago(r.last_location_at) : ''].filter(Boolean).join(' · ')) + '</small></span>' +
+      return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid #EFE6D3;font-size:14px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="display:flex;gap:10px;align-items:center"><img src="' + esc(r.photo || 'assets/img/icon-192.png') + '" alt="" width="40" height="40" style="width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none"><span><strong>' + esc(r.name) + '</strong> <span style="color:#8A5A00;font-weight:700">' + (r.ratings ? '★ ' + r.rating.toFixed(1) + ' (' + r.ratings + ')' : '★ new') + '</span><br>' + esc([r.model || r.vehicle, r.color, r.plate].filter(Boolean).join(' · ')) + '<br><small style="color:#6B5A45">' + esc([dist(r.from_store_m), r.on_duty && r.duty_at ? 'checked in ' + ago(r.duty_at) : '', r.last_location_at ? 'delivery GPS ' + ago(r.last_location_at) : ''].filter(Boolean).join(' · ')) + '</small></span></span>' +
         '<span style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">' + duty + (r.deliveries ? '<span class="pill wait">' + r.deliveries + ' ACTIVE' + (r.on_the_way ? ' · ' + r.on_the_way + ' ON THE WAY' : '') + '</span>' : '') + '</span></div>' +
         (r.active ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn" data-rcall="' + esc(r.id) + '">📞 CALL IN APP</button><a class="abtn ghost" href="tel:' + esc(r.phone) + '">☎ ' + esc(r.phone || '') + '</a></div>' : '') + '</div>';
     }).join('') : '<p style="color:#6B5A45">No riders yet. ' + (isOwner() ? 'Add one in the Team tab (role: Rider).' : 'Ask the owner to add riders.') + '</p>';
@@ -1373,13 +1376,13 @@
     Object.keys(dMarks).forEach(function (k) { if (!seen[k]) { dMap.removeLayer(dMarks[k]); delete dMarks[k]; } });
     if (pts.length && !dMap._fitted) { if (storePin) pts.push([storePin.lat, storePin.lng]); dMap.fitBounds(pts, { padding: [40, 40], maxZoom: 16 }); dMap._fitted = true; }
   }
-  var KIND = { auto_assigned: 'Auto-assigned to the nearest On-duty rider', accepted: 'Rider accepted it from Open deliveries', declined: 'Rider declined — offered to the next rider', assigned: 'Rider assigned', reassigned: 'Rider changed', unassigned: 'Rider removed', out_for_delivery: 'Rider left the store', arrived: 'Rider arrived', delivered: 'Delivered', locate: 'Rider opened navigation', location_shared: 'Customer shared GPS', location_declined: 'Customer declined GPS', location_stopped: 'Customer stopped GPS', location_blocked: 'GPS blocked on customer phone', tracking_stopped: 'Tracking stopped, GPS deleted', call_ring: 'Call started ringing', call_connected: 'Call connected', call_ended: 'Call ended', call_missed: 'Missed call', call_declined: 'Call declined', call_failed: 'Call couldn’t connect' };
+  var KIND = { auto_assigned: 'Auto-assigned to the nearest On-duty rider (ringing)', accepted: 'Rider accepted the delivery', declined: 'Rider declined — offered to the next rider', assigned: 'Rider assigned', reassigned: 'Rider changed', unassigned: 'Rider removed', out_for_delivery: 'Rider left the store', arrived: 'Rider arrived', delivered: 'Delivered', locate: 'Rider opened navigation', location_shared: 'Customer shared GPS', location_declined: 'Customer declined GPS', location_stopped: 'Customer stopped GPS', location_blocked: 'GPS blocked on customer phone', tracking_stopped: 'Tracking stopped, GPS deleted', call_ring: 'Call started ringing', call_connected: 'Call connected', call_ended: 'Call ended', call_missed: 'Missed call', call_declined: 'Call declined', call_failed: 'Call couldn’t connect' };
   function dLog(o, el) {
     if (!el.hidden) { el.hidden = true; return; }
     el.hidden = false; el.textContent = 'Loading…';
     sb.from('delivery_events').select('*').eq('order_id', o.id).order('created_at').then(function (r) {
       if (r.error) { el.textContent = r.error.message; return; }
-      el.innerHTML = r.data.length ? r.data.map(function (e) { return '<span>' + new Date(e.created_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ' + esc(KIND[e.kind] || e.kind) + (e.actor !== 'system' ? ' <span style="color:#6B5A45">(' + e.actor + ')</span>' : '') + (e.meta && e.meta.secs ? ' · ' + e.meta.secs + ' s' : '') + (e.meta && e.meta.reason ? ' · “' + esc(e.meta.reason) + '”' : '') + '</span>'; }).join('') : '<span>No events yet.</span>';
+      el.innerHTML = r.data.length ? r.data.map(function (e) { return '<span>' + new Date(e.created_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ' + esc(KIND[e.kind] || e.kind) + (e.actor !== 'system' ? ' <span style="color:#6B5A45">(' + e.actor + ')</span>' : '') + (e.meta && e.meta.secs ? ' · ' + e.meta.secs + ' s' : '') + (e.meta && e.meta.reason ? ' · “' + esc(e.meta.reason) + '”' : '') + (e.meta && e.meta.timeout ? ' · no answer in 3 min' : '') + '</span>'; }).join('') : '<span>No events yet.</span>';
     });
   }
 })();

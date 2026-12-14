@@ -51,7 +51,7 @@
         if (r.error) { show('v-login'); $('login-err').textContent = r.error; $('login-err').hidden = false; sb.auth.signOut(); return; }
         prof = r; if (r.must_change_password) return show('v-pass');
         $('r-name').textContent = r.name || 'Rider'; $('r-sub').textContent = [r.vehicle, r.phone].filter(Boolean).join(' · ') || 'Your deliveries';
-        show('v-app'); setDuty(!!r.on_duty, true); storeLine(); load(); live(); alertsCard();
+        show('v-app'); setDuty(!!r.on_duty, true); storeLine(); meCard(); load(); live(); alertsCard();
         if (location.hash === '#call') { history.replaceState(null, '', '#'); toast('📞 The store is calling — answer on screen, or tap CALL STORE.'); }
         clearInterval(poll); poll = setInterval(function () { if (!document.hidden) load(true); }, 15000);
       });
@@ -61,6 +61,7 @@
   /* ---------- deliveries ---------- */
   function stage(o) {
     if (o.done) return ['DELIVERED', 'st-done'];
+    if (!o.accepted) return ['NEW · TAP ACCEPT', 'st-here'];
     if (o.arrived_at) return ['ARRIVED', 'st-here'];
     if (o.out_at) return ['ON THE WAY', 'st-out'];
     if (o.status === 'ready') return ['READY TO PICK UP', 'st-ready'];
@@ -78,7 +79,7 @@
       if (loaded && freshPool.length) { ding('new'); toast('📦 Delivery waiting — tap ACCEPT to take it.'); }
       loaded = true; drawPool();
       if (!open && location.hash.length > 1) open = decodeURIComponent(location.hash.slice(1));
-      var sig = orders.map(function (o) { return o.ref + stage(o)[0] + o.collect + (o.ref === open ? '' : (o.messages || []).filter(function (m) { return m.unread; }).length); }).join('|') + '#' + open;
+      var sig = orders.map(function (o) { return o.ref + stage(o)[0] + o.collect + (o.cash_tendered || '') + (o.ref === open ? '' : (o.messages || []).filter(function (m) { return m.unread; }).length); }).join('|') + '#' + open;
       var cur = orders.filter(function (o) { return o.ref === open && !o.done; })[0];
       if (quiet && sig === lastSig && cur && maps[cur.ref]) { // nothing structural changed: refresh in place, keep the map
         drawMsgs(cur); var cl = $('cl-' + cur.ref); if (cl) cl.innerHTML = custLine(cur);
@@ -101,6 +102,7 @@
       return '<article class="card ocard" data-ref="' + esc(o.ref) + '">' +
         '<div class="pad hd" data-tog="' + esc(o.ref) + '" role="button" tabindex="0" aria-expanded="' + isOpen + '"><div><div style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#6B5A45">' + esc(o.ref) + '</div><h2 style="font-size:22px">' + esc(o.customer) + '</h2><div style="font-size:14px;color:#4A3B2C">' + esc(o.address) + '</div></div>' +
         '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span class="chip ' + sg[1] + '">' + sg[0] + '</span>' + (o.collect ? '<span class="chip" style="background:#FDE1DE;color:#A3341C">COLLECT ' + peso(o.collect) + '</span>' : '<span class="chip st-ready">PAID</span>') + (unread ? '<span class="chip st-here">💬 ' + unread + ' NEW</span>' : '') + '</div></div>' +
+        (!o.accepted ? '<div class="pad" style="padding-top:0;display:grid;grid-template-columns:2fr 1fr;gap:10px"><button class="btn b-go" data-accept="' + esc(o.ref) + '" style="min-height:58px;font-size:17px">✅ ACCEPT DELIVERY</button><button class="btn b-soft" data-decl="' + esc(o.ref) + '" style="min-height:58px">✕ CAN’T</button></div>' : '') +
         (isOpen ? detail(o) : '') + '</article>';
     }).join('');
     if (done.length) html += '<div class="card pad"><h3 style="font-size:18px;margin-bottom:8px">Delivered today</h3>' + done.map(function (o) { return '<div style="display:flex;justify-content:space-between;font-size:14px;padding:6px 0;border-top:1px solid #F0E8D8"><span>' + esc(o.ref) + ' · ' + esc(o.customer) + '</span><span>' + (o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) : '') + (o.cod_collected ? ' · cash ' + peso(o.total) : '') + '</span></div>'; }).join('') + '</div>';
@@ -109,15 +111,45 @@
       var go = function () { open = open === el.dataset.tog ? null : el.dataset.tog; history.replaceState(null, '', open ? '#' + open : '#'); draw(); if (open) setTimeout(function () { var c = box.querySelector('[data-ref="' + open + '"]'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); };
       el.addEventListener('click', go); el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     });
+    box.querySelectorAll('[data-accept]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var o2 = orders.filter(function (x) { return x.ref === b.dataset.accept; })[0]; if (o2) doAct(o2, 'accept', b); }; });
+    box.querySelectorAll('[data-decl]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var o2 = orders.filter(function (x) { return x.ref === b.dataset.decl; })[0]; if (o2) doAct(o2, 'decline', b); }; });
     var o = act.filter(function (x) { return x.ref === open; })[0]; if (o) wire(o);
+    alarm();
   }
+  function doAct(o, a, b) { return act(o, a, b); } // draw() has a local `act` list
+  /* ---------- the alarm keeps ringing and vibrating until a delivery is accepted ---------- */
+  var alarmT = null;
+  function needsAlarm() { return orders.some(function (o) { return !o.done && !o.accepted; }) || (onDuty && pool.length > 0); }
+  function alarm() {
+    if (needsAlarm()) { if (!alarmT) { var tick = function () { if (!needsAlarm()) return alarm(); ding('new'); try { if (navigator.vibrate) navigator.vibrate([700, 200, 700, 200, 700]); } catch (e) {} }; tick(); alarmT = setInterval(tick, 2600); } }
+    else if (alarmT) { clearInterval(alarmT); alarmT = null; try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {} }
+  }
+  /* ---------- my profile: photo, motorcycle, stars ---------- */
+  function meCard() {
+    if (!prof) return;
+    if (prof.photo) $('me-photo').src = prof.photo;
+    $('me-rate').textContent = prof.ratings ? '⭐ ' + prof.rating.toFixed(1) + ' · ' + prof.ratings + ' rating' + (prof.ratings === 1 ? '' : 's') : '⭐ No ratings yet';
+    $('me-moto').textContent = [prof.model || prof.vehicle, prof.color, prof.plate].filter(Boolean).join(' · ') || 'Ask the owner to add your motorcycle details.';
+  }
+  $('me-photo-in').addEventListener('change', function () {
+    var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+    var img = new Image(), url = URL.createObjectURL(f);
+    img.onload = function () {
+      var k = Math.min(1, 640 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      toast('Uploading your photo…');
+      api('photo', { image: c.toDataURL('image/jpeg', 0.85) }).then(function (r) { if (r.error) return toast(r.error, true); prof.photo = r.photo; meCard(); toast('Photo saved ✓'); }).catch(function () { toast('No connection. Try again.', true); });
+    };
+    img.onerror = function () { toast('That file isn’t a photo we can read.', true); };
+    img.src = url;
+  });
   function custLine(o) {
     if (o.cust) return '<div class="banner b-info">📍 Customer shared their exact GPS location · ' + esc(TBBMap.ago(o.cust.at)) + (o.cust.acc ? ' · ±' + Math.round(o.cust.acc) + ' m' : '') + '</div>';
     var why = { declined: 'The customer chose not to share GPS.', stopped: 'The customer stopped sharing GPS.', blocked: 'Location is blocked on the customer’s phone.' }[o.sharing] || 'The customer hasn’t shared GPS yet.';
     return '<div class="banner b-warn">' + why + ' LOCATE will use the typed address — call or chat if unsure.</div>';
   }
   function detail(o) {
-    var items = (o.items || []).map(function (l) { return '<div>' + l.qty + ' × ' + esc(l.name) + (l.size ? ' <span style="color:#6B5A45">' + esc(l.size) + '</span>' : '') + '</div>'; }).join('');
+    var items = (o.items || []).map(function (l) { var m = [l.size, l.bean, l.flavor].filter(Boolean).join(' · '); return '<div>' + l.qty + ' × ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">' + esc(m) + '</span>' : '') + '</div>'; }).join('');
     var act = '';
     if (!o.out_at) act = (o.status === 'ready' ? '<button class="btn b-main" data-act="start" style="width:100%">🛵 PICKED UP · START DELIVERY</button>' : '<div class="banner b-warn">Wait for the store to mark this order ready, then pick it up.</div>') +
       '<button class="btn b-soft" data-act="decline" style="width:100%;min-height:44px">✕ I CAN’T TAKE THIS ONE</button>';
@@ -132,7 +164,7 @@
       '<button class="btn locate" data-act="locate">📍 LOCATE CUSTOMER</button>' +
       '<div id="cl-' + esc(o.ref) + '">' + custLine(o) + '</div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn b-main" data-act="call">📞 CALL IN APP</button><a class="btn b-line" href="tel:' + esc(o.phone) + '">☎ ' + esc(o.phone) + '</a></div>' +
-      '<dl class="kv"><dt>Address</dt><dd>' + esc(o.address) + '</dd>' + (o.landmark ? '<dt>Landmark</dt><dd>' + esc(o.landmark) + '</dd>' : '') + (o.notes ? '<dt>Notes</dt><dd>' + esc(o.notes) + '</dd>' : '') + '<dt>Items</dt><dd>' + items + '</dd><dt>Total</dt><dd><strong>' + peso(o.total) + '</strong>' + (o.delivery_fee ? ' (incl. ' + peso(o.delivery_fee) + ' delivery)' : '') + ' · ' + (o.collect ? '<strong style="color:#A3341C">collect cash</strong>' : 'already paid') + '</dd></dl>' +
+      '<dl class="kv"><dt>Address</dt><dd>' + esc(o.address) + '</dd>' + (o.landmark ? '<dt>Landmark</dt><dd>' + esc(o.landmark) + '</dd>' : '') + (o.notes ? '<dt>Notes</dt><dd>' + esc(o.notes) + '</dd>' : '') + '<dt>Items</dt><dd>' + items + '</dd><dt>Total</dt><dd><strong>' + peso(o.total) + '</strong>' + (o.delivery_fee ? ' (incl. ' + peso(o.delivery_fee) + ' delivery)' : '') + ' · ' + (o.collect ? '<strong style="color:#A3341C">collect cash</strong>' : 'already paid') + '</dd>' + (o.collect && o.cash_tendered > o.collect ? '<dt>Change</dt><dd><strong style="color:#6A4A00">Customer pays ' + peso(o.cash_tendered) + ' → bring ' + peso(o.cash_tendered - o.collect) + ' change</strong></dd>' : '') + '</dl>' +
       act +
       '<section aria-label="Chat with customer" style="border-top:1px solid #F0E8D8;padding-top:12px;display:flex;flex-direction:column;gap:8px"><h3 style="font-size:18px">Chat with ' + esc(String(o.customer).split(' ')[0]) + '</h3><div class="msgs" id="msgs-' + esc(o.ref) + '" aria-live="polite"></div>' +
       '<form class="chatf" data-chat="' + esc(o.ref) + '"><input maxlength="1000" placeholder="Message…" aria-label="Message to customer" enterkeyhint="send"><button class="btn b-main" type="submit" style="min-height:48px">SEND</button></form>' +
@@ -201,8 +233,9 @@
     api(a, extra).then(function (r) {
       btn.disabled = false;
       if (r.error) return toast(r.error, true);
-      toast(a === 'start' ? 'On the way! The customer can follow you live.' : a === 'arrived' ? 'Customer notified that you’re here.' : a === 'decline' ? 'Handed back — the store will reassign it.' : 'Delivered ✓ Thank you!');
-      if (a !== 'decline') ping(o, 'status'); if (a === 'delivered' || a === 'decline') { open = null; history.replaceState(null, '', '#'); }
+      toast(a === 'accept' ? 'Accepted ✓ The customer can see you now.' : a === 'start' ? 'On the way! The customer can follow you live.' : a === 'arrived' ? 'Customer notified that you’re here.' : a === 'decline' ? 'Handed back — the store will reassign it.' : 'Delivered ✓ Thank you!');
+      if (a === 'accept') { open = o.ref; history.replaceState(null, '', '#' + o.ref); }
+      if (a !== 'decline' && a !== 'accept') ping(o, 'status'); if (a === 'delivered' || a === 'decline') { open = null; history.replaceState(null, '', '#'); }
       load(true);
     });
   }
@@ -248,6 +281,7 @@
   function ago(t) { var m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
   function drawPool() {
     var box = $('pool');
+    alarm();
     if (!pool.length) { box.innerHTML = ''; return; }
     box.innerHTML = '<section class="card pad" aria-label="Open deliveries" style="display:flex;flex-direction:column;gap:10px;border:2px solid #B5562B">' +
       '<h2 style="font-size:20px">📦 Open deliveries</h2><p style="font-size:13px;color:#6B5A45">No rider has these yet. First to accept gets it.</p>' +

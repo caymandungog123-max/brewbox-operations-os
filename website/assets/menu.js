@@ -119,7 +119,7 @@
   }
   function openDetail(p, from) {
     lastFocus = from;
-    cur = { p: p, size: 0, flavor: 0, coffee: false, qty: 1 };
+    cur = { p: p, size: 0, flavor: 0, bean: 0, coffee: false, qty: 1 };
     $('d-name').textContent = p.name; $('d-desc').textContent = p.description || '';
     var tg = $('d-tag'); tg.textContent = p.tag || ''; tg.hidden = !p.tag;
     var can = priced(p) && p.available && S.ordering_open;
@@ -132,6 +132,9 @@
     var fl = Array.isArray(p.flavors) ? p.flavors : [];
     $('d-flavors-wrap').hidden = !fl.length;
     chips($('d-flavors'), fl.map(esc), 0, function (i) { cur.flavor = i; }, true);
+    var bn = Array.isArray(p.beans) ? p.beans : [];
+    $('d-beans-wrap').hidden = !bn.length;
+    chips($('d-beans'), bn.map(esc), 0, function (i) { cur.bean = i; }, true);
     $('d-coffee-wrap').hidden = !p.is_freeze; $('d-coffee').checked = false;
     var pb = document.querySelector('.dprod'); if (pb) pb.innerHTML = '';
     setVideo(mediaFor(p, p.sizes && p.sizes[0]), p.name);
@@ -146,11 +149,11 @@
   $('d-inc').addEventListener('click', function () { cur.qty = Math.min(20, cur.qty + 1); updDetailTotal(); });
   $('d-dec').addEventListener('click', function () { cur.qty = Math.max(1, cur.qty - 1); updDetailTotal(); });
   $('d-add').addEventListener('click', function () {
-    var p = cur.p, fl = Array.isArray(p.flavors) && p.flavors.length ? cur.flavor : null;
-    var key = [p.id, cur.size, fl, cur.coffee ? 1 : 0].join('|');
+    var p = cur.p, fl = Array.isArray(p.flavors) && p.flavors.length ? cur.flavor : null, bn = Array.isArray(p.beans) && p.beans.length ? cur.bean : null;
+    var key = [p.id, cur.size, fl, cur.coffee ? 1 : 0, bn].join('|');
     var hit = cart.filter(function (c) { return c.key === key; })[0];
     if (hit) hit.qty = Math.min(20, hit.qty + cur.qty);
-    else cart.push({ key: key, id: p.id, size: cur.size, flavor: fl, coffee: cur.coffee, qty: cur.qty });
+    else cart.push({ key: key, id: p.id, size: cur.size, flavor: fl, bean: bn, coffee: cur.coffee, qty: cur.qty });
     save(); drawCart(); closeDetail();
   });
 
@@ -158,7 +161,7 @@
   function lineInfo(c) {
     var p = byId(c.id); if (!p || !p.sizes || !p.sizes[c.size]) return null;
     var z = p.sizes[c.size], unit = z.price + (c.coffee ? 80 : 0);
-    var meta = [p.sizes.length > 1 || z.label !== 'Regular' ? z.label : null, c.flavor != null && p.flavors ? p.flavors[c.flavor] : null, c.coffee ? 'Coffee-based' : null].filter(Boolean).join(' · ');
+    var meta = [p.sizes.length > 1 || z.label !== 'Regular' ? z.label : null, c.bean != null && p.beans ? p.beans[c.bean] : null, c.flavor != null && p.flavors ? p.flavors[c.flavor] : null, c.coffee ? 'Coffee-based' : null].filter(Boolean).join(' · ');
     return { p: p, unit: unit, total: unit * c.qty, meta: meta || 'Regular', ok: p.available };
   }
   function drawCart() {
@@ -349,7 +352,26 @@
       $('terms-when').textContent = payPref.terms_at ? 'You accepted this on ' + new Date(payPref.terms_at).toLocaleDateString('en-PH', { dateStyle: 'medium' }) + '.' : '';
     }
   }
+  /* ---------- cash: which bill the customer pays with, so the team (or rider) brings the right change ---------- */
+  var cashFor = null, cashPick = 'exact';
+  function drawCash() {
+    var el = document.querySelector('input[name="pay"]:checked'), on = !!el && el.value === 'cash' && otype !== 'dine_in';
+    $('cash-wrap').hidden = !on; if (!on) { cashFor = null; return; }
+    var tot = drawCart().total + fee(), bills = [100, 200, 500, 1000].filter(function (n) { return n > tot; }).slice(0, 3);
+    if (bills.length < 3) bills.push(Math.ceil((tot + 1) / 1000) * 1000);
+    var opts = [['exact', 'Exact ' + peso(tot)]].concat(bills.filter(function (n, i, a) { return a.indexOf(n) === i; }).map(function (n) { return [String(n), peso(n)]; })).concat([['other', 'Other']]);
+    if (!opts.some(function (o) { return o[0] === cashPick; })) cashPick = 'exact';
+    $('cash-chips').innerHTML = opts.map(function (o) { var on2 = o[0] === cashPick; return '<button type="button" role="radio" aria-checked="' + on2 + '" data-cash="' + o[0] + '" style="min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid ' + (on2 ? '#182D09' : '#CDBF9F') + '; background: ' + (on2 ? '#182D09' : '#FFFDF8') + '; color: ' + (on2 ? '#F5EEDF' : '#2E2418') + '; font: 700 14px Manrope, system-ui, sans-serif; cursor: pointer">' + o[1] + '</button>'; }).join('');
+    $('cash-other').hidden = cashPick !== 'other';
+    var amt = cashPick === 'exact' ? tot : cashPick === 'other' ? parseInt($('cash-other').value, 10) || 0 : +cashPick;
+    cashFor = amt || null;
+    $('cash-change').style.color = amt && amt < tot ? '#A12B1F' : '#3F6421';
+    $('cash-change').textContent = !amt ? '' : amt < tot ? 'That’s less than your total of ' + peso(tot) + '.' : amt === tot ? 'Exact amount — no change needed.' : 'We’ll bring ' + peso(amt - tot) + ' change.';
+  }
+  $('cash-chips').addEventListener('click', function (e) { var b = e.target.closest('[data-cash]'); if (!b) return; cashPick = b.dataset.cash; drawCash(); if (cashPick === 'other') $('cash-other').focus(); });
+  $('cash-other').addEventListener('input', drawCash);
   function showQr() {
+    drawCash();
     var el = document.querySelector('input[name="pay"]:checked'), v = el && el.value;
     $('qr-box').hidden = v !== 'qr';
     $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr');
@@ -399,6 +421,7 @@
       if (!$('dc-terms').checked) { err('delivery_consent', 'Tick “Accept all” (or the privacy rules) so we can deliver to you.'); ok = false; } else err('delivery_consent', '');
     } else err('delivery_address', '');
     err('payment', payEl ? '' : 'Choose how you’ll pay.'); if (!payEl) ok = false;
+    if (payEl && payEl.value === 'cash' && otype !== 'dine_in' && cashFor && cashFor < drawCart().total + fee()) { err('payment', 'The cash you’ll pay with is less than your total.'); ok = false; }
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
     if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef); err('pay_ref', rOk ? '' : 'Type the reference number from your payment receipt.'); if (!rOk) ok = false; } else err('pay_ref', '');
     var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr');
@@ -412,7 +435,7 @@
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),
       delivery_address: otype === 'delivery' ? addr : undefined, delivery_landmark: otype === 'delivery' ? $('co-landmark').value.trim() : undefined, delivery_fee: otype === 'delivery' ? fee() : undefined,
       delivery_consent: otype === 'delivery' && $('dc-terms').checked ? DTERMS : undefined, share_location: otype === 'delivery' && $('dc-loc').checked, cust_loc: otype === 'delivery' && $('dc-loc').checked ? custLoc : undefined,
-      payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, coffee: c.coffee, qty: c.qty }; })
+      payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, bean: c.bean, coffee: c.coffee, qty: c.qty }; }), cash_tendered: payEl.value === 'cash' && cashFor ? cashFor : undefined
     }).then(function (r) {
       if (r.redirectUrl || r.next) {
         try { localStorage.setItem('tbb_last_order', JSON.stringify({ ref: r.ref, token: r.token })); } catch (e) {}

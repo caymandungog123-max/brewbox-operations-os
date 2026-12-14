@@ -5,6 +5,7 @@ import { pushOrder, vapidKeys } from "./notify.ts";
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, max);
 const ACTIVE = ["new", "preparing", "ready"];
 const STORE_PHONE = "09262886064";
+const photoUrl = (p: string | null) => (p ? `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/rider-photos/${p}` : null);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
@@ -13,7 +14,7 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(jwt);
     if (!u?.user) return json(req, { error: "Please sign in again." }, 401);
-    const { data: me } = await db.from("admins").select("user_id, name, phone, vehicle, role, active, must_change_password, on_duty, duty_at, call_key").eq("user_id", u.user.id).maybeSingle();
+    const { data: me } = await db.from("admins").select("user_id, name, phone, vehicle, role, active, must_change_password, on_duty, duty_at, call_key, vehicle_model, vehicle_color, plate_no, photo_path").eq("user_id", u.user.id).maybeSingle();
     if (!me || me.role !== "rider" || me.active === false) return json(req, { error: "This account isn’t an active rider account." }, 403);
     const b = await req.json().catch(() => ({}));
     const a = String(b.action || "");
@@ -23,7 +24,25 @@ Deno.serve(async (req) => {
 
     if (a === "me") {
       let vapid: string | null = null; try { vapid = (await vapidKeys(db)).pub; } catch (_e) { /* push optional */ }
-      return json(req, { name: me.name, phone: me.phone, vehicle: me.vehicle, must_change_password: me.must_change_password, vapid, on_duty: me.on_duty, call_key: me.call_key, store_phone: STORE_PHONE });
+      const { data: rs } = await db.from("delivery_ratings").select("stars").eq("rider_id", me.user_id).limit(1000);
+      const n = (rs || []).length;
+      return json(req, { name: me.name, phone: me.phone, vehicle: me.vehicle, must_change_password: me.must_change_password, vapid, on_duty: me.on_duty, call_key: me.call_key, store_phone: STORE_PHONE,
+        model: me.vehicle_model, color: me.vehicle_color, plate: me.plate_no, photo: photoUrl(me.photo_path), rating: n ? Math.round((rs || []).reduce((t: number, x: any) => t + x.stars, 0) / n * 10) / 10 : null, ratings: n });
+    }
+
+    // the rider's own profile photo, shown to customers on their delivery
+    if (a === "photo") {
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.image || ""));
+      if (!m) return json(req, { error: "Please choose a JPG, PNG or WebP photo." }, 422);
+      const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+      if (bytes.length > 2 * 1024 * 1024) return json(req, { error: "That photo is too big. Please use one under 2 MB." }, 413);
+      const ext = m[1] === "image/png" ? "png" : m[1] === "image/webp" ? "webp" : "jpg";
+      const path = `riders/${me.user_id}/${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}.${ext}`;
+      const up = await db.storage.from("rider-photos").upload(path, bytes, { contentType: m[1], upsert: false });
+      if (up.error) throw up.error;
+      if (me.photo_path) await db.storage.from("rider-photos").remove([me.photo_path]);
+      await db.from("admins").update({ photo_path: path }).eq("user_id", me.user_id);
+      return json(req, { ok: true, photo: photoUrl(path) });
     }
 
     // On duty = available for auto-dispatch. Location is kept only while on duty and wiped when going off duty.
@@ -63,7 +82,7 @@ Deno.serve(async (req) => {
           id: o.id, ref: o.ref, status: o.status, created_at: o.created_at, ready_at: o.ready_at, assigned_at: o.assigned_at, out_at: o.out_at, arrived_at: o.arrived_at, delivered_at: o.delivered_at, done,
           customer: done ? first(o.customer_name) : o.customer_name, phone: done ? null : o.phone, address: done ? null : o.delivery_address, landmark: done ? null : o.delivery_landmark, notes: o.notes,
           items: o.items, total: o.total, delivery_fee: o.delivery_fee, payment_status: o.payment_status, payment_method: o.payment_method, paid_with: o.paid_with,
-          collect: o.payment_status === "paid" ? 0 : o.total, cod_collected: o.cod_collected,
+          collect: o.payment_status === "paid" ? 0 : o.total, cod_collected: o.cod_collected, cash_tendered: o.cash_tendered, accepted: !!o.rider_accepted_at,
           track_key: done ? null : t.track_key, sharing: t.cust_sharing || "none",
           cust: !done && t.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : null,
           messages: done ? [] : (msgs || []).filter((m: any) => m.order_id === o.id).map((m: any) => ({ from: m.sender, body: m.body, at: m.created_at, unread: m.sender === "customer" && !m.read_by_store_at, seen: m.sender === "rider" && !!m.read_by_customer_at })),
@@ -98,6 +117,16 @@ Deno.serve(async (req) => {
     const done = !ACTIVE.includes(o.status) || !!o.delivered_at;
     if (done) return json(req, { error: "This delivery is already finished." }, 409);
 
+    if (a === "accept") { // stops the ringing; the customer now sees who is bringing their order
+      if (!o.rider_accepted_at) {
+        await db.from("orders").update({ rider_accepted_at: new Date().toISOString() }).eq("id", o.id).eq("rider_id", me.user_id).is("rider_accepted_at", null);
+        await log(o.id, "accepted");
+        // @ts-ignore EdgeRuntime is provided by Supabase
+        EdgeRuntime.waitUntil(pushOrder(db, o.id, { title: "🛵 " + first(me.name) + " is your rider", body: `${first(me.name)}${me.vehicle_model ? " · " + me.vehicle_model : ""}${me.vehicle_color ? " (" + me.vehicle_color + ")" : ""} will bring ${o.ref}. Tap to see them.`, url: custUrl(o), tag: "rider-" + o.ref }).catch((e) => console.error(e)));
+      }
+      return json(req, { ok: true });
+    }
+
     if (a === "decline") { // hand it back before leaving the store; auto-dispatch offers it to the next rider (never back to you)
       if (o.out_at) return json(req, { error: "You already started this delivery. Call the store if you can’t finish it." }, 409);
       await log(o.id, "declined", { reason: clean(b.reason, 120) || null });
@@ -110,6 +139,8 @@ Deno.serve(async (req) => {
       await log(o.id, "locate", { had_gps: t?.cust_lat != null });
       return json(req, { cust: t?.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : null, sharing: t?.cust_sharing || "none", address: o.delivery_address, landmark: o.delivery_landmark });
     }
+
+    if (["start", "arrived", "delivered", "message", "call"].includes(a) && !o.rider_accepted_at) await db.from("orders").update({ rider_accepted_at: new Date().toISOString() }).eq("id", o.id).is("rider_accepted_at", null); // acting on it = accepted
 
     if (a === "start") {
       if (o.status !== "ready") return json(req, { error: "The order isn’t ready yet. Wait until the store marks it ready." }, 409);

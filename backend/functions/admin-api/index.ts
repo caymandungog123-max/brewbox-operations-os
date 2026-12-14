@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
       };
 
       if (b.action === "team_list") {
-        const { data, error } = await db.from("admins").select("user_id,email,name,role,perms,active,must_change_password,created_at,phone,vehicle").order("created_at");
+        const { data, error } = await db.from("admins").select("user_id,email,name,role,perms,active,must_change_password,created_at,phone,vehicle,vehicle_model,vehicle_color,plate_no").order("created_at");
         if (error) throw error;
         const out = [];
         for (const r of data || []) {
@@ -79,7 +79,8 @@ Deno.serve(async (req) => {
         if (ce) return json(req, { error: /already/i.test(ce.message) ? "That email already has an account here. Use a different email for this staff login." : ce.message }, 409);
         const phone = cleanPhone(b.phone), vehicle = String(b.vehicle || "").trim().slice(0, 60) || null;
         if (role === "rider" && !phone) { await db.auth.admin.deleteUser(cu.user!.id); return json(req, { error: "Riders need a mobile number so customers can call them." }, 422); }
-        const { error: ie } = await db.from("admins").insert({ user_id: cu.user!.id, email, name, role, perms, active: true, must_change_password: true, created_by: u.user.id, phone, vehicle });
+        const vx = (k: string, n: number) => String(b[k] || "").trim().slice(0, n) || null;
+        const { error: ie } = await db.from("admins").insert({ user_id: cu.user!.id, email, name, role, perms, active: true, must_change_password: true, created_by: u.user.id, phone, vehicle, vehicle_model: vx("vehicle_model", 60), vehicle_color: vx("vehicle_color", 30), plate_no: vx("plate_no", 15) });
         if (ie) { await db.auth.admin.deleteUser(cu.user!.id); throw ie; }
         return json(req, { ok: true, email, temp_password: password });
       }
@@ -94,6 +95,7 @@ Deno.serve(async (req) => {
         if (typeof b.active === "boolean") upd.active = b.active;
         if (b.phone !== undefined) { const ph = cleanPhone(b.phone); if (b.phone && !ph) return json(req, { error: "Enter a valid PH mobile number, e.g. 0917 123 4567." }, 422); upd.phone = ph; }
         if (b.vehicle !== undefined) upd.vehicle = String(b.vehicle || "").trim().slice(0, 60) || null;
+        for (const [k, n] of [["vehicle_model", 60], ["vehicle_color", 30], ["plate_no", 15]] as [string, number][]) if (b[k] !== undefined) upd[k] = String(b[k] || "").trim().slice(0, n) || null;
         if (role === "rider" && !(upd.phone ?? t.phone)) return json(req, { error: "Riders need a mobile number." }, 422);
         if (role === "rider" && b.active === false) {
           const { count } = await db.from("orders").select("id", { count: "exact", head: true }).eq("rider_id", t.user_id).in("status", ["new", "preparing", "ready"]);
@@ -129,7 +131,8 @@ Deno.serve(async (req) => {
     if (b.action === "riders") {
       const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
       if (!canWork) return json(req, { error: "You don’t have access to orders." }, 403);
-      const { data: rs } = await db.from("admins").select("user_id, name, phone, vehicle, active, last_seen_at, on_duty, duty_at, duty_lat, duty_lng, call_key").eq("role", "rider").order("name");
+      const { data: rs } = await db.from("admins").select("user_id, name, phone, vehicle, active, last_seen_at, on_duty, duty_at, duty_lat, duty_lng, call_key, vehicle_model, vehicle_color, plate_no, photo_path").eq("role", "rider").order("name");
+      const { data: rates } = (rs || []).length ? await db.from("delivery_ratings").select("rider_id, stars").in("rider_id", (rs || []).map((r: any) => r.user_id)).limit(5000) : { data: [] };
       const { data: st } = await db.from("store_settings").select("store_lat, store_lng").limit(1).maybeSingle();
       const ids = (rs || []).map((r: any) => r.user_id);
       const { data: act } = ids.length ? await db.from("orders").select("rider_id, ref, out_at").in("rider_id", ids).in("status", ["new", "preparing", "ready"]) : { data: [] };
@@ -139,7 +142,9 @@ Deno.serve(async (req) => {
         const last = (tr || []).filter((x: any) => x.rider_id === r.user_id && x.rider_at).map((x: any) => x.rider_at).sort().pop() || null;
         return { id: r.user_id, name: r.name, phone: r.phone, vehicle: r.vehicle, active: r.active !== false, deliveries: mine.length, on_the_way: mine.filter((x: any) => x.out_at).length, refs: mine.map((x: any) => x.ref), last_location_at: last,
           on_duty: !!r.on_duty && !!r.duty_at && Date.parse(r.duty_at) > Date.now() - 15 * 60e3, duty_at: r.duty_at, call_key: r.active !== false ? r.call_key : null,
-          from_store_m: r.on_duty && r.duty_lat != null && st?.store_lat != null ? Math.round(metres(r.duty_lat, r.duty_lng, st.store_lat, st.store_lng)) : null };
+          from_store_m: r.on_duty && r.duty_lat != null && st?.store_lat != null ? Math.round(metres(r.duty_lat, r.duty_lng, st.store_lat, st.store_lng)) : null,
+          model: r.vehicle_model, color: r.vehicle_color, plate: r.plate_no, photo: r.photo_path ? `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/rider-photos/${r.photo_path}` : null,
+          ...(() => { const mine2 = (rates || []).filter((x: any) => x.rider_id === r.user_id); return { ratings: mine2.length, rating: mine2.length ? Math.round(mine2.reduce((t: number, x: any) => t + x.stars, 0) / mine2.length * 10) / 10 : null }; })() };
       }) });
     }
 
