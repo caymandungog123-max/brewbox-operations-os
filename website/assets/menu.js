@@ -243,7 +243,7 @@
   }
   function dxPay() { // the payment one tap uses: your usual if it needs no extra step, else cash on delivery
     var cur = document.querySelector('input[name="pay"]:checked'), v = cur && !cur.closest('label').hidden ? cur.value : '';
-    if ((v === 'online' || v === 'gcash') && $('co-terms').checked) return v;
+    if ((v === 'online' || v === 'gcash' || v === 'hitpay') && $('co-terms').checked) return v;
     return S.accept_cash ? 'cash' : (v && v !== 'qr' && $('co-terms').checked ? v : '');
   }
   var DXN = { cash: 'Cash on delivery', online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash' };
@@ -288,7 +288,7 @@
   /* ---------- anti-fraud: verified account for take-out, delivery and online payments (when the owner turns it on) ---------- */
   var ACCT = null, gateFor = '';
   function memberTok() { try { return localStorage.getItem('tbb_member'); } catch (e) { return null; } }
-  function acctNeeded() { var pe = document.querySelector('input[name="pay"]:checked'), pv = pe ? pe.value : ''; return !!S.require_account && (otype === 'delivery' || otype === 'take_out' || ['online', 'gcash', 'qr'].indexOf(pv) > -1); }
+  function acctNeeded() { var pe = document.querySelector('input[name="pay"]:checked'), pv = pe ? pe.value : ''; return !!S.require_account && (otype === 'delivery' || otype === 'take_out' || ['online', 'gcash', 'qr', 'hitpay'].indexOf(pv) > -1); }
   function acctOk() { return !!(ACCT && !ACCT.error && ACCT.phone_verified && (!S.require_email_verified || ACCT.email_verified)); }
   function loadAcct() {
     var t = memberTok(); if (!t || !S.require_account) { ACCT = null; return gate(); }
@@ -416,7 +416,9 @@
     if (S.delivery_min_order) dn.push('Minimum order ' + peso(S.delivery_min_order) + '.');
     if (S.delivery_note) dn.push(S.delivery_note);
     $('deliv-note').textContent = dn.join(' ');
-    var online = S.accept_online || TEST;
+    var hp = !!S.accept_hitpay || TEST;
+    $('pay-hitpay-row').hidden = !hp;
+    var online = (S.accept_online && !S.accept_hitpay) || TEST;
     $('pay-online-row').hidden = !online; $('pay-online-note').hidden = !online;
     if (TEST) $('pay-online-note').innerHTML = '<span style="display:block;background:#F4E2C4;color:#5B3A24;border-radius:12px;padding:10px 12px;font-weight:500;line-height:1.5"><strong>Test mode: real cards are declined here.</strong> On the Maya page use test card <strong>4123 4501 3100 0508</strong>, expiry <strong>12/30</strong>, CVV <strong>111</strong>, or Maya wallet <strong>09900100900</strong>, password <strong>Password@1</strong>, OTP <strong>123456</strong>.</span>';
     $('pay-cash-row').hidden = !S.accept_cash;
@@ -427,7 +429,7 @@
       gRow.innerHTML = '<input type="radio" name="pay" value="gcash"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 700">Pay with GCash</span><span style="font-size: 13px; color: #6B5A45">You’ll approve the payment in your GCash app</span></span><span class="paybadge" style="background:#E3EEFF;color:#0A4DB8">GCASH</span>';
       $('pay-online-row').parentNode.insertBefore(gRow, $('pay-online-row').nextSibling);
     }
-    gRow.hidden = !(S.accept_gcash || TEST);
+    gRow.hidden = !((S.accept_gcash && !S.accept_hitpay) || TEST);
     $('ot-dine').hidden = !S.dine_in; $('ot-take').hidden = !S.take_out;
     var meT = ''; try { meT = JSON.parse(localStorage.getItem('tbb_me') || '{}').type || ''; } catch (e) {}
     if (!otype) setType(deliv && meT === 'delivery' ? 'delivery' : S.dine_in ? 'dine_in' : S.take_out ? 'take_out' : 'delivery'); else setType(otype);
@@ -444,7 +446,7 @@
     if (otype === 'delivery') { $('ot-group').scrollIntoView({ block: 'start' }); $('dx-go').focus({ preventScroll: true }); } else $('co-name').focus();
   }
   var busy = false;
-  var PAY_TERMS = '2026-12-08', PAY_NAMES = { online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', qr: 'our InstaPay QR', cash: 'pay at the counter' };
+  var PAY_TERMS = '2026-12-14', PAY_NAMES = { hitpay: 'secure online payment (HitPay)', online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', qr: 'our InstaPay QR', cash: 'pay at the counter' };
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   var payPref = { pay: ls('tbb_pay'), terms: ls('tbb_terms'), terms_at: ls('tbb_terms_at') }, prefAsked = false;
   function loadPref() { // the member's remembered payment type follows them to any phone
@@ -461,7 +463,7 @@
     if (select && r && !r.closest('label').hidden) r.checked = true;
     var ok = r && !r.closest('label').hidden;
     usual.hidden = !ok;
-    if (ok) usual.textContent = '★ Your usual: ' + PAY_NAMES[payPref.pay] + (payPref.pay === 'online' || payPref.pay === 'gcash' ? '. Place order takes you straight to its secure page.' : '.');
+    if (ok) usual.textContent = '★ Your usual: ' + PAY_NAMES[payPref.pay] + (payPref.pay === 'online' || payPref.pay === 'gcash' || payPref.pay === 'hitpay' ? '. Place order takes you straight to its secure page.' : '.');
     if (payPref.terms === PAY_TERMS && !$('co-terms').dataset.touched) {
       $('co-terms').checked = true;
       $('terms-when').textContent = payPref.terms_at ? 'You accepted this on ' + new Date(payPref.terms_at).toLocaleDateString('en-PH', { dateStyle: 'medium' }) + '.' : '';
@@ -490,10 +492,10 @@
     drawCash();
     var el = document.querySelector('input[name="pay"]:checked'), v = el && el.value;
     $('qr-box').hidden = v !== 'qr';
-    $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr');
+    $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr' || v === 'hitpay');
     if (S.accept_online || TEST) $('pay-online-note').hidden = v !== 'online';
     var tot = drawCart().total + fee(), btn = $('co-submit');
-    if (!busy) btn.textContent = v === 'online' ? 'PAY ' + peso(tot) + ' WITH MAYA' : v === 'gcash' ? 'PAY ' + peso(tot) + ' WITH GCASH' : 'PLACE ORDER';
+    if (!busy) btn.textContent = v === 'hitpay' ? 'PAY ' + peso(tot) + ' SECURELY' : v === 'online' ? 'PAY ' + peso(tot) + ' WITH MAYA' : v === 'gcash' ? 'PAY ' + peso(tot) + ' WITH GCASH' : 'PLACE ORDER';
   }
   document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') showQr(); });
   function closeCheckout() { co.hidden = true; document.body.classList.remove('modal-open'); }
@@ -543,7 +545,7 @@
     if (payEl && payEl.value === 'cash' && otype !== 'dine_in' && cashFor && cashFor < drawCart().total + fee()) { err('payment', 'The cash you’ll pay with is less than your total.'); ok = false; }
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
     if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef); err('pay_ref', rOk ? '' : 'Type the reference number from your payment receipt.'); if (!rOk) ok = false; } else err('pay_ref', '');
-    var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr');
+    var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr' || payEl.value === 'hitpay');
     if (needTerms && !$('co-terms').checked) { err('pay_terms', 'Please tick to accept the Payment Terms & Privacy Policy to pay this way.'); ok = false; } else err('pay_terms', '');
     if (!ok) return;
     ls('tbb_pay', payEl.value); if (needTerms) { ls('tbb_terms', PAY_TERMS); ls('tbb_terms_at', new Date().toISOString()); }

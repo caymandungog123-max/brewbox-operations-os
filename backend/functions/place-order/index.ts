@@ -1,4 +1,4 @@
-import { admin, json, cors, siteFor, paySettings, createCheckout, createGcash, xenditTest } from "./shared.ts";
+import { admin, json, cors, siteFor, paySettings, createCheckout, createGcash, createHitpay, hitpayTest, xenditTest } from "./shared.ts";
 
 function manilaYmd() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
@@ -22,7 +22,7 @@ function fareFor(st: any, km: number | null) {
   return base + Math.max(0, Math.ceil(Math.round((km - incl) * 10) / 10)) * per;
 }
 // Current Payment Terms & Privacy version (website/payments.html). Bump both together when the text changes.
-const PAY_TERMS = "2026-12-08";
+const PAY_TERMS = "2026-12-14";
 const DELIVERY_TERMS = "dlv-2026-12-14"; // delivery privacy + live location + Google Maps navigation consent
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
 
@@ -50,10 +50,10 @@ Deno.serve(async (req) => {
     const delivery_fee = order_type === "delivery" ? fareFor(st, drop_km) : 0;
     const table_no = order_type === "dine_in" ? clean(b.table_no, 10) || null : null;
     const notes = clean(b.notes, 300) || null;
-    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : "";
+    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : b.payment === "hitpay" ? "hitpay" : "";
     const pay_ref = payment === "qr" ? clean(b.pay_ref, 40).replace(/\s+/g, "") : null;
     // Anti-fraud: take-out, delivery and online/QR payments need a signed-in Brew Box account with a verified mobile (and email if required).
-    const needAcct = !!st.require_account && (order_type === "delivery" || order_type === "take_out" || ["online", "gcash", "qr"].includes(payment));
+    const needAcct = !!st.require_account && (order_type === "delivery" || order_type === "take_out" || ["online", "gcash", "qr", "hitpay"].includes(payment));
     if (needAcct) {
       const tok = /^[0-9a-f-]{36}$/i.test(String(b.member || "")) ? String(b.member) : null;
       const { data: acct } = tok ? await db.rpc("member_otp", { p: { action: "status", token: tok } }) : { data: null };
@@ -79,12 +79,13 @@ Deno.serve(async (req) => {
       ? { lat: +cl.lat, lng: +cl.lng, acc: Number.isFinite(+cl.acc) ? Math.min(100000, Math.max(0, Math.round(+cl.acc))) : null } : null;
     if (!payment) errs.payment = "Choose how you’ll pay.";
     if (payment === "qr" && !/^[A-Za-z0-9-]{6,30}$/.test(pay_ref || "")) errs.pay_ref = "Type the reference number from your payment receipt.";
-    const needsTerms = payment === "online" || payment === "gcash" || payment === "qr";
+    const needsTerms = payment === "online" || payment === "gcash" || payment === "qr" || payment === "hitpay";
     if (needsTerms && b.pay_terms !== PAY_TERMS) errs.pay_terms = "Please read and accept the Payment Terms & Privacy Policy to pay this way.";
     if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
 
     const ps = await paySettings(db);
     const testMode = ps.env === "sandbox";
+    if (payment === "hitpay" && !st.accept_hitpay && !(hitpayTest(ps) && b.test === true && ps.hitpay_api_key)) return json(req, { error: "Online payment isn’t available right now. Please choose another way to pay." }, 409);
     if (payment === "qr" && st.accept_qr === false) return json(req, { error: "QR payment is not available right now. Please choose another way to pay." }, 409);
     if (payment === "cash" && !st.accept_cash) return json(req, { error: "Pay-at-counter is not available right now." }, 409);
     if (payment === "online" && !st.accept_online && !(testMode && b.test === true))
@@ -147,10 +148,10 @@ Deno.serve(async (req) => {
     const { data: order, error: oe } = await db.from("orders").insert({
       ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total, delivery_address, delivery_landmark, delivery_fee, cash_tendered,
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
-      payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
+      payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : payment === "hitpay" ? "hitpay" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
       ...(payment === "qr" ? { paid_with: "qrph", pay_ref } : {}),
       ...(order_type === "delivery" ? { delivery_consent_at: new Date().toISOString(), delivery_consent_v: DELIVERY_TERMS, drop_lat: drop?.lat, drop_lng: drop?.lng, drop_acc: drop?.acc, drop_km } : {}),
-      ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : testMode && payment === "online", customer_id,
+      ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : payment === "hitpay" ? hitpayTest(ps) : testMode && payment === "online", customer_id,
     }).select("id, ref, access_token").single();
     if (oe || !order) throw new Error("Could not save order: " + (oe?.message || ""));
     if (custLoc) { // first position for the rider, straight from checkout (wiped automatically when the delivery ends)
@@ -170,7 +171,7 @@ Deno.serve(async (req) => {
 
     const { data: full } = await db.from("orders").select("*").eq("ref", ref).single();
     try {
-      const co = payment === "gcash" ? await createGcash(db, full, site) : await createCheckout(db, full, site);
+      const co = payment === "gcash" ? await createGcash(db, full, site) : payment === "hitpay" ? await createHitpay(db, full, site) : await createCheckout(db, full, site);
       return json(req, { ref, token: order.access_token, redirectUrl: co.redirectUrl, test: co.test });
     } catch (e) {
       await db.from("orders").update({ payment_status: "failed", maya_error: "Checkout could not be opened" }).eq("ref", ref);

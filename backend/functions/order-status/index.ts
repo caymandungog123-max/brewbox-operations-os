@@ -1,4 +1,4 @@
-import { admin, json, cors, siteFor, syncOrder, createCheckout, createGcash, friendlyError } from "./shared.ts";
+import { admin, json, cors, siteFor, syncOrder, createCheckout, createGcash, createHitpay, friendlyError } from "./shared.ts";
 import { vapidKeys, emailTeam, pushRider, metres } from "./notify.ts";
 
 // The customer's order page. Every action needs the order's private access token from the order link.
@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
 
     if (b.action === "retry") {
       if (!retryable) return json(req, { error: "This order can’t be paid online again." }, 409);
-      try { const co = full.gateway === "xendit" ? await createGcash(db, full, siteFor(req)) : await createCheckout(db, full, siteFor(req)); return json(req, { redirectUrl: co.redirectUrl }); }
+      try { const co = full.gateway === "xendit" ? await createGcash(db, full, siteFor(req)) : full.gateway === "hitpay" ? await createHitpay(db, full, siteFor(req)) : await createCheckout(db, full, siteFor(req)); return json(req, { redirectUrl: co.redirectUrl }); }
       catch (e) { return json(req, { error: (e as Error).message }, 502); }
     }
     if (b.action === "pay_at_counter") {

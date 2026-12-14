@@ -1,7 +1,8 @@
-import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup } from "./shared.ts";
+import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup, hitpayBase } from "./shared.ts";
 import { pushOrder, pushRider, emailTeam, metres } from "./notify.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
+const HWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/hitpay-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
 const SHARED_SANDBOX_PK = "pk-Z0OSzLvIcOI2UIvDhdTGVVfRSSeiGStnceqwUE7n0Ah";
 const SHARED_SANDBOX_SK = "sk-X8qolYjy62kIzEbr0QRK1h4b4KDVHaNcwMYk39jInSl";
@@ -247,7 +248,7 @@ Deno.serve(async (req) => {
         if (isNaN(+from) || isNaN(+to) || to <= from) return json(req, { error: "Pick a valid date range." }, 422);
         if (+to - +from > 400 * 864e5) return json(req, { error: "Pick a range of about a year or less." }, 422);
         const { data: rows, error } = await db.from("orders")
-          .select("id,ref,created_at,customer_name,phone,total,payment_method,payment_status,gateway,paid_with,pay_ref,maya_payment_id,maya_fund_source,xendit_charge_id,gateway_receipt,paid_amount,paid_at,checkout_opened_at,recheck_at,maya_error,is_test,entry_source,pay_terms_version,pay_terms_at,status")
+          .select("id,ref,created_at,customer_name,phone,total,payment_method,payment_status,gateway,paid_with,pay_ref,maya_payment_id,maya_fund_source,xendit_charge_id,hitpay_request_id,hitpay_payment_id,gateway_receipt,paid_amount,paid_at,checkout_opened_at,recheck_at,maya_error,is_test,entry_source,pay_terms_version,pay_terms_at,status")
           .gte("created_at", from.toISOString()).lt("created_at", to.toISOString()).order("created_at", { ascending: false }).limit(3000);
         if (error) throw error;
         const refs = (rows || []).map((r: any) => r.ref);
@@ -273,7 +274,7 @@ Deno.serve(async (req) => {
           if (okEv && r.payment_status !== "paid") flags.push("paid_at_gateway_not_marked");
           const amt = Number.isFinite(evAmt) ? Math.round(evAmt) : r.paid_amount;
           if (r.payment_status === "paid" && amt != null && amt !== r.total) flags.push("amount_mismatch");
-          if (online && r.payment_status === "paid" && !(r.maya_payment_id || r.xendit_charge_id)) flags.push("no_gateway_reference");
+          if (online && r.payment_status === "paid" && !(r.maya_payment_id || r.xendit_charge_id || r.hitpay_payment_id)) flags.push("no_gateway_reference");
           if (r.pay_ref && refCount[r.pay_ref] > 1) flags.push("duplicate_reference");
           if (r.paid_with === "qrph" && r.payment_status !== "paid" && age > 120 && r.status !== "cancelled") flags.push("qr_not_verified");
           return { ...r, gateway_amount: amt ?? null, webhook_receipt: evRef, webhook_events: ev.length, last_webhook: ev[0]?.event_name || null, last_webhook_at: ev[0]?.received_at || null, flags };
@@ -302,7 +303,8 @@ Deno.serve(async (req) => {
     if (!isOwner) return json(req, { error: "Only the owner can see or change payment settings." }, 403);
     const ps = await paySettings(db);
     const view = (p: typeof ps) => ({ env: p.env, public_key: p.public_key, secret_key_masked: mask(p.secret_key), has_secret: !!p.secret_key, shared_test_keys: p.public_key === SHARED_SANDBOX_PK, webhook_url: WEBHOOK, webhook_registered_at: p.webhook_registered_at,
-      gcash: { secret_masked: mask(p.xendit_secret_key), has_secret: !!p.xendit_secret_key, has_token: !!p.xendit_callback_token, mode: !p.xendit_secret_key ? null : p.xendit_secret_key.startsWith("xnd_production_") ? "live" : "test", webhook_url: XWEBHOOK } });
+      gcash: { secret_masked: mask(p.xendit_secret_key), has_secret: !!p.xendit_secret_key, has_token: !!p.xendit_callback_token, mode: !p.xendit_secret_key ? null : p.xendit_secret_key.startsWith("xnd_production_") ? "live" : "test", webhook_url: XWEBHOOK },
+      hitpay: { env: p.hitpay_env, key_masked: mask(p.hitpay_api_key), has_key: !!p.hitpay_api_key, has_salt: !!p.hitpay_salt, webhook_url: HWEBHOOK } });
 
     if (b.action === "get_payment") return json(req, view(ps));
 
@@ -359,6 +361,38 @@ Deno.serve(async (req) => {
       if (error) throw error;
       if (sk && !sk.startsWith("xnd_production_")) await db.from("store_settings").update({ accept_gcash: false }).eq("id", 1);
       return json(req, view(data));
+    }
+
+    if (b.action === "save_hitpay") {
+      const env = b.env === "production" ? "production" : "sandbox";
+      const k = String(b.api_key || "").trim(), salt = String(b.salt || "").trim();
+      if (k && !/^[A-Za-z0-9._-]{20,200}$/.test(k)) return json(req, { error: "That API key doesn’t look right — copy it again from HitPay → Settings → API Keys (no spaces)." }, 422);
+      if (salt && !/^[A-Za-z0-9._-]{16,200}$/.test(salt)) return json(req, { error: "That salt doesn’t look right — copy the webhook’s salt from HitPay → Developers → Webhook Endpoints." }, 422);
+      if (!k && !ps.hitpay_api_key) return json(req, { error: "Paste your HitPay API key." }, 422);
+      if (env !== ps.hitpay_env && !k) return json(req, { error: `Switching to ${env === "production" ? "LIVE" : "Sandbox"} needs that environment’s API key too.` }, 422);
+      const upd: Record<string, unknown> = { hitpay_env: env };
+      if (k) upd.hitpay_api_key = k;
+      if (salt) upd.hitpay_salt = salt;
+      if (env !== ps.hitpay_env && !salt) upd.hitpay_salt = null; // salts are per environment
+      if (env === "sandbox") await db.from("store_settings").update({ accept_hitpay: false }).eq("id", 1);
+      const { data, error } = await db.from("payment_settings").update(upd).eq("id", 1).select().single();
+      if (error) throw error;
+      return json(req, view(data));
+    }
+
+    if (b.action === "test_hitpay") {
+      if (!ps.hitpay_api_key) return json(req, { error: "Save your HitPay API key first." }, 422);
+      // read-only check: looking up a request that doesn't exist answers 404 for a good key and 401/403 for a bad one
+      const r = await fetch(hitpayBase(ps.hitpay_env) + "/payment-requests/00000000-0000-0000-0000-000000000000", { headers: { "X-BUSINESS-API-KEY": ps.hitpay_api_key, "X-Requested-With": "XMLHttpRequest", Accept: "application/json" } });
+      const bad = r.status === 401 || r.status === 403;
+      let hint = "";
+      if (bad) {
+        const other = ps.hitpay_env === "production" ? "sandbox" : "production";
+        const r2 = await fetch(hitpayBase(other) + "/payment-requests/00000000-0000-0000-0000-000000000000", { headers: { "X-BUSINESS-API-KEY": ps.hitpay_api_key, "X-Requested-With": "XMLHttpRequest", Accept: "application/json" } });
+        hint = !(r2.status === 401 || r2.status === 403) ? `This is a ${other === "sandbox" ? "SANDBOX (test)" : "LIVE"} key. Switch the mode to ${other === "sandbox" ? "Sandbox" : "Production"}.` : "HitPay doesn’t recognise this key. Copy it again from HitPay → Settings → API Keys.";
+      }
+      return json(req, { mode: ps.hitpay_env === "production" ? "LIVE" : "SANDBOX", api_key: bad ? `Rejected by HitPay (${r.status})` : r.status >= 500 ? `HitPay didn’t answer (${r.status}) — try again` : "OK",
+        salt: ps.hitpay_salt ? "Saved" : "Missing — add the webhook salt so payments confirm automatically", webhook_url: HWEBHOOK, hint });
     }
 
     if (b.action === "test_gcash") {

@@ -121,7 +121,7 @@
     });
   }
   var PW = { cash: 'CASH', gcash: 'GCASH', maya: 'MAYA', qrph: 'QR PH', card: 'CARD', debit_card: 'DEBIT CARD', credit_card: 'CREDIT CARD', other: 'OTHER' };
-  function payWith(o) { if (o.paid_with) return PW[o.paid_with] || o.paid_with.toUpperCase(); if (o.payment_method === 'online') return o.gateway === 'xendit' ? 'GCASH' : 'MAYA'; return ''; }
+  function payWith(o) { if (o.paid_with) return PW[o.paid_with] || o.paid_with.toUpperCase(); if (o.payment_method === 'online') return o.gateway === 'xendit' ? 'GCASH' : o.gateway === 'hitpay' ? 'HITPAY' : 'MAYA'; return ''; }
   var drawPending = false;
   function drawOrders() {
     var ae = document.activeElement;
@@ -333,7 +333,7 @@
   });
 
   /* ---------- store settings ---------- */
-  var SETS = ['ordering_open', 'dine_in', 'take_out', 'delivery', 'auto_dispatch', 'accept_online', 'accept_gcash', 'accept_cash'];
+  var SETS = ['ordering_open', 'dine_in', 'take_out', 'delivery', 'auto_dispatch', 'accept_online', 'accept_gcash', 'accept_hitpay', 'accept_cash'];
   var pinMap = null, pinMarker = null, storePin = null;
   function setPin(lat, lng, pan) {
     $('s-store_lat').value = lat == null ? '' : Number(lat).toFixed(6); $('s-store_lng').value = lng == null ? '' : Number(lng).toFixed(6);
@@ -416,6 +416,13 @@
     $('g-sk').value = ''; $('g-sk').placeholder = g.has_secret ? 'Saved: ' + g.secret_masked + ' — leave blank to keep' : 'xnd_…';
     $('g-tk').value = ''; $('g-tk').placeholder = g.has_token ? 'Saved — leave blank to keep' : 'Paste the token from Xendit → Settings → Webhooks';
     $('g-webhook').textContent = g.webhook_url || '';
+    var h = d.hitpay || {};
+    $('hp-env-' + (h.env === 'production' ? 'prod' : 'sand')).checked = true;
+    $('hp-mode').textContent = !h.has_key ? 'NOT SET UP' : h.env === 'production' ? (h.has_salt ? 'LIVE — real payments' : 'LIVE — add the webhook salt') : 'TEST MODE — sandbox, no real money';
+    $('hp-mode').className = 'pill ' + (!h.has_key ? '' : h.env === 'production' && h.has_salt ? 'ok' : 'wait');
+    $('hp-key').value = ''; $('hp-key').placeholder = h.has_key ? 'Saved: ' + h.key_masked + ' — leave blank to keep' : 'Paste from HitPay → Settings → API Keys';
+    $('hp-salt').value = ''; $('hp-salt').placeholder = h.has_salt ? 'Saved — leave blank to keep' : 'Paste from HitPay → Developers → Webhook Endpoints → your webhook';
+    $('hp-webhook').textContent = h.webhook_url || '';
     $('pay-wh-status').textContent = d.webhook_registered_at ? 'Registered ' + new Date(d.webhook_registered_at).toLocaleString('en-PH') : 'Not registered yet';
   }
   function loadPayment() { api('get_payment').then(drawPayment); }
@@ -433,6 +440,26 @@
     api('save_payment', { env: env, public_key: $('pay-pk').value.trim(), secret_key: $('pay-sk').value.trim() }).then(function (d) {
       if (d.error) return toast(d.error, true);
       drawPayment(d); toast('Payment settings saved.'); loadSettings();
+    });
+  });
+  $('hp-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var env = $('hp-env-prod').checked ? 'production' : 'sandbox';
+    if (env === 'production' && !window.confirm('Save LIVE HitPay keys? Customers will be charged real money once “Accept online payment with HitPay” is on.')) return;
+    api('save_hitpay', { env: env, api_key: $('hp-key').value.trim(), salt: $('hp-salt').value.trim() }).then(function (d) {
+      if (d.error) return toast(d.error, true);
+      drawPayment(d); toast('HitPay settings saved.'); loadSettings();
+    });
+  });
+  $('hp-test').addEventListener('click', function () {
+    $('hp-result').textContent = 'Checking with HitPay…';
+    api('test_hitpay').then(function (d) { $('hp-result').textContent = d.error ? d.error : 'Mode: ' + d.mode + ' · API key: ' + d.api_key + ' · Webhook salt: ' + d.salt + (d.hint ? ' — ' + d.hint : ''); });
+  });
+  $('s-accept_hitpay').addEventListener('change', function () {
+    var on = this.checked, el = this;
+    sb.from('store_settings').update({ accept_hitpay: on }).eq('id', 1).then(function (r) {
+      if (r.error) { el.checked = !on; return toast(r.error.message, true); }
+      toast(on ? 'HitPay is on — customers can pay online.' : 'HitPay is off.');
     });
   });
   $('g-form').addEventListener('submit', function (e) {
@@ -938,6 +965,7 @@
   function method(r) {
     if (r.paid_with === 'qrph' && r.payment_method === 'cash') return 'InstaPay QR';
     if (r.gateway === 'xendit') return 'GCash';
+    if (r.gateway === 'hitpay') return 'HitPay' + (r.paid_with ? ' · ' + ({ gcash: 'GCash', qrph: 'QR Ph', maya: 'Maya', card: 'card' }[r.paid_with] || r.paid_with) : '');
     if (r.payment_method === 'online') { var f = String(r.maya_fund_source || r.paid_with || '').toLowerCase(); return 'Maya' + (/card|visa|master/.test(f) ? ' · card' : /qr/.test(f) ? ' · QR Ph' : /wallet|maya/.test(f) ? ' · wallet' : ''); }
     return r.paid_with === 'card' ? 'Card (counter)' : 'Cash';
   }

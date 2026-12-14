@@ -145,7 +145,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
       <button class="tabbtn" data-tab="store" type="button">Store settings</button>
       <button class="tabbtn" data-tab="settle" type="button">Settlement <span id="st-badge" class="pill bad" hidden style="padding:2px 8px"></span></button>
-      <button class="tabbtn" data-tab="payments" type="button">Payments (Maya · GCash)</button>
+      <button class="tabbtn" data-tab="payments" type="button">Payments (HitPay · Maya · GCash)</button>
       <button class="tabbtn" data-tab="team" type="button">Team</button>
       <button class="tabbtn" data-tab="account" type="button">Account</button>
     </nav></div>
@@ -414,6 +414,29 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 
     <!-- Payments -->
     <section id="t-payments" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px;max-width:820px">
+      <div class="card" style="display:flex;flex-direction:column;gap:14px;border:2px solid #182D09">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:28px">HitPay — main payment portal</h2><span id="hp-mode" class="pill">NOT SET UP</span></div>
+        <p style="color:#4A3B2C;font-size:14px">One secure checkout for <strong>GCash, Maya, QR Ph (any InstaPay bank app), e-wallets, bank transfer and Visa / Mastercard credit or debit cards</strong>. Customers see every method HitPay has switched on for your account. When HitPay is on, it replaces the separate Maya and GCash buttons at checkout. Cash at the counter / on delivery and your InstaPay QR stay as they are.</p>
+        <form id="hp-form" style="display:flex;flex-direction:column;gap:14px">
+          <fieldset style="border:0;padding:0;margin:0;display:flex;gap:10px;flex-wrap:wrap">
+            <label class="radio"><input type="radio" name="hpenv" id="hp-env-sand"><span><strong>Sandbox (test)</strong><br><small style="color:#6B5A45">Fake payments — try it at menu.html?test=1</small></span></label>
+            <label class="radio"><input type="radio" name="hpenv" id="hp-env-prod"><span><strong>Production (live)</strong><br><small style="color:#6B5A45">Real money into your HitPay balance, then your bank</small></span></label>
+          </fieldset>
+          <div class="field"><label for="hp-key">HitPay API key</label><input id="hp-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste from HitPay → Settings → API Keys"></div>
+          <div class="field"><label for="hp-salt">Webhook salt</label><input id="hp-salt" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste from HitPay → Developers → Webhook Endpoints → your webhook"><small style="color:#6B5A45">Both are stored only on our server and never shown again.</small></div>
+          <label class="toggle"><input type="checkbox" id="s-accept_hitpay"><span><strong>Accept online payment with HitPay</strong><small>Only turns on after you save your LIVE (Production) key and salt.</small></span></label>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">SAVE HITPAY</button><button class="abtn ghost" id="hp-test" type="button">TEST WITH HITPAY</button></div>
+          <p id="hp-result" style="font-size:14px;color:#3F6421;font-weight:600" aria-live="polite"></p>
+        </form>
+        <div style="border-top:1px solid #EFE6D3;padding-top:14px;font-size:14px"><strong>Webhook URL</strong> (paste this in HitPay): <code id="hp-webhook"></code></div>
+        <ol class="steps">
+          <li>Finish HitPay's business verification and turn on the payment methods you want (GCash, Maya, QR Ph, cards…) in the HitPay dashboard.</li>
+          <li><strong>Settings → API Keys</strong>: copy your <strong>API key</strong>. Sandbox and live have different keys.</li>
+          <li><strong>Developers → Webhook Endpoints → New Webhook</strong>: paste the Webhook URL above, tick <strong>payment_request.completed</strong>, save, then copy that webhook's <strong>salt</strong>.</li>
+          <li>Paste both here, choose the mode, tap <strong>Save</strong>, then <strong>Test</strong>. Try a sandbox order at <a href="menu.html?test=1" target="_blank">menu.html?test=1</a>.</li>
+          <li>Switch to Production with your live key and live webhook salt, then turn on <strong>Accept online payment with HitPay</strong>.</li>
+        </ol>
+      </div>
       <div class="card" style="display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:28px">Team email alerts</h2><span id="em-state" class="pill"></span></div>
         <p style="font-size:14px;color:#4A3B2C">Customer order messages, receipt screenshots, Contact Us and Help requests are copied to this inbox. Uses Resend (free up to 3,000 emails a month): sign up at resend.com with the same email, create an API key, and paste it here.</p>

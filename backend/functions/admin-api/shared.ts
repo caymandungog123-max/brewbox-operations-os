@@ -31,7 +31,7 @@ export function basic(key: string) {
 export async function paySettings(db: SupabaseClient) {
   const { data, error } = await db.from("payment_settings").select("*").eq("id", 1).single();
   if (error || !data) throw new Error("Payment settings missing");
-  return data as { env: string; public_key: string | null; secret_key: string | null; webhook_registered_at: string | null; xendit_secret_key: string | null; xendit_callback_token: string | null };
+  return data as { env: string; public_key: string | null; secret_key: string | null; webhook_registered_at: string | null; xendit_secret_key: string | null; xendit_callback_token: string | null; hitpay_env: string; hitpay_api_key: string | null; hitpay_salt: string | null };
 }
 
 const PAID = ["PAYMENT_SUCCESS", "AUTHORIZED", "CAPTURED", "DONE"];
@@ -47,6 +47,7 @@ export async function syncOrder(db: SupabaseClient, ref: string) {
   const { data: o } = await db.from("orders").select("*").eq("ref", ref).maybeSingle();
   if (!o || o.payment_method !== "online" || ["paid", "refunded"].includes(o.payment_status)) return o;
   if (o.gateway === "xendit") return syncXendit(db, o);
+  if (o.gateway === "hitpay") return syncHitpay(db, o);
   const ps = await paySettings(db);
   if (!ps.secret_key) return o;
   const r = await fetch(mayaBase(ps.env) + "/payments/v1/payment-rrns/" + encodeURIComponent(ref), {
@@ -82,6 +83,7 @@ export async function syncOrder(db: SupabaseClient, ref: string) {
 export function friendlyError(msg: string | null) {
   if (!msg) return null;
   const m = msg.toUpperCase();
+  if (m.startsWith("HITPAY:")) return m.includes("EXPIRED") ? "The payment window expired." : "The payment didn’t go through. Please try again or pay with cash.";
   if (m.startsWith("GCASH:")) return m.includes("INSUFFICIENT") ? "Not enough balance in your GCash." : m.includes("EXPIRED") ? "The GCash payment window expired." : "GCash couldn’t complete the payment.";
   if (m.includes("PY0120") || m.includes("ISSUER DECLINE")) return "Your card was declined by the bank.";
   if (m.includes("INSUFFICIENT")) return "Not enough balance on that account.";
@@ -90,10 +92,67 @@ export function friendlyError(msg: string | null) {
   return "Maya couldn't complete the payment.";
 }
 
+// Opens a Maya hosted checkout for an existing order (first try or retry).
+export async function createCheckout(db: SupabaseClient, o: any, site: string) {
+  const ps = await paySettings(db);
+  if (!ps.public_key) throw new Error("Online payment isn’t set up yet.");
+  const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}&r=${r}`;
+  const name = String(o.customer_name);
+  const lines: any[] = Array.isArray(o.items) ? o.items : [];
+  const body = {
+    totalAmount: { value: o.total, currency: "PHP", details: { subtotal: o.subtotal, ...(o.delivery_fee ? { shippingFee: o.delivery_fee } : {}) } },
+    buyer: { firstName: name.split(" ")[0], lastName: name.split(" ").slice(1).join(" ") || "-", contact: { phone: o.phone } },
+    items: lines.map((l) => ({
+      name: [l.name, l.size, l.flavor, l.coffee_based ? "Coffee-based" : null].filter(Boolean).join(" · ").slice(0, 90),
+      quantity: l.qty, code: l.id, amount: { value: l.unit }, totalAmount: { value: l.total },
+    })).concat(o.delivery_fee ? [{ name: "Delivery fee", quantity: 1, code: "delivery", amount: { value: o.delivery_fee }, totalAmount: { value: o.delivery_fee } }] : []),
+    redirectUrl: { success: back("success"), failure: back("failure"), cancel: back("cancel") },
+    requestReferenceNumber: o.ref,
+    metadata: { orderType: o.order_type, table: o.table_no || "" },
+  };
+  const r = await fetch(mayaBase(ps.env) + "/checkout/v1/checkouts", {
+    method: "POST",
+    headers: { Authorization: basic(ps.public_key), "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok || !out.redirectUrl) {
+    console.error("maya checkout failed", r.status, JSON.stringify(out).slice(0, 500));
+    throw new Error("We couldn’t open Maya checkout. Please try again or pay at the counter.");
+  }
+  await db.from("orders").update({ maya_checkout_id: out.checkoutId || null, payment_status: "pending", maya_error: null, checkout_opened_at: new Date().toISOString() }).eq("id", o.id);
+  return { redirectUrl: out.redirectUrl as string, test: ps.env === "sandbox" };
+}
+
 /* ---------- GCash through Xendit (e-wallet charges API) ---------- */
 const XENDIT = "https://api.xendit.co";
 export const xenditTest = (k: string | null) => !!k && k.startsWith("xnd_development_");
 const XMAP: Record<string, string> = { SUCCEEDED: "paid", FAILED: "failed", VOIDED: "cancelled", REFUNDED: "refunded", PENDING: "pending" };
+
+export async function createGcash(db: SupabaseClient, o: any, site: string) {
+  const ps = await paySettings(db);
+  if (!ps.xendit_secret_key) throw new Error("GCash isn’t set up yet.");
+  const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}&r=${r}`;
+  // A retry needs a fresh reference for Xendit, so attempts after the first get a suffix.
+  const attempt = o.xendit_charge_id ? "-" + Date.now().toString(36).slice(-4).toUpperCase() : "";
+  const r = await fetch(XENDIT + "/ewallets/charges", {
+    method: "POST",
+    headers: { Authorization: basic(ps.xendit_secret_key), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      reference_id: o.ref + attempt, currency: "PHP", amount: o.total, checkout_method: "ONE_TIME_PAYMENT", channel_code: "PH_GCASH",
+      channel_properties: { success_redirect_url: back("success"), failure_redirect_url: back("failure") },
+      metadata: { order_ref: o.ref },
+    }),
+  });
+  const out = await r.json().catch(() => ({}));
+  const url = out?.actions?.mobile_web_checkout_url || out?.actions?.desktop_web_checkout_url || out?.actions?.mobile_deeplink_checkout_url;
+  if (!r.ok || !url) {
+    console.error("xendit charge failed", r.status, JSON.stringify(out).slice(0, 500));
+    throw new Error("We couldn’t open GCash. Please try again or pay at the counter.");
+  }
+  await db.from("orders").update({ xendit_charge_id: out.id, gateway: "xendit", payment_status: "pending", maya_error: null, checkout_opened_at: new Date().toISOString() }).eq("id", o.id);
+  return { redirectUrl: url as string, test: xenditTest(ps.xendit_secret_key) };
+}
 
 export async function syncXendit(db: SupabaseClient, o: any) {
   if (!o.xendit_charge_id) return o;
@@ -125,6 +184,13 @@ export async function gatewayLookup(db: SupabaseClient, o: any): Promise<{ found
     const amt = Number(c.capture_amount ?? c.charge_amount ?? NaN);
     return { found: true, status: String(c.status || ""), paid: c.status === "SUCCEEDED", amount: Number.isFinite(amt) ? Math.round(amt) : undefined, receipt: c.id || null, error: c.failure_code || null, fund: "GCash" };
   }
+  if (o.gateway === "hitpay") {
+    if (!o.hitpay_request_id || !ps.hitpay_api_key) return { found: false };
+    const pr = await hitpayGet(ps, o.hitpay_request_id);
+    if (!pr) return { found: false, error: "HitPay lookup failed" };
+    const ok = hitpayPaid(pr);
+    return { found: true, status: String(pr.status || ""), paid: ok.paid, amount: ok.amount, receipt: ok.pay?.id || null, error: null, fund: ok.pay?.payment_type || null };
+  }
   if (!ps.secret_key) return { found: false };
   const r = await fetch(mayaBase(ps.env) + "/payments/v1/payment-rrns/" + encodeURIComponent(o.ref), { headers: { Authorization: basic(ps.secret_key), Accept: "application/json" } });
   if (!r.ok) return { found: false, error: r.status === 404 ? null : `Maya lookup failed (${r.status})` };
@@ -137,4 +203,87 @@ export async function gatewayLookup(db: SupabaseClient, o: any): Promise<{ found
   const amt = Number(p.amount ?? p.totalAmount?.value ?? p.totalAmount?.amount ?? NaN);
   return { found: true, status: String(p.status || ""), paid: !!ok, amount: Number.isFinite(amt) ? Math.round(amt) : undefined,
     receipt: p.receiptNumber || p.approvalCode || null, error: p.errorMessage || null, fund: p.fundSource?.type || p.paymentScheme || null };
+}
+
+/* ---------- HitPay: one hosted checkout for every online method switched on in the HitPay dashboard ---------- */
+export function hitpayBase(env: string) {
+  return env === "production" ? "https://api.hit-pay.com/v1" : "https://api.sandbox.hit-pay.com/v1";
+}
+export const hitpayTest = (ps: { hitpay_env: string }) => ps.hitpay_env !== "production";
+function hpHeaders(key: string, form = false): Record<string, string> {
+  return { "X-BUSINESS-API-KEY": key, "X-Requested-With": "XMLHttpRequest", Accept: "application/json", ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) };
+}
+export async function hitpayGet(ps: { hitpay_env: string; hitpay_api_key: string | null }, id: string) {
+  if (!ps.hitpay_api_key) return null;
+  const r = await fetch(hitpayBase(ps.hitpay_env) + "/payment-requests/" + encodeURIComponent(id), { headers: hpHeaders(ps.hitpay_api_key) });
+  if (!r.ok) return null;
+  return await r.json().catch(() => null);
+}
+// paid only when HitPay says completed AND succeeded payments cover the full amount
+export function hitpayPaid(pr: any) {
+  const pays: any[] = Array.isArray(pr?.payments) ? pr.payments : [];
+  const good = pays.filter((p) => String(p.status || "").toLowerCase() === "succeeded");
+  const amount = Math.round(good.reduce((t, p) => t + (Number(p.amount) || 0), 0) * 100) / 100;
+  const done = String(pr?.status || "").toLowerCase() === "completed" && good.length > 0;
+  return { paid: done, amount: good.length ? Math.round(amount) : undefined, pay: good[good.length - 1] || pays[pays.length - 1] || null };
+}
+function hitpayPaidWith(t: string) {
+  const f = String(t || "").toLowerCase();
+  if (/gcash/.test(f)) return "gcash";
+  if (/qr_?ph|qrph|instapay|netbank/.test(f)) return "qrph";
+  if (/maya|paymaya/.test(f)) return "maya";
+  if (/card|visa|master|jcb|amex|apple|google/.test(f)) return "card";
+  return "other";
+}
+export async function createHitpay(db: SupabaseClient, o: any, site: string) {
+  const ps = await paySettings(db);
+  if (!ps.hitpay_api_key) throw new Error("Online payment isn’t set up yet.");
+  const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}&r=${r}`;
+  const f = new URLSearchParams();
+  f.set("amount", Number(o.total).toFixed(2));
+  f.set("currency", "PHP");
+  f.set("reference_number", o.ref);
+  f.set("purpose", `The Brew Box order ${o.ref}`);
+  f.set("name", String(o.customer_name || "").slice(0, 60));
+  f.set("redirect_url", back("success"));
+  f.set("allow_repeated_payments", "false");
+  const r = await fetch(hitpayBase(ps.hitpay_env) + "/payment-requests", { method: "POST", headers: hpHeaders(ps.hitpay_api_key, true), body: f.toString() });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok || !out.url || !out.id) {
+    console.error("hitpay request failed", r.status, JSON.stringify(out).slice(0, 500));
+    throw new Error("We couldn’t open the payment page. Please try again or pay with cash.");
+  }
+  await db.from("orders").update({ hitpay_request_id: String(out.id), gateway: "hitpay", payment_status: "pending", maya_error: null, checkout_opened_at: new Date().toISOString() }).eq("id", o.id);
+  return { redirectUrl: out.url as string, test: hitpayTest(ps) };
+}
+export async function syncHitpay(db: SupabaseClient, o: any) {
+  if (!o.hitpay_request_id) return o;
+  const ps = await paySettings(db);
+  const pr = await hitpayGet(ps, o.hitpay_request_id);
+  if (!pr) return o;
+  if (String(pr.reference_number || o.ref) !== o.ref) return o; // never trust a request that isn't this order's
+  const ok = hitpayPaid(pr);
+  const st = String(pr.status || "").toLowerCase();
+  let payment_status = o.payment_status;
+  if (ok.paid) payment_status = (ok.amount ?? 0) + 0.001 >= o.total ? "paid" : "pending";
+  else if (st === "expired") payment_status = "expired";
+  else if (st === "failed") payment_status = "failed";
+  const upd: Record<string, unknown> = { payment_status, recheck_at: new Date().toISOString() };
+  if (ok.paid && ok.amount != null) upd.paid_amount = ok.amount;
+  if (ok.pay?.id) { upd.hitpay_payment_id = String(ok.pay.id).slice(0, 60); upd.gateway_receipt = String(ok.pay.id).slice(0, 60); }
+  if (payment_status === "paid") { upd.paid_with = hitpayPaidWith(ok.pay?.payment_type); upd.maya_error = null; if (!o.paid_at) upd.paid_at = new Date().toISOString(); }
+  else if (payment_status === "failed" || payment_status === "expired") upd.maya_error = ("HitPay: " + st).slice(0, 200);
+  const { data: o2 } = await db.from("orders").update(upd).eq("id", o.id).select().single();
+  return o2 || o;
+}
+// Hitpay-Signature = hex HMAC-SHA256 of the raw body, keyed with the webhook endpoint's salt
+export async function hitpaySignatureOk(raw: string, sig: string | null, salt: string | null) {
+  if (!salt || !sig) return false;
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(salt), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(raw)));
+  const hex = Array.from(mac, (b) => b.toString(16).padStart(2, "0")).join("");
+  const a = sig.trim().toLowerCase();
+  if (a.length !== hex.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ hex.charCodeAt(i);
+  return d === 0;
 }
