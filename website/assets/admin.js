@@ -360,7 +360,7 @@
       if (r.error) return toast(r.error.message, true);
       SETS.forEach(function (k) { $('s-' + k).checked = !!r.data[k]; });
       $('s-announcement').value = r.data.announcement || '';
-      $('s-delivery_fee').value = r.data.delivery_fee || 0; $('s-delivery_max_km').value = r.data.delivery_max_km || ''; $('s-delivery_min_order').value = r.data.delivery_min_order || ''; $('s-delivery_note').value = r.data.delivery_note || '';
+      $('s-delivery_fee').value = r.data.delivery_fee || 0; $('s-delivery_base_km').value = r.data.delivery_base_km != null ? r.data.delivery_base_km : 2; $('s-delivery_per_km').value = r.data.delivery_per_km || 0; $('s-delivery_road_factor').value = r.data.delivery_road_factor || 1.3; $('s-delivery_max_km').value = r.data.delivery_max_km || ''; $('s-delivery_min_order').value = r.data.delivery_min_order || ''; $('s-delivery_note').value = r.data.delivery_note || '';
       storePin = r.data.store_lat != null ? { lat: r.data.store_lat, lng: r.data.store_lng } : null;
       if (storePin) setTimeout(function () { setPin(storePin.lat, storePin.lng); }, 50); else setPin(null, null);
       $('s-prep_green_min').value = r.data.prep_green_min || 5; $('s-prep_amber_min').value = r.data.prep_amber_min || 10; $('s-alarm_repeat').checked = r.data.alarm_repeat !== false;
@@ -379,6 +379,11 @@
     if (fee != null && !(fee >= 0 && fee <= 5000)) return toast('Delivery fee should be ₱0 to ₱5,000.', true);
     if ((la == null) !== (ln == null) || (la != null && !(la >= -90 && la <= 90 && ln >= -180 && ln <= 180))) return toast('Enter both store pin numbers, or neither.', true);
     if (patch.delivery && la == null) return toast('Set the store pin before turning on delivery.', true);
+    var bk = num('s-delivery_base_km'), pk = num('s-delivery_per_km'), rf = num('s-delivery_road_factor');
+    if (bk != null && !(bk >= 0 && bk <= 100)) return toast('Base km should be 0 to 100.', true);
+    if (pk != null && !(pk >= 0 && pk <= 1000)) return toast('Per-km price should be ₱0 to ₱1,000.', true);
+    if (rf != null && !(rf >= 1 && rf <= 2)) return toast('Road factor should be between 1 and 2.', true);
+    patch.delivery_base_km = bk == null ? 2 : Math.round(bk * 10) / 10; patch.delivery_per_km = Math.round(pk || 0); patch.delivery_road_factor = rf == null ? 1.3 : Math.round(rf * 100) / 100;
     patch.delivery_fee = Math.round(fee || 0); patch.delivery_max_km = mk; patch.delivery_min_order = mo == null ? null : Math.round(mo);
     patch.delivery_note = $('s-delivery_note').value.trim() || null; patch.store_lat = la; patch.store_lng = ln;
     timing = { g: g, a: a, repeat: patch.alarm_repeat };

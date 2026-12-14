@@ -6,6 +6,7 @@
   css.textContent = '.tbbm{background:none;border:0}' +
     '.tbbm-rider{width:46px;height:46px;border-radius:50%;background:#182D09;color:#fff;display:grid;place-items:center;font-size:22px;box-shadow:0 6px 18px rgba(16,32,10,.45),0 0 0 4px rgba(255,255,255,.9);position:relative}' +
     '.tbbm-rider.stale{background:#8C8C80}' +
+    '.tbbm-moto{display:block;width:30px;height:28px;background:url(/assets/img/logo-moto.svg) center/contain no-repeat}' +
     '.tbbm-rider::after{content:"";position:absolute;inset:-10px;border-radius:50%;border:2px solid rgba(24,45,9,.35);animation:tbbmp 2s ease-out infinite}' +
     '.tbbm-rider.stale::after{display:none}' +
     '@keyframes tbbmp{0%{transform:scale(.7);opacity:1}100%{transform:scale(1.5);opacity:0}}' +
@@ -43,7 +44,7 @@
       setRider: function (lat, lng, stale) {
         if (lat == null) { if (rider) { map.removeLayer(rider); rider = null; } return; }
         var ll = L.latLng(lat, lng);
-        if (!rider) { rider = L.marker(ll, { icon: icon('<div class="tbbm-rider" role="img" aria-label="Rider">🛵</div>', 46), zIndexOffset: 1000, keyboard: false }).addTo(map); if (!fitted || follow) fit(); }
+        if (!rider) { rider = L.marker(ll, { icon: icon('<div class="tbbm-rider" role="img" aria-label="Your rider"><i class="tbbm-moto"></i></div>', 46), zIndexOffset: 1000, keyboard: false }).addTo(map); if (!fitted || follow) fit(); }
         else glide(rider, ll);
         var dv = rider.getElement && rider.getElement(); if (dv && dv.firstChild) dv.firstChild.classList.toggle('stale', !!stale);
         if (follow && dest) { var b = L.latLngBounds([ll, dest.getLatLng()]); if (!map.getBounds().pad(-0.1).contains(b)) map.fitBounds(b, { padding: [48, 48], maxZoom: 17 }); }

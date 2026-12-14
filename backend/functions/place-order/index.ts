@@ -8,9 +8,22 @@ function rand(n: number) {
   const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const b = crypto.getRandomValues(new Uint8Array(n));
   return Array.from(b, (x) => a[x % a.length]).join("");
 }
+// Delivery distance + fare (keep in step with website/assets/menu.js)
+function roadKm(st: any, lat: number, lng: number) {
+  const R = 6371, r = (d: number) => d * Math.PI / 180, a1 = r(+st.store_lat), a2 = r(lat), da = r(lat - +st.store_lat), dn = r(lng - +st.store_lng);
+  const h = Math.sin(da / 2) ** 2 + Math.cos(a1) * Math.cos(a2) * Math.sin(dn / 2) ** 2;
+  const km = 2 * R * Math.asin(Math.sqrt(h)) * (Number(st.delivery_road_factor) || 1.3);
+  return Math.round(km * 10) / 10;
+}
+function fareFor(st: any, km: number | null) {
+  const base = Math.max(0, Math.round(Number(st.delivery_fee) || 0)), per = Math.max(0, Math.round(Number(st.delivery_per_km) || 0));
+  const incl = Math.max(0, Number(st.delivery_base_km) || 0);
+  if (km == null || !per) return base;
+  return base + Math.max(0, Math.ceil(Math.round((km - incl) * 10) / 10)) * per;
+}
 // Current Payment Terms & Privacy version (website/payments.html). Bump both together when the text changes.
 const PAY_TERMS = "2026-12-08";
-const DELIVERY_TERMS = "dlv-2026-12-10"; // delivery privacy + live location + Google Maps navigation consent
+const DELIVERY_TERMS = "dlv-2026-12-14"; // delivery privacy + live location + Google Maps navigation consent
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
 
 Deno.serve(async (req) => {
@@ -29,7 +42,12 @@ Deno.serve(async (req) => {
     const order_type = b.order_type === "dine_in" ? "dine_in" : b.order_type === "take_out" ? "take_out" : b.order_type === "delivery" ? "delivery" : "";
     const delivery_address = order_type === "delivery" ? clean(b.delivery_address, 300) : null;
     const delivery_landmark = order_type === "delivery" ? clean(b.delivery_landmark, 200) || null : null;
-    const delivery_fee = order_type === "delivery" ? Math.max(0, Math.round(Number(st.delivery_fee) || 0)) : 0;
+    // Exact drop pin (required for delivery) → road distance from the store → delivery fee. Same formula as menu.js deliveryFare().
+    const dp = b.drop || null;
+    const drop = order_type === "delivery" && dp && Number.isFinite(+dp.lat) && Number.isFinite(+dp.lng) && +dp.lat > 4 && +dp.lat < 22 && +dp.lng > 116 && +dp.lng < 127
+      ? { lat: +dp.lat, lng: +dp.lng, acc: Number.isFinite(+dp.acc) ? Math.min(99999, Math.max(0, Math.round(+dp.acc))) : null } : null;
+    const drop_km = drop && st.store_lat != null ? roadKm(st, drop.lat, drop.lng) : null;
+    const delivery_fee = order_type === "delivery" ? fareFor(st, drop_km) : 0;
     const table_no = order_type === "dine_in" ? clean(b.table_no, 10) || null : null;
     const notes = clean(b.notes, 300) || null;
     const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : "";
@@ -52,9 +70,11 @@ Deno.serve(async (req) => {
     else if (order_type === "take_out" && !st.take_out) errs.order_type = "Take-out orders are paused right now.";
     else if (order_type === "delivery" && (!st.delivery || st.store_lat == null)) errs.order_type = "Delivery isn’t available right now. Please choose take-out.";
     if (order_type === "delivery" && (delivery_address || "").length < 5) errs.delivery_address = "Type your full address so the rider can find you.";
+    if (order_type === "delivery" && !drop) errs.delivery_pin = "Pin your exact location on the map so the rider finds you.";
+    else if (order_type === "delivery" && st.delivery_max_km && drop_km != null && drop_km > Number(st.delivery_max_km)) errs.delivery_pin = `Your pin is about ${drop_km} km away. We deliver within ${st.delivery_max_km} km of the store.`;
     if (order_type === "delivery" && b.delivery_consent !== DELIVERY_TERMS) errs.delivery_consent = "Tick “Accept all” so we can deliver to you.";
     // optional: the customer's GPS from checkout, only when they agreed to share it (Philippines only)
-    const cl = b.cust_loc || null;
+    const cl = b.cust_loc || (b.share_location === true ? b.drop : null) || null;
     const custLoc = order_type === "delivery" && cl && b.share_location === true && Number.isFinite(+cl.lat) && Number.isFinite(+cl.lng) && +cl.lat > 4 && +cl.lat < 22 && +cl.lng > 116 && +cl.lng < 127
       ? { lat: +cl.lat, lng: +cl.lng, acc: Number.isFinite(+cl.acc) ? Math.min(100000, Math.max(0, Math.round(+cl.acc))) : null } : null;
     if (!payment) errs.payment = "Choose how you’ll pay.";
@@ -129,7 +149,7 @@ Deno.serve(async (req) => {
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
       payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
       ...(payment === "qr" ? { paid_with: "qrph", pay_ref } : {}),
-      ...(order_type === "delivery" ? { delivery_consent_at: new Date().toISOString(), delivery_consent_v: DELIVERY_TERMS } : {}),
+      ...(order_type === "delivery" ? { delivery_consent_at: new Date().toISOString(), delivery_consent_v: DELIVERY_TERMS, drop_lat: drop?.lat, drop_lng: drop?.lng, drop_acc: drop?.acc, drop_km } : {}),
       ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : testMode && payment === "online", customer_id,
     }).select("id, ref, access_token").single();
     if (oe || !order) throw new Error("Could not save order: " + (oe?.message || ""));

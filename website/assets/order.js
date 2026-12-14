@@ -16,7 +16,7 @@
     $('o-name').textContent = o.name;
     $('o-test').hidden = !o.is_test;
     var isD = o.order_type === 'delivery';
-    $('o-type').textContent = o.order_type === 'dine_in' ? 'Dine-in' + (o.table_no ? ' · Table ' + o.table_no : '') : isD ? '🛵 Delivery' + (o.delivery && o.delivery.fee ? ' · fee ' + T.peso(o.delivery.fee) : '') : 'Take-out';
+    $('o-type').textContent = o.order_type === 'dine_in' ? 'Dine-in' + (o.table_no ? ' · Table ' + o.table_no : '') : isD ? 'Delivery' + (o.delivery && o.delivery.fee ? ' · fee ' + T.peso(o.delivery.fee) : '') : 'Take-out';
     $('o-items').innerHTML = (o.items || []).map(function (l) {
       var meta = [l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · ');
       return '<div style="display: flex; justify-content: space-between; gap: 12px; padding: 6px 0"><span>' + l.qty + ' × ' + esc(l.name) + (meta ? '<br><span style="font-size: 13px; color: #6B5A45">' + esc(meta) + '</span>' : '') + '</span><span style="font-weight: 700">' + T.peso(l.total) + '</span></div>';

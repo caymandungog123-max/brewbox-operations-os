@@ -84,7 +84,8 @@ Deno.serve(async (req) => {
           items: o.items, total: o.total, delivery_fee: o.delivery_fee, payment_status: o.payment_status, payment_method: o.payment_method, paid_with: o.paid_with,
           collect: o.payment_status === "paid" ? 0 : o.total, cod_collected: o.cod_collected, cash_tendered: o.cash_tendered, accepted: !!o.rider_accepted_at,
           track_key: done ? null : t.track_key, sharing: t.cust_sharing || "none",
-          cust: !done && t.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : null,
+          cust: !done && t.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : !done && o.drop_lat != null ? { lat: o.drop_lat, lng: o.drop_lng, acc: o.drop_acc, at: o.created_at, pin: true } : null,
+          drop_km: o.drop_km,
           messages: done ? [] : (msgs || []).filter((m: any) => m.order_id === o.id).map((m: any) => ({ from: m.sender, body: m.body, at: m.created_at, unread: m.sender === "customer" && !m.read_by_store_at, seen: m.sender === "rider" && !!m.read_by_customer_at })),
         };
       });
@@ -137,7 +138,7 @@ Deno.serve(async (req) => {
     if (a === "locate") { // access log: every time a rider opens the customer's location
       const { data: t } = await db.from("delivery_tracks").select("cust_lat, cust_lng, cust_acc, cust_at, cust_sharing").eq("order_id", o.id).single();
       await log(o.id, "locate", { had_gps: t?.cust_lat != null });
-      return json(req, { cust: t?.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : null, sharing: t?.cust_sharing || "none", address: o.delivery_address, landmark: o.delivery_landmark });
+      return json(req, { cust: t?.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : o.drop_lat != null ? { lat: o.drop_lat, lng: o.drop_lng, acc: o.drop_acc, at: o.created_at, pin: true } : null, sharing: t?.cust_sharing || "none", address: o.delivery_address, landmark: o.delivery_landmark });
     }
 
     if (["start", "arrived", "delivered", "message", "call"].includes(a) && !o.rider_accepted_at) await db.from("orders").update({ rider_accepted_at: new Date().toISOString() }).eq("id", o.id).is("rider_accepted_at", null); // acting on it = accepted

@@ -144,6 +144,7 @@
     img.src = url;
   });
   function custLine(o) {
+    if (o.cust && o.cust.pin) return '<div class="banner b-info">📍 Customer pinned their exact drop point on the map' + (o.drop_km != null ? ' · ' + o.drop_km + ' km from the store' : '') + '. LOCATE CUSTOMER navigates straight to the pin.</div>';
     if (o.cust) return '<div class="banner b-info">📍 Customer shared their exact GPS location · ' + esc(TBBMap.ago(o.cust.at)) + (o.cust.acc ? ' · ±' + Math.round(o.cust.acc) + ' m' : '') + '</div>';
     var why = { declined: 'The customer chose not to share GPS.', stopped: 'The customer stopped sharing GPS.', blocked: 'Location is blocked on the customer’s phone.' }[o.sharing] || 'The customer hasn’t shared GPS yet.';
     return '<div class="banner b-warn">' + why + ' LOCATE will use the typed address — call or chat if unsure.</div>';
@@ -262,7 +263,8 @@
         if (!o) { load(true); return; } // a new assignment
         var had = o.cust;
         o.sharing = t.cust_sharing;
-        o.cust = t.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : null;
+        if (o.cust && o.cust.pin) o.pinCust = o.cust;
+        o.cust = t.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : (o.pinCust || null); // live GPS when shared, else the confirmed pin
         var c = $('cl-' + o.ref); if (c) c.innerHTML = custLine(o) + (had && o.cust && TBBMap.metres(had.lat, had.lng, o.cust.lat, o.cust.lng) > 30 ? '<div class="banner b-warn" style="margin-top:8px">The customer moved their pin — tap LOCATE CUSTOMER again to update navigation.</div>' : '');
         if (maps[o.ref]) maps[o.ref].setDest(o.cust ? o.cust.lat : null, o.cust ? o.cust.lng : null, o.cust && o.cust.acc);
       })
