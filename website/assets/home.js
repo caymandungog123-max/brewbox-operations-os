@@ -17,6 +17,9 @@
     '.ah-hi small{display:block;font-family:Manrope,system-ui,sans-serif;font-size:14px;font-weight:600;color:#6B5A45;margin-top:4px}' +
     '.ah-av{flex:none;width:58px;height:58px;border-radius:50%;background:#182D09;display:grid;place-items:center;box-shadow:0 0 0 4px #fff,0 0 0 5px #E6D7BC,0 8px 20px rgba(24,45,9,.18);text-decoration:none;color:#F5EEDF;font:700 20px Fraunces,Georgia,serif;overflow:hidden}' +
     '.ah-av img{width:44px;height:44px}' +
+    '.ah-sign small{font-size:13px;color:#6B5A45;font-weight:600}.ah-sign .pulse{animation:ahPulse 2s ease-in-out infinite}@keyframes ahPulse{0%,100%{box-shadow:0 0 0 0 rgba(63,100,33,.45)}50%{box-shadow:0 0 0 10px rgba(63,100,33,0)}}' +
+    '.ah-bmsg{flex-basis:100%;background:#fff;border:1px solid #E6D7BC;border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.45;color:#4A3B2C;display:flex;flex-direction:column;gap:10px}.ah-bmsg.bad{color:#8A2A14}.ah-bmsg.ok{color:#3F6421;font-weight:800}' +
+    '.ah-brow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.ah-brow button{all:unset;cursor:pointer;min-height:42px;padding:0 16px;border-radius:999px;background:#F2B544;color:#182D09;font-weight:900;font-size:12.5px;letter-spacing:.08em}.ah-brow a{color:#3F6421;font-weight:700}' +
     '.ah-sign{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:-6px}.ah-sign button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 20px;border-radius:999px;background:#182D09;color:#F5EEDF;font-weight:800;font-size:14px;box-shadow:0 8px 20px rgba(24,45,9,.2)}.ah-sign button span{font-size:18px}.ah-sign a{color:#3F6421;font-weight:700;font-size:14px}.ah-sign em{flex-basis:100%;font-style:normal;font-size:13px;color:#8A2A14}' +
     '.ah-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1.6vw,16px)}' +
     '.ah-st{position:relative;background:#fff;border-radius:20px;padding:14px 14px 16px;box-shadow:0 1px 0 #E6D7BC,0 10px 24px rgba(24,45,9,.06);text-decoration:none;color:inherit;overflow:hidden;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .3s ease}' +
@@ -68,7 +71,7 @@
   sec.innerHTML = '<div class="ah-in">' +
     '<div class="ah-top"><h1 class="ah-hi" id="ah-hi">' + greet() + ', higala! <span aria-hidden="true">☕</span><small id="ah-sub">Rooted in Mindanao. Made to Be Shared.</small></h1>' +
     '<a class="ah-av" id="ah-av" href="account.html" aria-label="My account"><img src="assets/img/logo-mark.svg" alt=""></a></div>' +
-    '<div class="ah-sign" id="ah-sign" hidden><button type="button" id="ah-bio"><span aria-hidden="true">☝</span> Sign in with fingerprint or face</button><a href="account.html">Use a text code</a></div>' +
+    '<div class="ah-sign" id="ah-sign" hidden></div>' +
     '<div class="ah-stats">' +
     '<a class="ah-st" href="rewards.html"><span>TBB Points</span><strong id="ah-pts">0 pts</strong><i aria-hidden="true">☕</i></a>' +
     '<a class="ah-st" href="rewards.html"><span id="ah-tl">Club tier</span><strong id="ah-tier">Join free</strong><i aria-hidden="true">👑</i></a>' +
@@ -109,22 +112,46 @@
     var av = document.getElementById('ah-av'); if (first) { av.innerHTML = esc(first.charAt(0).toUpperCase()); }
   }
   window.addEventListener('tbb:member', function (e) { fill(e.detail); });
-  // guests: greet by the name saved at their last order, and offer fingerprint / face sign-in
-  if (!tok()) {
-    try { var saved = JSON.parse(localStorage.getItem('tbb_me') || '{}').name; if (saved) document.getElementById('ah-hi').firstChild.nodeValue = greet() + ', ' + String(saved).split(' ')[0] + '! '; } catch (e) {}
-    var P = window.TBBPasskey;
-    if (P && P.supported()) {
-      var sg = document.getElementById('ah-sign'); sg.hidden = false;
-      if (P.flag()) document.getElementById('ah-bio').lastChild.nodeValue = ' Welcome back — tap to sign in';
-      document.getElementById('ah-bio').addEventListener('click', function () {
-        var b = this; b.disabled = true;
-        P.signIn().then(function () { location.reload(); }).catch(function (e) {
-          b.disabled = false; if (P.cancelled(e)) return;
-          var m = sg.querySelector('em') || sg.appendChild(document.createElement('em')); m.textContent = (e && e.message) || 'That didn’t work. Try a text code instead.';
-        });
-      });
-    }
+  // guests: greet by the name saved at their last order
+  if (!tok()) { try { var saved = JSON.parse(localStorage.getItem('tbb_me') || '{}').name; if (saved) document.getElementById('ah-hi').firstChild.nodeValue = greet() + ', ' + String(saved).split(' ')[0] + '! '; } catch (e) {} }
+
+  /* ---------- Face ID / fingerprint: the phone's own lock, nothing to remember ----------
+     Signed in, not set up on this phone → one tap turns it on (the phone asks for Face ID / fingerprint once).
+     Not signed in → one tap and look / touch. No setup on this phone yet → Join or sign in once, then turn it on. */
+  var P = window.TBBPasskey, ua = navigator.userAgent || '';
+  var BIO = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document) ? 'Face ID' : /Android/.test(ua) ? 'fingerprint' : 'fingerprint or face';
+  var BIOI = BIO === 'Face ID' ? '🙂' : '☝';
+  var sg = document.getElementById('ah-sign');
+  function bioMsg(html, bad) { var m = sg.querySelector('.ah-bmsg') || sg.appendChild(document.createElement('div')); m.className = 'ah-bmsg' + (bad ? ' bad' : ''); m.innerHTML = html; return m; }
+  function bioUI() {
+    if (!P || !P.supported()) { sg.hidden = true; return; }
+    var on = P.flag(), signed = !!tok();
+    if (signed && on) { sg.hidden = true; return; } // already signed in on a phone that has it
+    sg.hidden = false; sg.classList.toggle('setup', signed);
+    sg.innerHTML = signed
+      ? '<button type="button" id="ah-bio" class="pulse"><span aria-hidden="true">' + BIOI + '</span> Turn on ' + BIO + ' sign-in</button><small>One tap — next time you just ' + (BIO === 'Face ID' ? 'look at your phone' : 'touch your phone') + '.</small>'
+      : '<button type="button" id="ah-bio"><span aria-hidden="true">' + BIOI + '</span> ' + (on ? 'Welcome back — sign in with ' + BIO : 'Sign in with ' + BIO) + '</button>';
+    document.getElementById('ah-bio').addEventListener('click', signed ? setup : signIn);
   }
+  function setup() {
+    var b = this; b.disabled = true; b.classList.remove('pulse');
+    P.register(tok()).then(function () {
+      sg.innerHTML = '<div class="ah-bmsg ok">✓ ' + BIO + ' sign-in is on for this phone.</div>'; setTimeout(function () { sg.hidden = true; }, 3500);
+    }).catch(function (e) { b.disabled = false; if (!P.cancelled(e)) bioMsg(esc((e && e.message) || 'That didn’t work — please try again.'), true); });
+  }
+  function signIn() {
+    var b = this; b.disabled = true;
+    P.signIn().then(function () { location.reload(); }).catch(function (e) {
+      b.disabled = false;
+      // nothing saved on this phone yet (or they closed the prompt): show the one-time way in
+      var m = bioMsg('<b>First time on this phone?</b> Join free or sign in once — then turn on ' + BIO + ' and you’re done.' +
+        '<span class="ah-brow"><button type="button" data-j>JOIN FREE · 30 SEC</button><a href="account.html">I’m already a member</a></span>');
+      m.querySelector('[data-j]').addEventListener('click', function () { if (window.TBBClub) window.TBBClub.join(); });
+    });
+  }
+  window.addEventListener('tbb:member', function () { setTimeout(bioUI, 400); }); // just joined → offer Face ID right away
+  bioUI();
+
   if (window.TBBClub && window.TBBClub.me) fill(window.TBBClub.me);
   if (!tok()) {
     Array.prototype.forEach.call(sec.querySelectorAll('.ah-st'), function (a) { a.addEventListener('click', function (e) { if (tok() || !window.TBBClub) return; e.preventDefault(); window.TBBClub.join(); }); });
