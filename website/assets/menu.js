@@ -32,17 +32,16 @@
   function match(p) { if (!query) return true; var q = query.toLowerCase(); return (p.name + ' ' + (p.description || '') + ' ' + (p.category || '') + ' ' + (p.tag || '')).toLowerCase().indexOf(q) > -1; }
   function cutFor(p) { var m = mediaFor(p); return { cut: m.img, poster: m.poster }; }
   function minPrice(p) { return priced(p) ? Math.min.apply(null, p.sizes.map(function (z) { return Number(z.price) || Infinity; })) : 0; }
-  function card(p, n) {
-    var m = cutFor(p), mp = minPrice(p);
+  function card(p, n) { // design card: green media panel with the pour video that plays as you scroll
+    var m = mediaFor(p), mp = minPrice(p);
     var b = document.createElement('button');
-    b.className = 'mcard' + (p.available ? '' : ' unavail'); b.type = 'button'; b.setAttribute('aria-label', p.name + ', view and add');
-    b.style.setProperty('--d', (Math.min(n % 6, 5) * 0.06) + 's');
-    b.innerHTML = '<span class="mc-circ"><img src="' + m.cut + '" alt="" loading="lazy" decoding="async"></span>' +
-      (p.available ? '<span class="mc-add" aria-hidden="true">+</span>' : '<span class="soldout">SOLD OUT</span>') +
-      '<span class="mc-tag">' + esc(p.tag || p.category || '') + '</span>' +
-      '<span class="mc-name">' + esc(p.name) + '</span>' +
-      '<span class="mc-price">' + (mp ? (p.sizes.length > 1 ? 'from ' : '') + peso(mp) : 'Price soon') + '</span>';
-    var im = b.querySelector('img'); im.onerror = function () { im.onerror = null; im.className = 'cover'; im.src = m.poster; };
+    b.className = 'pcard rv' + (p.available ? '' : ' unavail'); b.type = 'button'; b.setAttribute('aria-label', p.name + ', view and add');
+    b.style.setProperty('--d', (n % 4) * 0.09 + 's');
+    b.innerHTML = '<div class="vmedia" style="aspect-ratio: 4 / 5">' +
+      (m.video ? '<video data-scrub muted playsinline preload="none" poster="' + m.poster + '" src="' + m.video + '" aria-hidden="true"></video>' : '<img class="pimg" src="' + m.poster + '" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">') +
+      (p.tag ? '<div class="ptag">' + esc(p.tag) + '</div>' : '') + (p.available ? '' : '<span class="soldout">SOLD OUT</span>') + '</div>' +
+      '<div class="pbody"><span class="pname">' + esc(p.name) + '</span>' + (p.description ? '<span class="pdesc">' + esc(p.description) + '</span>' : '') +
+      '<div class="pfoot"><span class="pprice">' + (mp ? (p.sizes.length > 1 ? 'from ' : '') + peso(mp) : 'Price soon') + '</span><span class="padd" aria-hidden="true">+</span></div></div>';
     b.addEventListener('click', function () { openDetail(p, b); });
     return b;
   }
