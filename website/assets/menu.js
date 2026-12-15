@@ -434,6 +434,7 @@
     $('deliv-note').textContent = dn.join(' ');
     var hp = !!S.accept_hitpay || TEST;
     $('pay-hitpay-row').hidden = !hp;
+    walletRow();
     var online = (S.accept_online && !S.accept_hitpay) || TEST;
     $('pay-online-row').hidden = !online; $('pay-online-note').hidden = !online;
     if (TEST) $('pay-online-note').innerHTML = '<span style="display:block;background:#F4E2C4;color:#5B3A24;border-radius:12px;padding:10px 12px;font-weight:500;line-height:1.5"><strong>Test mode: real cards are declined here.</strong> On the Maya page use test card <strong>4123 4501 3100 0508</strong>, expiry <strong>12/30</strong>, CVV <strong>111</strong>, or Maya wallet <strong>09900100900</strong>, password <strong>Password@1</strong>, OTP <strong>123456</strong>.</span>';
@@ -462,7 +463,7 @@
     if (otype !== 'delivery' && !$('co-name').value) $('co-name').focus();
   }
   var busy = false;
-  var PAY_TERMS = '2026-12-14.2', PAY_NAMES = { hitpay: 'secure online payment (HitPay)', online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', qr: 'our InstaPay QR', cash: 'pay at the counter' };
+  var PAY_TERMS = '2026-12-14.2', PAY_NAMES = { wallet: 'your TBB Wallet', hitpay: 'secure online payment (HitPay)', online: 'Maya (card, wallet or QR Ph)', gcash: 'GCash', qr: 'our InstaPay QR', cash: 'pay at the counter' };
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   var payPref = { pay: ls('tbb_pay'), terms: ls('tbb_terms'), terms_at: ls('tbb_terms_at') }, prefAsked = false;
   function loadPref() { // the member's remembered payment type follows them to any phone
@@ -504,6 +505,21 @@
   $('co-note-add').addEventListener('click', function () { $('co-note-wrap').hidden = false; this.hidden = true; $('co-notes').focus(); });
   $('cash-chips').addEventListener('click', function (e) { var b = e.target.closest('[data-cash]'); if (!b) return; cashPick = b.dataset.cash; drawCash(); if (cashPick === 'other') $('cash-other').focus(); });
   $('cash-other').addEventListener('input', drawCash);
+  /* TBB Wallet at checkout: signed-in members with a balance pay in one tap */
+  var WAL = null;
+  function walletRow() {
+    var t = null; try { t = localStorage.getItem('tbb_member'); } catch (e) {}
+    var row = $('pay-wallet-row'); if (!row) return;
+    if (!t) { row.hidden = true; return; }
+    T.post('member', { action: 'wallet_status', token: t }).then(function (w) {
+      WAL = w && !w.error ? w : null;
+      var bal = WAL ? Number(WAL.balance) || 0 : 0, tot = drawCart().total + fee();
+      row.hidden = !bal;
+      var inp = row.querySelector('input'); inp.disabled = bal < tot;
+      $('pay-wallet-sub').textContent = bal >= tot ? 'Balance ' + peso(bal) + ' · pay instantly' : 'Balance ' + peso(bal) + ' — not enough for ' + peso(tot) + ' (top up in Rewards)';
+      if (inp.disabled && inp.checked) inp.checked = false;
+    }).catch(function () { row.hidden = true; });
+  }
   function showQr() {
     drawCash();
     var el = document.querySelector('input[name="pay"]:checked'), v = el && el.value;
@@ -511,7 +527,7 @@
     $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr' || v === 'hitpay' || otype === 'delivery');
     if (S.accept_online || TEST) $('pay-online-note').hidden = v !== 'online';
     var tot = drawCart().total + fee(), btn = $('co-submit');
-    if (!busy) btn.textContent = v === 'hitpay' ? 'PAY ' + peso(tot) + ' SECURELY' : v === 'online' ? 'PAY ' + peso(tot) + ' WITH MAYA' : v === 'gcash' ? 'PAY ' + peso(tot) + ' WITH GCASH' : 'PLACE ORDER';
+    if (!busy) btn.textContent = v === 'wallet' ? 'PAY ' + peso(tot) + ' FROM WALLET' : v === 'hitpay' ? 'PAY ' + peso(tot) + ' SECURELY' : v === 'online' ? 'PAY ' + peso(tot) + ' WITH MAYA' : v === 'gcash' ? 'PAY ' + peso(tot) + ' WITH GCASH' : 'PLACE ORDER';
   }
   document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') showQr(); });
   function closeCheckout() { co.hidden = true; document.body.classList.remove('modal-open'); }

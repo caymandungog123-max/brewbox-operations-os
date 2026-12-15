@@ -56,6 +56,12 @@
     '.rw-v{border-radius:16px;padding:14px;background:repeating-linear-gradient(135deg,#F5EEDF 0 12px,#EFE4CF 12px 24px);color:#182D09;border:2px dashed #C9A35A;display:flex;flex-direction:column;gap:2px}.rw-v b{font:600 26px Fraunces,Georgia,serif}.rw-v span{font-size:12px;font-weight:700;color:#6B5A45}' +
     '.rw-v.off{opacity:.45;filter:grayscale(.6)}' +
     '.rw-ben{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.rw-ben li{background:rgba(245,238,223,.07);border-radius:14px;padding:12px 14px;padding-left:40px;position:relative;color:#F5EEDF;line-height:1.45}.rw-ben li:before{content:"✦";position:absolute;left:14px;color:#F2B544}' +
+    '.rw-wal{background:linear-gradient(135deg,#F5EEDF 0%,#EFE4CF 100%);color:#182D09;border-radius:24px;padding:18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 18px 36px rgba(0,0,0,.3)}' +
+    '.rw-w-top{display:flex;justify-content:space-between;align-items:flex-start}.rw-wal .rw-kick{color:#A8874E}.rw-w-bal{display:flex;align-items:baseline;gap:8px}.rw-w-bal b{font:600 clamp(34px,8vw,46px)/1.1 Fraunces,Georgia,serif}.rw-w-bal span{font-weight:700;color:#6B5A45}.rw-w-ico{font-size:34px}' +
+    '.rw-w-note,.rw-w-how,.rw-w-terms{margin:0;font-size:13.5px;line-height:1.45;color:#4A3B2C}.rw-w-terms{font-size:12px;color:#6B5A45}' +
+    '.rw-w-top-ups{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rw-w-top-ups button{all:unset;cursor:pointer;text-align:center;min-height:50px;border-radius:16px;background:#182D09;color:#F5EEDF;font-weight:900;font-size:15px;transition:transform .2s ease}.rw-w-top-ups button:active{transform:scale(.96)}.rw-w-top-ups button[disabled]{opacity:.5;cursor:default}' +
+    '.rw-w-msg{margin:0;font-weight:800;font-size:14px;color:#3F6421}.rw-w-msg.bad{color:#8A2A14}' +
+    '.rw-w-hist summary{cursor:pointer;font-weight:800;font-size:14px;min-height:36px;display:flex;align-items:center}.rw-w-hist ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}.rw-w-hist li{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #E6D7BC;padding:8px 0;font-size:13.5px}.rw-w-hist li b.plus{color:#3F6421}.rw-w-hist li b.minus{color:#8A2A14}' +
     '@media (prefers-reduced-motion:reduce){.rw-card:after,.rw-live i{animation:none}.rw-p{opacity:1;transform:none}}';
   document.head.appendChild(css);
 
@@ -75,6 +81,7 @@
     var tier = ME ? (c.enabled ? (c.tier || 'silver') : 'silver') : 'guest';
     $('rw-card').dataset.tier = tier;
     $('rw-join').hidden = !!ME; $('rw-qrbtn').hidden = !ME;
+    if (ME) wLoad();
     if (!ME) { $('rw-h').textContent = 'Your rewards'; $('rw-tier').textContent = 'GUEST'; $('rw-name').textContent = 'Join free to start earning'; $('rw-worth').textContent = '₱0 off'; $('rw-prog').hidden = true; feed(); return; }
     var first = ME.first_name || String(ME.name || '').split(' ')[0];
     $('rw-h').textContent = first ? first + '’s rewards' : 'Your rewards';
@@ -133,6 +140,39 @@
     }).catch(function () { if (!PROMOS.length) $('rw-feed').innerHTML = '<p class="rw-empty">We couldn’t load promos. Check your connection.</p>'; });
   }
 
+  /* ---------- TBB Wallet ---------- */
+  var KINDN = { topup: 'Top-up', spend: 'Order', refund: 'Refund', expire: 'Expired', adjust: 'Adjustment' };
+  function wMsg(t, bad) { var m = $('rw-w-msg'); m.hidden = !t; m.textContent = t || ''; m.classList.toggle('bad', !!bad); }
+  function wDraw(w) {
+    if (!w || w.error) return;
+    $('rw-wal').hidden = false; $('rw-w-bal').textContent = peso(w.balance);
+    if (w.balance > 0 && w.expires_at) $('rw-w-note').textContent = 'Pay any order in one tap. Use it by ' + new Date(w.expires_at).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' }) + ' — each top-up or order resets the 10 months.';
+    $('rw-w-list').innerHTML = (w.history || []).length ? w.history.map(function (h) { return '<li><span>' + esc(KINDN[h.kind] || h.kind) + ' · ' + new Date(h.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + '</span><b class="' + (h.amount >= 0 ? 'plus' : 'minus') + '">' + (h.amount >= 0 ? '+' : '−') + peso(Math.abs(h.amount)) + '</b></li>'; }).join('') : '<li><span>No wallet activity yet.</span></li>';
+  }
+  function wLoad() { if (!tok()) { $('rw-wal').hidden = true; return; } T.post('member', { action: 'wallet_status', token: tok() }).then(wDraw).catch(function () {}); }
+  $('rw-w-ups').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-amt]'); if (!b || !tok()) return;
+    var all = this.querySelectorAll('button'); Array.prototype.forEach.call(all, function (x) { x.disabled = true; }); wMsg('Opening the secure payment page…');
+    T.post('member', { action: 'wallet_topup', token: tok(), amount: Number(b.dataset.amt) }).then(function (r) {
+      if (r.url) { location.href = r.url; return; }
+      Array.prototype.forEach.call(all, function (x) { x.disabled = false; }); wMsg(r.error || 'We couldn’t start the top-up.', true);
+    }).catch(function () { Array.prototype.forEach.call(all, function (x) { x.disabled = false; }); wMsg('No connection. Please try again.', true); });
+  });
+  // back from HitPay: confirm with the server (which asks HitPay) until the top-up lands
+  (function () {
+    var m = /[?&]topup=([A-Z0-9-]{6,30})/.exec(location.search); if (!m || !tok()) return;
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    var ref = m[1], tries = 0; wMsg('Checking your top-up…');
+    (function check() {
+      T.post('member', { action: 'wallet_check', token: tok(), ref: ref }).then(function (r) {
+        if (r.wallet) wDraw(r.wallet);
+        if (r.status === 'paid') { wMsg('✓ ' + peso(r.amount) + ' added to your TBB Wallet.'); return; }
+        if (r.status === 'failed' || r.status === 'expired') { wMsg('That payment didn’t go through. Nothing was charged to your wallet.', true); return; }
+        if (++tries < 20) setTimeout(check, 3000); else wMsg('Still waiting for your bank to confirm. Your balance updates as soon as it does.');
+      }).catch(function () { if (++tries < 20) setTimeout(check, 3000); });
+    })();
+  })();
+
   $('rw-joinbtn').addEventListener('click', function () { if (window.TBBClub) window.TBBClub.join(); else location.href = 'account.html'; });
   $('rw-qrbtn').addEventListener('click', function () {
     var q = $('rw-qr'), open = q.hidden; q.hidden = !open; this.setAttribute('aria-expanded', String(open));
@@ -142,7 +182,7 @@
   window.addEventListener('tbb:member', function (e) { member(e.detail); });
   if (window.TBBClub && window.TBBClub.me) member(window.TBBClub.me); else member(null);
   if (tok() && !(window.TBBClub && window.TBBClub.me)) T.post('member', { action: 'me', token: tok() }).then(function (r) { if (r && !r.error) member(r); }).catch(function () {});
-  loadPromos();
+  loadPromos(); wLoad();
   // proactive: new marketing promos appear without a reload
   setInterval(function () { if (!document.hidden) loadPromos(); }, 45000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) loadPromos(); });

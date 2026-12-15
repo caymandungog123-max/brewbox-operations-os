@@ -123,6 +123,17 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
         <div class="rw-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="rw-bar"><i id="rw-fill"></i></div>
         <p id="rw-gap"></p>
       </div>
+      <section class="rw-wal" id="rw-wal" hidden aria-label="TBB Wallet">
+        <div class="rw-w-top"><div><div class="rw-kick">TBB WALLET</div><div class="rw-w-bal"><b id="rw-w-bal">₱0</b><span>store credit</span></div></div><span class="rw-w-ico" aria-hidden="true">👛</span></div>
+        <p class="rw-w-note" id="rw-w-note">Top up once, then pay any order in one tap. Use it only at The Brew Box.</p>
+        <div class="rw-w-top-ups" id="rw-w-ups" role="group" aria-label="Top up">
+          <button type="button" data-amt="500">+ ₱500</button><button type="button" data-amt="1000">+ ₱1,000</button><button type="button" data-amt="2000">+ ₱2,000</button>
+        </div>
+        <p class="rw-w-how">Pay with GCash, Maya, any bank app (QR Ph) or online banking on HitPay’s secure page.</p>
+        <p class="rw-w-msg" id="rw-w-msg" hidden aria-live="polite"></p>
+        <details class="rw-w-hist"><summary>Wallet history</summary><ul id="rw-w-list"></ul></details>
+        <p class="rw-w-terms">No cash refunds. A balance not used for 10 months expires. Cancelled wallet orders go straight back to your wallet.</p>
+      </section>
       <div class="rw-join" id="rw-join" hidden>
         <p>Earn points on every cup, unlock Gold and Platinum, and get member-only treats.</p>
         <button type="button" class="rw-btn" id="rw-joinbtn">JOIN THE CLUB — FREE</button>

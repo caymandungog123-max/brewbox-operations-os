@@ -41,6 +41,28 @@ async function otp(db: Db, p: Record<string, unknown>) {
   if (error) throw new Error(error.message);
   return data as Record<string, any>;
 }
+async function wapi(db: Db, p: Record<string, unknown>) {
+  const { data, error } = await db.rpc("wallet_api", { p });
+  if (error) throw new Error(error.message);
+  return data as Record<string, any>;
+}
+const hpBase = (env: string) => env === "production" ? "https://api.hit-pay.com/v1" : "https://api.sandbox.hit-pay.com/v1";
+const hpH = (key: string, form = false): Record<string, string> => ({ "X-BUSINESS-API-KEY": key, "X-Requested-With": "XMLHttpRequest", Accept: "application/json", ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) });
+// Credit a top-up only when HitPay says the request is completed, for this reference, for the full amount.
+export async function settleTopup(db: Db, ps: { hitpay_env: string; hitpay_api_key: string }, tp: { ref: string; amount: number; hitpay_request_id: string }) {
+  const r = await fetch(hpBase(ps.hitpay_env) + "/payment-requests/" + encodeURIComponent(tp.hitpay_request_id), { headers: hpH(ps.hitpay_api_key) });
+  if (!r.ok) return;
+  const pr = await r.json().catch(() => null);
+  if (!pr || String(pr.reference_number) !== tp.ref) return;
+  const pays: any[] = Array.isArray(pr.payments) ? pr.payments : [];
+  const good = pays.filter((p) => String(p.status || "").toLowerCase() === "succeeded");
+  const paid = Math.round(good.reduce((t, p) => t + (Number(p.amount) || 0), 0));
+  const st = String(pr.status || "").toLowerCase();
+  if (st === "completed" && good.length && paid >= tp.amount) {
+    const t = String(good[good.length - 1].payment_type || "").toLowerCase();
+    await wapi(db, { action: "topup_paid", ref: tp.ref, amount: paid, paid_with: /qr/.test(t) ? "qrph" : /card/.test(t) ? "card" : t.slice(0, 20) || "hitpay" });
+  } else if (st === "expired" || st === "failed") await wapi(db, { action: "topup_failed", ref: tp.ref, status: st });
+}
 function reply(req: Request, r: Record<string, any>) {
   if (r && r.error) { const [m, s] = MSG[r.error] || ["Something went wrong. Please try again.", 400]; return json(req, { error: m, code: r.error }, s); }
   return json(req, r);
@@ -151,6 +173,38 @@ export async function handle(req: Request, db: Db): Promise<Response> {
     const { data: c } = await dbx.from("customers").select("id").eq("member_token", r.token).maybeSingle();
     if (!c) return reply(req, { error: "not_found" });
     return done(c.id);
+  }
+
+  /* ----- TBB Wallet: store credit topped up through HitPay (GCash, Maya, bank apps via QRPH, online banking) ----- */
+  if (a === "wallet_status" || a === "wallet_topup" || a === "wallet_check") {
+    if (!token) return reply(req, { error: "not_found" });
+    const dbx = db as any;
+    if (a === "wallet_status") return reply(req, await wapi(db, { action: "status", token }));
+    const { data: ps } = await dbx.from("payment_settings").select("hitpay_env, hitpay_api_key").eq("id", 1).single();
+    const { data: st } = await dbx.from("store_settings").select("accept_hitpay, maintenance").eq("id", 1).single();
+    if (a === "wallet_topup") {
+      if (!ps?.hitpay_api_key || !st?.accept_hitpay) return json(req, { error: "Top-ups open as soon as our online payment is switched on." }, 409);
+      if (st?.maintenance) return json(req, { error: "We’re improving our app — please top up in a few minutes." }, 409);
+      const amount = Number(b.amount);
+      const t = await wapi(db, { action: "topup_new", token, amount, test: ps.hitpay_env !== "production" });
+      if (t.error) return json(req, { error: t.error === "too_many" ? "Too many top-ups in an hour. Please try again later." : "Choose ₱500, ₱1,000 or ₱2,000." }, t.error === "too_many" ? 429 : 422);
+      const f = new URLSearchParams();
+      f.set("amount", Number(t.amount).toFixed(2)); f.set("currency", "PHP"); f.set("reference_number", t.ref);
+      f.set("purpose", `TBB Wallet top-up ${t.ref}`); f.set("name", String(t.name || "").slice(0, 60));
+      f.set("redirect_url", `${siteFor(req)}/rewards.html?topup=${encodeURIComponent(t.ref)}`); f.set("allow_repeated_payments", "false");
+      const r = await fetch(hpBase(ps.hitpay_env) + "/payment-requests", { method: "POST", headers: hpH(ps.hitpay_api_key, true), body: f.toString() });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok || !out.url) { console.error("hitpay topup", r.status, JSON.stringify(out).slice(0, 300)); return json(req, { error: "We couldn’t open the payment page. Please try again." }, 502); }
+      await wapi(db, { action: "topup_link", id: t.id, request_id: String(out.id) });
+      return json(req, { url: out.url, ref: t.ref });
+    }
+    // wallet_check: coming back from HitPay — ask HitPay itself before adding anything
+    const ref = clean(b.ref, 30);
+    const { data: tp } = await dbx.from("wallet_topups").select("ref, amount, status, hitpay_request_id, customer_id").eq("ref", ref).maybeSingle();
+    if (!tp) return reply(req, { error: "not_found" });
+    if (tp.status === "pending" && tp.hitpay_request_id && ps?.hitpay_api_key) await settleTopup(db, ps, tp);
+    const { data: again } = await dbx.from("wallet_topups").select("status, amount").eq("ref", ref).single();
+    return json(req, { status: again.status, amount: again.amount, wallet: await wapi(db, { action: "status", token }) });
   }
 
   if (a === "code_signin") {

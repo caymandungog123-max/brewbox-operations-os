@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
     }
     const table_no = order_type === "dine_in" ? clean(b.table_no, 10) || null : null;
     const notes = clean(b.notes, 300) || null;
-    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : b.payment === "hitpay" ? "hitpay" : "";
+    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : b.payment === "hitpay" ? "hitpay" : b.payment === "wallet" ? "wallet" : "";
     const pay_ref = payment === "qr" ? clean(b.pay_ref, 40).replace(/\s+/g, "") : null;
     // QR: the customer can type the reference OR attach a screenshot of the receipt (either one is enough)
     let proof: { bytes: Uint8Array; ext: string; type: string } | null = null;
@@ -106,6 +106,7 @@ Deno.serve(async (req) => {
     const custLoc = order_type === "delivery" && cl && b.share_location === true && Number.isFinite(+cl.lat) && Number.isFinite(+cl.lng) && +cl.lat > 4 && +cl.lat < 22 && +cl.lng > 116 && +cl.lng < 127
       ? { lat: +cl.lat, lng: +cl.lng, acc: Number.isFinite(+cl.acc) ? Math.min(100000, Math.max(0, Math.round(+cl.acc))) : null } : null;
     if (!payment) errs.payment = "Choose how you’ll pay.";
+    if (payment === "wallet" && !/^[0-9a-f-]{36}$/i.test(String(b.member || ""))) errs.payment = "Sign in to pay with your TBB Wallet.";
     if (payment === "qr" && !proof && !/^[A-Za-z0-9-]{6,30}$/.test(pay_ref || "")) errs.pay_ref = "Type the reference number, or attach a screenshot of your receipt.";
     const needsTerms = payment === "online" || payment === "gcash" || payment === "qr" || payment === "hitpay";
     if (needsTerms && b.pay_terms !== PAY_TERMS && b.pay_terms !== "2026-12-14") errs.pay_terms = "Tick “I agree” to pay this way.";
@@ -155,6 +156,11 @@ Deno.serve(async (req) => {
     // The fee always comes from Store settings; if it changed while the customer was checking out, ask them to look again.
     if (order_type === "delivery" && b.delivery_fee != null && Number(b.delivery_fee) !== delivery_fee) return json(req, { error: `The delivery fee is now ₱${delivery_fee}. Please check your total and place the order again.` }, 409);
     const total = subtotal + delivery_fee;
+    if (payment === "wallet") { // the balance must cover the whole order
+      const { data: w } = await db.rpc("wallet_api", { p: { action: "status", token: String(b.member) } });
+      if (!w || w.error) return json(req, { error: "Sign in to pay with your TBB Wallet.", fields: { payment: "Sign in to use your wallet." } }, 401);
+      if (Number(w.balance) < total) return json(req, { error: `Your TBB Wallet has ₱${w.balance}. Top up or choose another way to pay.`, fields: { payment: `Wallet balance ₱${w.balance} — not enough for ₱${total}.` } }, 422);
+    }
     // cash: the bill the customer will hand over, so the team (or rider) brings the right change
     const ct = Math.round(Number(b.cash_tendered));
     const cash_tendered = payment === "cash" && order_type !== "dine_in" && Number.isFinite(ct) && ct > 0 ? ct : null;
@@ -176,7 +182,7 @@ Deno.serve(async (req) => {
     const { data: order, error: oe } = await db.from("orders").insert({
       ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total, delivery_address, delivery_landmark, delivery_fee, cash_tendered,
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
-      payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : payment === "hitpay" ? "hitpay" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
+      payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" || payment === "wallet" ? null : payment === "gcash" ? "xendit" : payment === "hitpay" ? "hitpay" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
       ...(payment === "qr" ? { paid_with: "qrph", pay_ref: pay_ref || null } : {}),
       ...(order_type === "delivery" ? { delivery_consent_at: new Date().toISOString(), delivery_consent_v: DELIVERY_TERMS, drop_lat: drop?.lat, drop_lng: drop?.lng, drop_acc: drop?.acc, drop_km,
         ...(useZones ? { delivery_zone_id: zone?.id ?? null, delivery_zone: zone?.name ?? null, delivery_zone_flag: zone_flag } : {}) } : {}),
@@ -201,6 +207,14 @@ Deno.serve(async (req) => {
       const up = await db.storage.from("receipts").upload(path, proof.bytes, { contentType: proof.type, upsert: false });
       if (!up.error) await db.from("orders").update({ receipt_path: path, receipt_uploaded_at: new Date().toISOString() }).eq("id", order.id);
       else console.error("receipt upload", up.error.message);
+    }
+    if (payment === "wallet") {
+      const { data: wp } = await db.rpc("wallet_api", { p: { action: "pay", token: String(b.member), order_id: order.id } });
+      if (!wp || wp.error) {
+        await db.from("orders").update({ status: "cancelled", payment_status: "failed", maya_error: "Wallet balance not enough" }).eq("id", order.id);
+        return json(req, { error: "Your TBB Wallet balance changed. Please top up or choose another way to pay." }, 409);
+      }
+      return json(req, { ref, token: order.access_token, next: back("success"), wallet_balance: wp.balance });
     }
     if (payment === "cash" || payment === "qr") return json(req, { ref, token: order.access_token, next: back("placed") });
 
