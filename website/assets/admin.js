@@ -48,7 +48,7 @@
         applyAccess();
         show('v-app'); tab(location.hash.replace('#', '') || firstTab());
         if (can('orders') || can('backdate')) { loadOrders(); subscribe(); if (can('orders')) { subscribeMsgs(); setTimeout(soundCheck, 500); } } if (can('customers')) catWatch();
-        loadProducts(); loadSettings();
+        loadProducts(); loadSettings(); mtLoad();
         if (isOwner()) { loadPayment(); loadTeam(); api('get_email').then(emailView).catch(function () {}); api('get_sms').then(smsView).catch(function () {}); }
         if (can('customers') || can('exports')) { loadClub(); if (window.TBBSupport) window.TBBSupport.badge(); }
       });
@@ -356,10 +356,41 @@
     if (m) { setPin(+m[1], +m[2]); return; }
     var la = parseFloat($('s-store_lat').value), ln = parseFloat($('s-store_lng').value); if (isFinite(la) && isFinite(ln)) setPin(la, ln);
   }); });
+  /* ---------- 🛠 Maintenance mode (owner or Store settings permission) ---------- */
+  var MT = null;
+  function mtDraw(st) {
+    MT = st; var on = !!(st && st.maintenance), pill = $('mt-pill');
+    pill.hidden = !(isOwner() || can('store'));
+    pill.textContent = on ? '🛠 MAINTENANCE: ON' : '🛠 MAINTENANCE: OFF';
+    pill.style.background = on ? '#B8432A' : 'transparent'; pill.style.borderColor = on ? '#B8432A' : 'rgba(245,238,223,.45)';
+    $('mt-banner').hidden = !on || pill.hidden;
+    $('mt-on').textContent = on ? 'UPDATE MESSAGE' : 'TURN ON MAINTENANCE';
+  }
+  function mtLoad() { sb.from('store_settings').select('maintenance, maintenance_msg, maintenance_until, ordering_open').eq('id', 1).single().then(function (r) { if (!r.error) mtDraw(r.data); }); }
+  function mtSet(on) {
+    var row = { maintenance: on };
+    if (on) { row.maintenance_msg = $('mt-msg').value.trim() || null; var v = $('mt-until').value; row.maintenance_until = v ? new Date(v + ':00+08:00').toISOString() : null; }
+    return sb.from('store_settings').update(row).eq('id', 1).select('maintenance, maintenance_msg, maintenance_until, ordering_open').single().then(function (r) {
+      if (r.error) { toast(r.error.message, true); return; }
+      mtDraw(r.data); if ($('s-ordering_open')) $('s-ordering_open').checked = !!r.data.ordering_open;
+      toast(on ? 'Maintenance ON — nobody can order until you turn it off.' : 'Maintenance OFF — online ordering is open again.');
+      $('mt-sheet').hidden = true;
+    });
+  }
+  $('mt-pill').addEventListener('click', function () {
+    $('mt-msg').value = (MT && MT.maintenance_msg) || ''; $('mt-res').textContent = '';
+    $('mt-until').value = MT && MT.maintenance_until ? new Date(new Date(MT.maintenance_until).getTime() + 8 * 3600e3).toISOString().slice(0, 16) : '';
+    $('mt-sheet').hidden = false; $('mt-msg').focus();
+    var x = $('mt-x'); if (MT && MT.maintenance) { x.textContent = 'TURN OFF & REOPEN'; x.onclick = function () { mtSet(false); }; } else { x.textContent = 'CLOSE'; x.onclick = function () { $('mt-sheet').hidden = true; }; }
+  });
+  $('mt-on').addEventListener('click', function () { mtSet(true); });
+  $('mt-off').addEventListener('click', function () { mtSet(false); });
+  $('mt-sheet').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
+
   function loadSettings() {
     sb.from('store_settings').select('*').eq('id', 1).single().then(function (r) {
       if (r.error) return toast(r.error.message, true);
-      SETS.forEach(function (k) { $('s-' + k).checked = !!r.data[k]; });
+      SETS.forEach(function (k) { $('s-' + k).checked = !!r.data[k]; }); mtDraw(r.data);
       $('s-announcement').value = r.data.announcement || '';
       loadZones();
       $('s-delivery_fee').value = r.data.delivery_fee || 0; $('s-delivery_base_km').value = r.data.delivery_base_km != null ? r.data.delivery_base_km : 2; $('s-delivery_per_km').value = r.data.delivery_per_km || 0; $('s-delivery_road_factor').value = r.data.delivery_road_factor || 1.3; $('s-delivery_max_km').value = r.data.delivery_max_km || ''; $('s-delivery_min_order').value = r.data.delivery_min_order || ''; $('s-delivery_note').value = r.data.delivery_note || '';

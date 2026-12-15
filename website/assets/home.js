@@ -201,8 +201,15 @@
   T.rest('products?select=id,name,tag,description,sizes,media,available,sort&order=sort.asc')
     .then(function (list) { return promoQ.then(function (pr) { slides(list, pr); }); })
     .catch(function () { promoQ.then(function (pr) { slides(window.TBB_FALLBACK || [], pr); }); });
-  T.rest('store_settings?select=delivery,store_lat,take_out,dine_in,delivery_fee&id=eq.1').then(function (r) {
+  T.rest('store_settings?select=delivery,store_lat,take_out,dine_in,delivery_fee,ordering_open,maintenance,maintenance_msg,maintenance_until&id=eq.1').then(function (r) {
     S = r && r[0]; if (!S) return;
+    if (S.maintenance || S.ordering_open === false) {
+      var mb = document.createElement('div'); mb.setAttribute('role', 'status');
+      mb.style.cssText = 'background:#182D09;color:#F5EEDF;border-radius:18px;padding:14px 16px;font-weight:700;font-size:14.5px;line-height:1.45;display:flex;gap:10px;align-items:flex-start';
+      mb.innerHTML = '<span aria-hidden="true" style="font-size:20px">🛠</span><span>' + esc(S.maintenance ? (S.maintenance_msg || 'We’re improving our app — online ordering is paused for a moment.') : 'Online ordering is paused right now — you can still order at our counter.') +
+        (S.maintenance && S.maintenance_until ? ' Back by ' + esc(new Date(S.maintenance_until).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' })) + '.' : '') + '</span>';
+      var top = sec.querySelector('.ah-top'); top.parentNode.insertBefore(mb, top.nextSibling);
+    }
     if (!avail('delivery')) { var b = sec.querySelector('[data-ot=delivery]'); b.setAttribute('aria-disabled', 'true'); document.getElementById('ah-dl-note').textContent = 'Coming soon'; }
     else document.getElementById('ah-dl-note').textContent = S.delivery_fee ? 'Fee ' + peso(S.delivery_fee) : 'Free delivery';
   }).catch(function () {});
