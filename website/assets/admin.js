@@ -1354,7 +1354,7 @@
           '<div style="padding:14px;display:flex;flex-direction:column;gap:6px"><span style="align-self:flex-start;font-size:11px;font-weight:800;letter-spacing:.12em;color:#fff;background:' + st[1] + ';border-radius:999px;padding:4px 10px">' + st[0] + '</span>' +
           '<strong style="font-size:18px">' + esc(p.title) + '</strong>' + (p.body ? '<span style="font-size:13.5px;color:#4A3B2C">' + esc(p.body) + '</span>' : '') +
           '<span style="font-size:12.5px;color:#6B5A45">' + (p.tiers && p.tiers.length ? p.tiers.join(', ') + ' only' : 'Everyone') + ' · ' + new Date(p.starts_at).toLocaleDateString('en-PH') + (p.ends_at ? ' → ' + new Date(p.ends_at).toLocaleDateString('en-PH') : ' → open') + '</span>' +
-          '<div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="abtn ghost" type="button" data-pm-edit="' + p.id + '">EDIT</button><button class="abtn ghost" type="button" data-pm-tog="' + p.id + '">' + (p.active ? 'SWITCH OFF' : 'SWITCH ON') + '</button><button class="abtn ghost" type="button" data-pm-del="' + p.id + '" style="color:#8A2A14">DELETE</button></div></div></div>';
+          '<div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">' + (st[0] === 'LIVE' ? '<button class="abtn" type="button" data-pm-send="' + p.id + '">📣 SEND</button>' : '') + '<button class="abtn ghost" type="button" data-pm-edit="' + p.id + '">EDIT</button><button class="abtn ghost" type="button" data-pm-tog="' + p.id + '">' + (p.active ? 'SWITCH OFF' : 'SWITCH ON') + '</button><button class="abtn ghost" type="button" data-pm-del="' + p.id + '" style="color:#8A2A14">DELETE</button></div></div></div>';
       }).join('') : '<p style="color:#6B5A45">No promos yet. Tap “+ NEW PROMO” to post your first one.</p>';
     });
   }
@@ -1368,6 +1368,48 @@
     $('pm-img').src = pmImg ? MEDIA + pmImg : 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; $('pm-result').textContent = '';
     $('pm-edit').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  /* 📣 send a live promo to opted-in members by SMS and/or email (campaigns function) */
+  var pmS = null;
+  function camp(body) {
+    return sb.auth.getSession().then(function (s) {
+      return fetch(T.fn('campaigns'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + s.data.session.access_token }, body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+    });
+  }
+  function pmChannels() { return [$('pm-s-sms').checked && 'sms', $('pm-s-email').checked && 'email'].filter(Boolean); }
+  function pmPreview() {
+    if (!pmS) return; $('pm-s-count').textContent = 'Counting members…';
+    camp({ action: 'preview', promo_id: pmS.id, channels: pmChannels().length ? pmChannels() : ['sms'], sms_text: $('pm-s-text').value }).then(function (r) {
+      if (r.error) { $('pm-s-count').textContent = r.error; return; }
+      if (!$('pm-s-text').value) $('pm-s-text').value = r.sms_text;
+      $('pm-s-count').innerHTML = '<strong>' + r.members + '</strong> member' + (r.members === 1 ? '' : 's') + ' agreed to promos' + (pmS.tiers && pmS.tiers.length ? ' (' + pmS.tiers.join(', ') + ' only)' : '') + ' · SMS to <strong>' + r.sms + '</strong>' + (r.sms_ready ? '' : ' <span style="color:#8A2A14">(add your Semaphore key first)</span>') + ' · email to <strong>' + r.email + '</strong>' + (r.email_ready ? '' : ' <span style="color:#8A2A14">(add your Resend key first)</span>');
+    });
+  }
+  function pmLen() { var n = $('pm-s-text').value.length; $('pm-s-len').textContent = n + ' characters · ' + Math.max(1, Math.ceil(n / 160)) + ' SMS per person'; }
+  function pmLog() {
+    sb.from('campaigns').select('*').order('created_at', { ascending: false }).limit(8).then(function (r) {
+      var rows = r.data || [];
+      $('pm-s-log').innerHTML = rows.length ? '<strong>Recent sends</strong>' + rows.map(function (c) { return '<div style="border-top:1px solid #E6D7BC;padding:6px 0">' + esc(c.title) + ' · ' + new Date(c.created_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' · SMS ' + c.sms_sent + ' · email ' + c.email_sent + (c.failed ? ' · <span style="color:#8A2A14">' + c.failed + ' failed</span>' : '') + '</div>'; }).join('') : '';
+    });
+  }
+  function pmSendOpen(p) {
+    pmS = p; $('pm-send').hidden = false; $('pm-edit').hidden = true; $('pm-s-title').textContent = p.title; $('pm-s-text').value = ''; $('pm-s-result').textContent = '';
+    pmPreview(); setTimeout(pmLen, 600); pmLog(); $('pm-send').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('pm-s-text').addEventListener('input', pmLen);
+  $('pm-s-sms').addEventListener('change', pmPreview); $('pm-s-email').addEventListener('change', pmPreview);
+  $('pm-s-x').addEventListener('click', function () { $('pm-send').hidden = true; pmS = null; });
+  $('pm-s-go').addEventListener('click', function () {
+    var ch = pmChannels(), out = $('pm-s-result'), b = this; if (!pmS) return;
+    if (!ch.length) { out.style.color = '#8A2A14'; out.textContent = 'Tick SMS, email or both.'; return; }
+    if (!window.confirm('Send “' + pmS.title + '” now by ' + ch.join(' and ') + '? This can’t be undone.')) return;
+    b.disabled = true; out.style.color = '#4A3B2C'; out.textContent = 'Sending…';
+    camp({ action: 'send', promo_id: pmS.id, channels: ch, sms_text: $('pm-s-text').value }).then(function (r) {
+      b.disabled = false;
+      if (r.error && !r.sms_sent && !r.email_sent) { out.style.color = '#8A2A14'; out.textContent = r.error; return; }
+      out.style.color = '#3F6421'; out.textContent = '✓ Sent — SMS ' + (r.sms_sent || 0) + ', email ' + (r.email_sent || 0) + (r.failed ? ' · ' + r.failed + ' failed: ' + (r.error || '') : '') + '.';
+      pmLog();
+    }).catch(function () { b.disabled = false; out.style.color = '#8A2A14'; out.textContent = 'No connection. Please try again.'; });
+  });
   $('pm-new').addEventListener('click', function () { pmOpen(null); });
   $('pm-cancel').addEventListener('click', function () { $('pm-edit').hidden = true; });
   $('pm-noimg').addEventListener('click', function () { pmImg = null; $('pm-img').src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; });
@@ -1381,7 +1423,8 @@
   });
   $('pm-list').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    var id = b.dataset.pmEdit || b.dataset.pmTog || b.dataset.pmDel, p = PM.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    var id = b.dataset.pmEdit || b.dataset.pmTog || b.dataset.pmDel || b.dataset.pmSend, p = PM.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    if (b.dataset.pmSend) return pmSendOpen(p);
     if (b.dataset.pmEdit) return pmOpen(p);
     if (b.dataset.pmTog) return sb.from('promos').update({ active: !p.active, updated_at: new Date().toISOString() }).eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast(p.active ? 'Switched off.' : 'Live now.'); pmLoad(); } });
     if (b.dataset.pmDel && confirm('Delete “' + p.title + '”? This can’t be undone.')) sb.from('promos').delete().eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast('Deleted.'); pmLoad(); } });
