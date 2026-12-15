@@ -276,7 +276,7 @@
   });
   function autoZone() { // GPS or map pin → pre-select the barangay whose learned point is nearest (customer can still change it)
     if (!ZONES.length || !pin || zoneSel()) return;
-    var best = null; ZONES.forEach(function (z) { if (z.lat == null || !z.samples) return; var d = zkm(z, pin); if (d <= Math.max(Number(z.radius_km) * 1.5, 1) && (!best || d < best.d)) best = { z: z, d: d }; });
+    var best = null; ZONES.forEach(function (z) { if (z.lat == null) return; /* learned point, or the starting point set in the back office */ var d = zkm(z, pin); if (d <= Math.max(Number(z.radius_km) * 1.5, 1) && (!best || d < best.d)) best = { z: z, d: d }; });
     if (best) { zoneId = String(best.z.id); drawZones(); summary(); showQr(); }
   }
   function dcStatus(t, bad) { var el = $('loc-status'); el.hidden = !t; el.textContent = t || ''; el.style.color = bad ? '#A12B1F' : '#3F6421'; }
@@ -302,7 +302,7 @@
   var ACCT = null, gateFor = '';
   function memberTok() { try { return localStorage.getItem('tbb_member'); } catch (e) { return null; } }
   function acctNeeded() { var pe = document.querySelector('input[name="pay"]:checked'), pv = pe ? pe.value : ''; return !!S.require_account && (otype === 'delivery' || otype === 'take_out' || ['online', 'gcash', 'qr', 'hitpay'].indexOf(pv) > -1); }
-  function acctOk() { return !!(ACCT && !ACCT.error && ACCT.phone_verified && (!S.require_email_verified || ACCT.email_verified)); }
+  function acctOk() { return !!(ACCT && !ACCT.error && (S.require_email_verified ? ACCT.email_verified : (ACCT.phone_verified || ACCT.email_verified))); } /* texted code or Google-verified email */
   function loadAcct() {
     var t = memberTok(); if (!t || !S.require_account) { ACCT = null; return gate(); }
     T.post('member', { action: 'otp_status', token: t }).then(function (r) {
@@ -315,10 +315,11 @@
     var need = acctNeeded() && !acctOk(), g = $('acct-gate');
     g.hidden = !need; $('co-phone').readOnly = !!(acctNeeded() && acctOk());
     if (!need) { gateFor = ''; return; }
-    var t = memberTok(), mode = !ACCT ? 'signin' : !ACCT.phone_verified ? 'sms' : 'email';
+    var t = memberTok(), mode = !ACCT ? 'signin' : (S.require_email_verified ? 'email' : 'sms');
     if (gateFor === mode) return; gateFor = mode;
     $('ag-title').textContent = mode === 'signin' ? '🔒 Sign in to order' : mode === 'sms' ? '📱 Verify your mobile to continue' : '✉️ Verify your email to continue';
     $('ag-join').hidden = mode !== 'signin';
+    var gb = $('ag-g'); if (gb) { gb.innerHTML = ''; if (mode === 'signin' && window.TBBGoogle) TBBGoogle.enabled().then(function (ok) { if (!ok) return; var b = TBBGoogle.button('Continue with Google — fastest'); b.addEventListener('click', function () { TBBGoogle.start('menu.html'); }); gb.appendChild(b); }); }
     TBBVerify.mount($('ag-box'), mode === 'signin' ? { mode: 'signin', channel: 'sms', phone: $('co-phone').value, onDone: function () { gateFor = ''; loadAcct(); } }
       : { mode: 'verify', channel: mode, token: t, onDone: function () { gateFor = ''; loadAcct(); } });
   }
@@ -418,6 +419,7 @@
     $('qr-total').textContent = peso(t.total + f);
     return t.total + f;
   }
+  function firstErr() { var e = Array.prototype.filter.call(co.querySelectorAll('[id^="e-"]'), function (x) { return !x.hidden && x.textContent; })[0]; if (e) { var box = e.closest('.field, fieldset, section, div') || e; box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
   function err(k, m) { var e = $('e-' + k); if (e) { e.textContent = m || ''; e.hidden = !m; } }
   function openCheckout() {
     var t = drawCart(); if (!cart.length) return;
@@ -530,8 +532,8 @@
       c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url); qrShot = c.toDataURL('image/jpeg', 0.85); $('qr-shot-img').src = qrShot;
       (window.TBBReceipt ? window.TBBReceipt.read(qrShot) : Promise.resolve('')).then(function (n) {
-        if (n) { $('co-payref').value = n; err('pay_ref', ''); txt.innerHTML = '<strong>Reference found: ' + n + '</strong><br>Please check it matches your receipt.'; }
-        else txt.textContent = 'We couldn’t read the number clearly. Please type it below. We’ll still send your screenshot to the store.';
+        if (n) { $('co-payref').value = n; err('pay_ref', ''); txt.innerHTML = '<strong>✓ Screenshot attached · reference ' + n + '</strong>'; }
+        else { txt.innerHTML = '<strong>✓ Screenshot attached.</strong> That’s enough — our team checks it before preparing your order.'; err('pay_ref', ''); }
       });
     };
     img.onerror = function () { URL.revokeObjectURL(url); txt.textContent = 'We couldn’t open that picture. Try a screenshot.'; };
@@ -569,10 +571,10 @@
     if (acctNeeded() && !acctOk()) { gate(); $('acct-gate').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (payEl && payEl.value === 'cash' && otype !== 'dine_in' && cashFor && cashFor < drawCart().total + fee()) { err('payment', 'The cash you’ll pay with is less than your total.'); ok = false; }
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
-    if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef); err('pay_ref', rOk ? '' : 'Type the reference number from your payment receipt.'); if (!rOk) ok = false; } else err('pay_ref', '');
+    if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef) || !!qrShot; err('pay_ref', rOk ? '' : 'Upload your receipt screenshot, or type the reference number.'); if (!rOk) ok = false; } else err('pay_ref', ''); /* either one is enough */
     var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr' || payEl.value === 'hitpay');
     if (needTerms && !$('co-terms').checked) { err('pay_terms', 'Tick “I agree” to pay this way.'); ok = false; } else if (otype !== 'delivery' || $('co-terms').checked) err('pay_terms', '');
-    if (!ok) return;
+    if (!ok) { firstErr(); return; }
     ls('tbb_pay', payEl.value); if (needTerms || otype === 'delivery') { ls('tbb_terms', PAY_TERMS); ls('tbb_terms_at', new Date().toISOString()); }
     try { var prev = JSON.parse(localStorage.getItem('tbb_me') || '{}'); prev.name = name; prev.phone = phone; prev.type = otype; if (otype === 'delivery') { prev.landmark = lm; } localStorage.setItem('tbb_me', JSON.stringify(prev)); } catch (e) {}
     busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : payEl.value === 'gcash' ? 'OPENING GCASH…' : 'PLACING ORDER…';
@@ -581,23 +583,19 @@
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),
       delivery_address: otype === 'delivery' ? addr : undefined, delivery_landmark: otype === 'delivery' ? lm : undefined, zone: otype === 'delivery' && zoneSel() ? zoneSel().id : undefined, delivery_fee: otype === 'delivery' ? fee() : undefined, drop: otype === 'delivery' && pin ? pin : undefined,
       delivery_consent: otype === 'delivery' && $('dc-terms').checked ? DTERMS : undefined, share_location: otype === 'delivery' && $('dc-loc').checked, cust_loc: otype === 'delivery' && $('dc-loc').checked ? custLoc : undefined,
-      payment: payEl.value, pay_ref: payEl.value === 'qr' ? payRef : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, bean: c.bean, coffee: c.coffee, qty: c.qty }; }), cash_tendered: payEl.value === 'cash' && cashFor ? cashFor : undefined
+      payment: payEl.value, pay_ref: payEl.value === 'qr' && payRef ? payRef : undefined, pay_proof: payEl.value === 'qr' && qrShot ? qrShot : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, bean: c.bean, coffee: c.coffee, qty: c.qty }; }), cash_tendered: payEl.value === 'cash' && cashFor ? cashFor : undefined
     }).then(function (r) {
       if (r.redirectUrl || r.next) {
         try { localStorage.setItem('tbb_last_order', JSON.stringify({ ref: r.ref, token: r.token })); } catch (e) {}
         cart = []; save();
         if (otype === 'delivery' && $('dc-loc').checked) try { localStorage.setItem('tbb_loc_' + r.ref, 'on'); } catch (e) {} // order page keeps sharing without asking again
         try { var mine = JSON.parse(localStorage.getItem('tbb_orders') || '[]').filter(function (x) { return x.ref !== r.ref; }); mine.unshift({ ref: r.ref, token: r.token, at: new Date().toISOString() }); localStorage.setItem('tbb_orders', JSON.stringify(mine.slice(0, 10))); } catch (e) {}
-        if (qrShot && payEl.value === 'qr') { // attach the receipt screenshot, then go to the order page
-          var go = r.redirectUrl || r.next, shotNow = qrShot; qrShot = null;
-          T.post('order-status', { ref: r.ref, token: r.token, action: 'receipt', image: shotNow }).catch(function () {}).then(function () { location.href = go; });
-          return;
-        }
+        qrShot = null; // the screenshot went to the store with the order
         location.href = r.redirectUrl || r.next;
         return;
       }
       if (r.need_account) { ACCT = null; gateFor = ''; loadAcct(); $('acct-gate').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-      if (r.fields) Object.keys(r.fields).forEach(function (k) { err(k, r.fields[k]); });
+      if (r.fields) { Object.keys(r.fields).forEach(function (k) { err(k, r.fields[k]); }); if (r.fields.delivery_zone) { drawZones(); autoZone(); } firstErr(); }
       $('co-error').textContent = r.error || 'Something went wrong. Please try again.'; $('co-error').hidden = false;
       if (r._status === 409) refresh();
     }).catch(function () {
@@ -617,7 +615,7 @@
     return Promise.all([
       T.rest('products?select=*&order=sort.asc').then(function (rows) { if (Array.isArray(rows) && rows.length) P = rows; }),
       T.rest('store_settings?select=*&id=eq.1').then(function (rows) { if (rows && rows[0]) S = rows[0]; }),
-      T.rest('delivery_zones?select=id,name,fee,lat,lng,radius_km,samples&active=eq.true&order=sort.asc,fee.asc').then(function (rows) { ZONES = Array.isArray(rows) ? rows : []; }).catch(function () { ZONES = []; })
+      T.rest('delivery_zones?select=id,name,fee,lat,lng,radius_km,samples&active=eq.true&order=sort.asc,fee.asc').then(function (rows) { ZONES = Array.isArray(rows) ? rows : []; if (!co.hidden && otype === 'delivery') { drawZones(); autoZone(); summary(); } }).catch(function () { ZONES = []; })
     ]).catch(function (e) { console.warn('Live menu unavailable, showing saved menu', e); })
       .then(function () { applySettings(); render(); drawCart(); });
   }

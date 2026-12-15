@@ -144,9 +144,10 @@
     P.signIn().then(function () { location.reload(); }).catch(function (e) {
       b.disabled = false;
       // nothing saved on this phone yet (or they closed the prompt): show the one-time way in
-      var m = bioMsg('<b>First time on this phone?</b> Join free or sign in once — then turn on ' + BIO + ' and you’re done.' +
-        '<span class="ah-brow"><button type="button" data-j>JOIN FREE · 30 SEC</button><a href="account.html">I’m already a member</a></span>');
+      var m = bioMsg('<b>First time on this phone?</b> Sign in once — then turn on ' + BIO + ' and you’re done.' +
+        '<span class="ah-g"></span><span class="ah-brow"><button type="button" data-j>JOIN FREE · 30 SEC</button><a href="account.html">I’m already a member</a></span>');
       m.querySelector('[data-j]').addEventListener('click', function () { if (window.TBBClub) window.TBBClub.join(); });
+      if (window.TBBGoogle) TBBGoogle.enabled().then(function (ok) { if (!ok) return; var g = TBBGoogle.button(); g.addEventListener('click', function () { TBBGoogle.start('index.html'); }); m.querySelector('.ah-g').appendChild(g); });
     });
   }
   window.addEventListener('tbb:member', function () { setTimeout(bioUI, 400); }); // just joined → offer Face ID right away

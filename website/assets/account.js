@@ -123,6 +123,7 @@
     // consent and delete
     $('a-mktwrap').hidden = !r.is_owner; $('a-mkt').checked = !!r.marketing;
     $('a-delete').textContent = r.is_owner ? 'DELETE MEMBERSHIP' : 'LEAVE THIS CARD';
+    if (wantBio) setTimeout(offerBio, 300);
   }
   function load() {
     var t = tok(); if (!t) return none();
@@ -130,12 +131,62 @@
       .catch(function () { $('a-loading').textContent = 'We couldn’t reach our system. Please refresh.'; });
   }
 
-  if (window.TBBVerify) TBBVerify.mount($('a-otp'), { mode: 'signin', channel: 'sms', onDone: function (r) { if (r.token) { load(); offerBio(); } } });
+  if (window.TBBVerify) TBBVerify.mount($('a-otp'), { mode: 'signin', channel: 'sms', onDone: function (r) { if (r.token) { load(); offerBio(); goNext(); } } });
   $('a-join').addEventListener('click', function () { if (window.TBBClub) window.TBBClub.join(); });
+  var UA = navigator.userAgent || '', BIO = /iPhone|iPad|iPod/.test(UA) ? 'FACE ID' : /Android/.test(UA) ? 'FINGERPRINT' : 'FINGERPRINT OR FACE';
+  $('a-pk').textContent = 'SIGN IN WITH ' + BIO;
+  function pkGo(b) {
+    b.disabled = true; show($('a-pkmsg'), '');
+    P.signIn().then(function (m) { draw(m); goNext(); }).catch(function (e) { show($('a-pkmsg'), P.cancelled(e) ? '' : e.message); }).then(function () { b.disabled = false; });
+  }
   $('a-pk').addEventListener('click', function () {
-    var b = this; b.disabled = true; show($('a-pkmsg'), '');
-    P.signIn().then(function (m) { draw(m); }).catch(function (e) { show($('a-pkmsg'), P.cancelled(e) ? '' : e.message); }).then(function () { b.disabled = false; });
+    // never set up on this phone → explain instead of opening an empty "No passkeys" sheet
+    if (P && !P.flag()) {
+      var m = $('a-pkmsg'); m.hidden = false; m.style.color = '#4A3B2C';
+      m.innerHTML = 'Face ID / fingerprint isn’t set up on this phone yet. Sign in once ' + (!$('a-gwrap').hidden ? 'with <strong>Google</strong> above' : 'below') + ' — then one tap turns it on. <a href="#" id="a-pktry">Try anyway</a>';
+      $('a-pktry').onclick = function (e) { e.preventDefault(); pkGo($('a-pk')); };
+      return;
+    }
+    pkGo(this);
   });
+
+  /* ---------- Continue with Google ---------- */
+  var GT = null; // the one-time Google token, kept in memory only while we finish the profile
+  function goNext() { var n = /[?&]next=([^&]+)/.exec(location.search), g = null; try { g = sessionStorage.getItem('tbb_after'); sessionStorage.removeItem('tbb_after'); } catch (e) {} var to = n ? decodeURIComponent(n[1]) : g; if (to && /^[a-z]+\.html([?#][\w=&%#-]*)?$/.test(to)) setTimeout(function () { location.href = to; }, 900); }
+  function gDone(r) {
+    try { localStorage.setItem('tbb_member', r.token); } catch (e) {}
+    GT = null; $('a-gform').hidden = true; load(); offerBio(); goNext();
+  }
+  function gSend(extra) {
+    var body = { action: 'google', access_token: GT }; for (var k in (extra || {})) body[k] = extra[k];
+    return T.post('member', body).then(function (r) {
+      if (r.token) return gDone(r);
+      if (r.need_phone) {
+        $('a-loading').hidden = true; $('a-card').hidden = true; $('a-none').hidden = false;
+        $('a-gform').hidden = false; $('a-gname').value = r.name || ''; $('a-gwho').textContent = 'Signed in with Google as ' + r.email + (r.hint === 'confirm' ? '. Type the mobile number on your Brew Box card to link it.' : '.');
+        $('a-gform').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('a-gphone').focus(); return;
+      }
+      var f = r.fields || {}; Array.prototype.forEach.call($('a-gform').querySelectorAll('[data-e]'), function (x) { show(x, f[x.getAttribute('data-e')] || ''); });
+      show($('a-gform').hidden ? $('a-gmsg') : $('a-gerr'), r.error || 'Google sign-in didn’t go through. Please try again.');
+      if (r.code === 'google') { GT = null; $('a-gform').hidden = true; }
+    }).catch(function () { show($('a-gmsg'), 'No connection. Please try again.'); });
+  }
+  $('a-gform').addEventListener('submit', function (e) {
+    e.preventDefault(); if (!GT) return show($('a-gerr'), 'Please tap Continue with Google again.');
+    var b = this.querySelector('[type=submit]'); b.disabled = true;
+    gSend({ phone: $('a-gphone').value, name: $('a-gname').value, agree: $('a-gagree').checked }).then(function () { b.disabled = false; });
+  });
+  if (window.TBBGoogle) {
+    var ret = TBBGoogle.takeReturn();
+    if (ret && ret.next) try { sessionStorage.setItem('tbb_after', ret.next); } catch (e) {}
+    if (ret && ret.error) setTimeout(function () { show($('a-gmsg'), ret.error); }, 300);
+    if (ret && ret.token) { GT = ret.token; $('a-loading').hidden = false; $('a-loading').textContent = 'Signing you in with Google…'; gSend(); }
+    TBBGoogle.enabled().then(function (ok) {
+      if (!ok) return;
+      var btn = TBBGoogle.button(); btn.addEventListener('click', function () { var n = /[?&]next=([^&]+)/.exec(location.search); TBBGoogle.start(n ? decodeURIComponent(n[1]) : ''); });
+      $('a-gbtn').appendChild(btn); $('a-gwrap').hidden = false;
+    });
+  }
   $('a-codeform').addEventListener('submit', function (e) {
     e.preventDefault(); var f = this, err = f.querySelector('[data-e=code]'); show(err, '');
     T.post('member', { action: 'code_signin', phone: f.phone.value, code: f.code.value.trim() }).then(function (m) {
@@ -148,7 +199,13 @@
       if (m.token) { save(m.token); f.reset(); draw(m); offerBio(); } else show(err, m.error || 'That code didn’t work.');
     }).catch(function () { show(err, 'We couldn’t reach our system. Check your connection.'); });
   });
-  function offerBio() { if (P && P.supported() && ME && !ME.passkeys) $('a-biomsg').textContent = 'Tip: turn on fingerprint or face sign-in below so you won’t need a code next time.'; }
+  var wantBio = false;
+  function offerBio() { // right after signing in: put the one-tap Face ID / fingerprint switch in front of them
+    wantBio = true; if (!ME) return; wantBio = false;
+    if (!(P && P.supported()) || ME.passkeys) return;
+    $('a-biomsg').textContent = 'One more tap: turn on ' + (BIO === 'FACE ID' ? 'Face ID' : 'fingerprint') + ' so next time you just ' + (BIO === 'FACE ID' ? 'look at your phone' : 'touch your phone') + '.';
+    var on = $('a-bioon'); if (on && !on.hidden) { on.scrollIntoView({ behavior: 'smooth', block: 'center' }); on.animate && on.animate([{ boxShadow: '0 0 0 0 rgba(63,100,33,.6)' }, { boxShadow: '0 0 0 14px rgba(63,100,33,0)' }], { duration: 1200, iterations: 3 }); }
+  }
   $('a-famadd').addEventListener('submit', function (e) {
     e.preventDefault(); var f = this;
     T.post('member', { action: 'family_add', token: tok(), name: f.name.value }).then(function (m) {

@@ -112,6 +112,47 @@ export async function handle(req: Request, db: Db): Promise<Response> {
     return reply(req, await otp(db, { action: "status", token }));
   }
 
+  /* ----- Continue with Google: Google proves the email; we link or create the member profile ----- */
+  if (a === "google") {
+    const at = String(b.access_token || "");
+    const gfail = (m: string, st = 401) => json(req, { error: m, code: "google" }, st);
+    if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(at) || at.length > 4000) return gfail("Google sign-in expired. Please try again.");
+    const dbx = db as any;
+    const { data: gu, error: ge } = await dbx.auth.getUser(at);
+    const u = gu?.user;
+    const provs: string[] = (u?.app_metadata?.providers || [u?.app_metadata?.provider]).filter(Boolean);
+    if (ge || !u || !provs.includes("google")) return gfail("Google sign-in didn’t go through. Please try again.");
+    const email = String(u.email || "").toLowerCase();
+    if (!email || !(u.email_confirmed_at || u.user_metadata?.email_verified)) return gfail("Your Google email isn’t verified yet.", 409);
+    const gname = clean(u.user_metadata?.full_name || u.user_metadata?.name || email.split("@")[0], 60);
+    const sub = String(u.id);
+    const done = async (cid: string) => {
+      const { data: c } = await dbx.from("customers").update({ google_sub: sub, email, email_verified_at: new Date().toISOString() }).eq("id", cid).select("member_token").single();
+      try { await dbx.auth.admin.signOut(at); } catch (_e) { /* the Google session is only used once */ }
+      return json(req, { token: c.member_token, via: "google" });
+    };
+    const sel = "id, phone, email, email_verified_at, member_token";
+    const { data: linked } = await dbx.from("customers").select(sel).eq("google_sub", sub).maybeSingle();
+    if (linked) return done(linked.id);
+    const { data: byMail } = await dbx.from("customers").select(sel).eq("email", email).limit(1).maybeSingle();
+    const phone = normPhone(clean(b.phone, 20));
+    if (byMail && (byMail.email_verified_at || (phone && phone === byMail.phone))) return done(byMail.id);
+    // new to us online: one question (mobile number for the rider / pickup), then the profile is made for them
+    if (!/^09\d{9}$/.test(phone)) return json(req, { need_phone: true, name: gname, email, hint: byMail ? "confirm" : "new" });
+    if (b.agree !== true) return json(req, { error: "Please agree to the privacy notice to continue.", fields: { agree: "Please agree to continue." } }, 422);
+    const name = clean(b.name, 60) || gname;
+    const r = await api(db, { action: "join", name, phone, email, birthday: null, marketing: b.marketing === true, consent_version: CONSENT_VERSION });
+    if (r.error === "exists") {
+      const { data: c } = await dbx.from("customers").select(sel).eq("phone", phone).maybeSingle();
+      if (c && c.email && c.email.toLowerCase() === email) return done(c.id);
+      return json(req, { error: "This mobile number is already a member. Sign in once with a code from our counter (or a text code), then Google works next time.", code: "phone_taken", fields: { phone: "Already a member." } }, 409);
+    }
+    if (r.error) return reply(req, r);
+    const { data: c } = await dbx.from("customers").select("id").eq("member_token", r.token).maybeSingle();
+    if (!c) return reply(req, { error: "not_found" });
+    return done(c.id);
+  }
+
   if (a === "code_signin") {
     const phone = normPhone(clean(b.phone, 20)), code = clean(b.code, 10);
     if (!/^09\d{9}$/.test(phone) || !/^\d{6}$/.test(code)) return reply(req, { error: "bad_code" });

@@ -67,12 +67,23 @@ Deno.serve(async (req) => {
     const notes = clean(b.notes, 300) || null;
     const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : b.payment === "hitpay" ? "hitpay" : "";
     const pay_ref = payment === "qr" ? clean(b.pay_ref, 40).replace(/\s+/g, "") : null;
+    // QR: the customer can type the reference OR attach a screenshot of the receipt (either one is enough)
+    let proof: { bytes: Uint8Array; ext: string; type: string } | null = null;
+    if (payment === "qr" && typeof b.pay_proof === "string" && b.pay_proof) {
+      const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(b.pay_proof);
+      if (m && m[2].length <= 4_200_000) {
+        const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+        const magic = m[1] === "jpeg" ? bytes[0] === 0xff && bytes[1] === 0xd8 : m[1] === "png" ? bytes[0] === 0x89 && bytes[1] === 0x50 : bytes[8] === 0x57 && bytes[9] === 0x45;
+        if (magic) proof = { bytes, ext: m[1] === "jpeg" ? "jpg" : m[1], type: "image/" + m[1] };
+      }
+    }
     // Anti-fraud: take-out, delivery and online/QR payments need a signed-in Brew Box account with a verified mobile (and email if required).
     const needAcct = !!st.require_account && (order_type === "delivery" || order_type === "take_out" || ["online", "gcash", "qr", "hitpay"].includes(payment));
     if (needAcct) {
       const tok = /^[0-9a-f-]{36}$/i.test(String(b.member || "")) ? String(b.member) : null;
       const { data: acct } = tok ? await db.rpc("member_otp", { p: { action: "status", token: tok } }) : { data: null };
-      const good = acct && !acct.error && acct.phone_verified && (!st.require_email_verified || acct.email_verified);
+      // verified = a texted code on the mobile, or a Google-verified email (Continue with Google)
+      const good = acct && !acct.error && (st.require_email_verified ? acct.email_verified : (acct.phone_verified || acct.email_verified));
       if (!good) return json(req, { error: "Please sign in to your Brew Box account first — it keeps take-out, delivery and online orders safe from scams.", need_account: true,
         need: !acct || acct.error ? "signin" : !acct.phone_verified ? "phone" : "email" }, 401);
       ph = acct.phone; // orders always go to the verified mobile on the account
@@ -95,7 +106,7 @@ Deno.serve(async (req) => {
     const custLoc = order_type === "delivery" && cl && b.share_location === true && Number.isFinite(+cl.lat) && Number.isFinite(+cl.lng) && +cl.lat > 4 && +cl.lat < 22 && +cl.lng > 116 && +cl.lng < 127
       ? { lat: +cl.lat, lng: +cl.lng, acc: Number.isFinite(+cl.acc) ? Math.min(100000, Math.max(0, Math.round(+cl.acc))) : null } : null;
     if (!payment) errs.payment = "Choose how you’ll pay.";
-    if (payment === "qr" && !/^[A-Za-z0-9-]{6,30}$/.test(pay_ref || "")) errs.pay_ref = "Type the reference number from your payment receipt.";
+    if (payment === "qr" && !proof && !/^[A-Za-z0-9-]{6,30}$/.test(pay_ref || "")) errs.pay_ref = "Type the reference number, or attach a screenshot of your receipt.";
     const needsTerms = payment === "online" || payment === "gcash" || payment === "qr" || payment === "hitpay";
     if (needsTerms && b.pay_terms !== PAY_TERMS && b.pay_terms !== "2026-12-14") errs.pay_terms = "Tick “I agree” to pay this way.";
     if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
@@ -166,7 +177,7 @@ Deno.serve(async (req) => {
       ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total, delivery_address, delivery_landmark, delivery_fee, cash_tendered,
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
       payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" ? null : payment === "gcash" ? "xendit" : payment === "hitpay" ? "hitpay" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
-      ...(payment === "qr" ? { paid_with: "qrph", pay_ref } : {}),
+      ...(payment === "qr" ? { paid_with: "qrph", pay_ref: pay_ref || null } : {}),
       ...(order_type === "delivery" ? { delivery_consent_at: new Date().toISOString(), delivery_consent_v: DELIVERY_TERMS, drop_lat: drop?.lat, drop_lng: drop?.lng, drop_acc: drop?.acc, drop_km,
         ...(useZones ? { delivery_zone_id: zone?.id ?? null, delivery_zone: zone?.name ?? null, delivery_zone_flag: zone_flag } : {}) } : {}),
       ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : payment === "hitpay" ? hitpayTest(ps) : testMode && payment === "online", customer_id,
@@ -185,6 +196,12 @@ Deno.serve(async (req) => {
 
     const site = siteFor(req);
     const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(ref)}&t=${order.access_token}&r=${r}`;
+    if (proof) { // same place as receipts sent from the order page → back office "🧾 RECEIPT" button
+      const path = `${ref}/${Date.now()}.${proof.ext}`;
+      const up = await db.storage.from("receipts").upload(path, proof.bytes, { contentType: proof.type, upsert: false });
+      if (!up.error) await db.from("orders").update({ receipt_path: path, receipt_uploaded_at: new Date().toISOString() }).eq("id", order.id);
+      else console.error("receipt upload", up.error.message);
+    }
     if (payment === "cash" || payment === "qr") return json(req, { ref, token: order.access_token, next: back("placed") });
 
     const { data: full } = await db.from("orders").select("*").eq("ref", ref).single();

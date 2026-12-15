@@ -120,6 +120,18 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
         <div class="acard">
           <span class="kick">ALREADY A MEMBER?</span>
           <h2 style="font-size: 26px">Sign in on this phone</h2>
+          <div id="a-gwrap" hidden style="display: flex; flex-direction: column; gap: 10px"><div id="a-gbtn"></div><p style="font-size: 12.5px; color: #6B5A45; margin: 0; text-align: center">New online? Google fills in your profile — we only ask your mobile once.</p></div>
+          <form id="a-gform" hidden novalidate style="background: #FBF8F2; border: 1px solid #E6D7BC; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+            <strong id="a-gtitle" style="font-size: 17px">Almost done — one question</strong>
+            <span id="a-gwho" style="font-size: 13.5px; color: #4A3B2C"></span>
+            <label class="afield">Your name<input id="a-gname" maxlength="60" autocomplete="name"></label>
+            <label class="afield">Mobile number · for your rider and pickup<input id="a-gphone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"></label><span class="aerr" data-e="phone" hidden></span>
+            <label style="display: flex; gap: 10px; align-items: flex-start; font-size: 14px"><input type="checkbox" id="a-gagree" style="width: 22px; height: 22px; flex: none; margin-top: 1px"><span>I agree to the <a href="payments.html" target="_blank" rel="noopener">Terms &amp; Privacy</a>. My details are used for my orders and Brew Box Club.</span></label>
+            <span class="aerr" data-e="agree" hidden></span>
+            <button class="btn dbtn" type="submit">CREATE MY PROFILE</button>
+            <p class="aerr" id="a-gerr" hidden aria-live="polite"></p>
+          </form>
+          <p id="a-gmsg" class="aerr" hidden aria-live="polite"></p>
           <button class="btn dbtn" id="a-pk" type="button" hidden>SIGN IN WITH FINGERPRINT OR FACE</button>
           <p id="a-pkmsg" class="aerr" hidden aria-live="polite"></p>
           <details id="a-otpbox" open><summary style="cursor: pointer; font-weight: 700; padding: 8px 0">Sign in with a text code</summary><div id="a-otp" style="padding-top: 8px"></div></details>
@@ -227,8 +239,9 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 <script src="assets/passkey.js?v=202612071640"></script>
 <script src="assets/app.js?v=202612091700"></script>
 <script src="assets/vendor/qrcode.js?v=1.4.4"></script>
+<script src="assets/google.js?v=202612151520"></script>
 <script src="assets/verify.js?v=202612141100"></script>
-<script src="assets/account.js?v=202612150010"></script>
+<script src="assets/account.js?v=202612151530"></script>
 <script src="assets/appnav.js?v=202612151300"></script>
 </body>
 </html>
