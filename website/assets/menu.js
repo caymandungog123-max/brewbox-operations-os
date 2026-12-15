@@ -58,8 +58,9 @@
       var id = 'sec-' + c.toLowerCase().replace(/[^a-z]+/g, '-');
       var sec = document.createElement('section'); sec.className = 'msec'; sec.id = id; sec.setAttribute('aria-label', c);
       var head = '<h2>' + esc(c) + '<small>' + list.length + (list.length === 1 ? ' item' : ' items') + '</small></h2>';
-      var hero = list.filter(function (p) { return /spanish-latte|asin-tibook|sikwate|bean-box-latte/.test((p.media || {}).slug || ''); })[0];
-      if (si === 0 && hero && !query) head = '<div class="mband"><b>Our Signatures</b><img src="assets/img/hero/' + esc(hero.media.slug) + '.webp" alt=""></div>' + head;
+      var cups = ['asin-tibook', 'spanish-latte', 'sikwate'].filter(function (sl) { return all.some(function (p) { return (p.media || {}).slug === sl; }); });
+      if (si === 0 && cups.length && !query) head = '<div class="mband"><div class="mb-tx"><span>ROOTED IN MINDANAO</span><b>Our Signatures</b><em>Made to be shared</em></div><div class="mb-cups">' +
+        cups.map(function (sl, k) { return '<img class="c' + k + '" src="assets/img/hero/' + sl + '.webp" alt="" decoding="async">'; }).join('') + '</div></div>' + head;
       sec.innerHTML = head + '<div class="mgrid"></div>';
       var g = sec.querySelector('.mgrid');
       list.forEach(function (p, n) { var b = card(p, n); g.appendChild(b); if (io) io.observe(b); else b.classList.add('in'); shown++; });
@@ -104,7 +105,7 @@
     };
     window.addEventListener('scroll', spy, { passive: true });
   }
-  document.body.classList.add('app-screen');
+  document.body.classList.add('app-screen'); setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 30);
   function fitBar() { var b = $('otbar'); if (b) document.documentElement.style.setProperty('--ob', b.offsetHeight + 'px'); }
   window.addEventListener('resize', fitBar); setTimeout(fitBar, 50);
   var cats = $('cats');
@@ -665,6 +666,16 @@
     if (!otype || params.get('type')) pickType(want, true); else obDraw();
   }
   function openFromHash() { var m = /#p=([\w-]+)/.exec(location.hash); if (!m) return; var p = byId(decodeURIComponent(m[1])); if (p) { history.replaceState(null, '', location.pathname + location.search); openDetail(p, null); } }
+
+  /* ---------- Catering banner (Moments with TBB) above the order bar ---------- */
+  T.rest('catering_settings?select=accepting,headline,tagline,hero_path&id=eq.1').then(function (r) {
+    var c = r && r[0]; if (!c || !c.accepting) return;
+    var bg = c.hero_path ? T.SUPABASE_URL + '/storage/v1/object/public/site-media/' + c.hero_path : 'assets/img/photo/catering-espresso.jpg';
+    var a = $('catad'); a.hidden = false;
+    a.querySelector('.ca-bg').style.backgroundImage = 'url("' + bg.replace(/"/g, '') + '")';
+    a.querySelector('b').textContent = c.headline || 'Catering for your events';
+    a.querySelector('small').textContent = c.tagline || 'Coffee bar for weddings, birthdays and offices';
+  }).catch(function () {});
 
   applySettings(); render(); drawCart(); obDraw();
   refresh().then(function () { startType(); openFromHash(); });

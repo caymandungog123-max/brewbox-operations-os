@@ -71,7 +71,7 @@
   var PRESETS = { manager: ['orders', 'backdate', 'menu', 'store', 'customers', 'exports'], cashier: ['orders'], marketing: ['customers', 'exports'], purchaser: ['purchasing'], custom: [] };
   function isOwner() { return !!acct && acct.role === 'owner'; }
   function can(p) { return isOwner() || (!!acct && (acct.perms || []).indexOf(p) >= 0); }
-  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, delivery: function () { return can('orders'); }, catering: function () { return can('customers') || can('store'); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
+  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, delivery: function () { return can('orders'); }, catering: function () { return can('customers') || can('store'); }, promos: function () { return can('customers') || isOwner(); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
   function allowed(name) { return TABNEED[name] ? TABNEED[name]() : false; }
   function firstTab() { var order = ['orders', 'delivery', 'customers', 'catering', 'support', 'menu', 'store', 'settle', 'payments', 'team', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
   function applyAccess() {
@@ -90,6 +90,7 @@
     history.replaceState(null, '', '#' + name);
     if (name === 'support' && window.TBBSupport) window.TBBSupport.load();
     if (name === 'catering') catLoad();
+    if (name === 'promos') pmLoad();
     if (name === 'delivery') dLoad();
     if (name === 'store' && pinMap) setTimeout(function () { pinMap.invalidateSize(); if (pinMarker) pinMap.setView(pinMarker.getLatLng(), 17); }, 80);
     if (name === 'settle' && !stLoaded) { stLoaded = true; stQuick('7'); }
@@ -1334,6 +1335,73 @@
     });
   }
   cpUpload($('cp-hero-in'), 'hero_path'); cpUpload($('cp-p2-in'), 'photo2_path');
+  /* ---------- Promos & rewards (Marketing → Rewards tab + Home carousel) ---------- */
+  var PM = [], pmCur = null, pmImg = null, pmProds = [];
+  function pmLocal(iso) { if (!iso) return ''; var d = new Date(new Date(iso).getTime() + 8 * 3600e3); return d.toISOString().slice(0, 16); }
+  function pmIso(v) { return v ? new Date(v + ':00+08:00').toISOString() : null; }
+  function pmState(p) { var n = Date.now(); if (!p.active) return ['OFF', '#8C7B63']; if (new Date(p.starts_at) > n) return ['SCHEDULED', '#A8874E']; if (p.ends_at && new Date(p.ends_at) <= n) return ['ENDED', '#8A2A14']; return ['LIVE', '#3F6421']; }
+  function pmLoad() {
+    sb.from('products').select('id,name,media').order('sort').then(function (r) {
+      pmProds = r.data || [];
+      $('pm-product').innerHTML = '<option value="">— none —</option>' + pmProds.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('');
+    });
+    sb.from('promos').select('*').order('sort').order('starts_at', { ascending: false }).then(function (r) {
+      if (r.error) { $('pm-list').textContent = r.error.message; return; }
+      PM = r.data || [];
+      $('pm-list').innerHTML = PM.length ? PM.map(function (p) {
+        var st = pmState(p), img = p.image_path ? MEDIA + p.image_path : '';
+        return '<div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column">' + (img ? '<img src="' + esc(img) + '" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover">' : '') +
+          '<div style="padding:14px;display:flex;flex-direction:column;gap:6px"><span style="align-self:flex-start;font-size:11px;font-weight:800;letter-spacing:.12em;color:#fff;background:' + st[1] + ';border-radius:999px;padding:4px 10px">' + st[0] + '</span>' +
+          '<strong style="font-size:18px">' + esc(p.title) + '</strong>' + (p.body ? '<span style="font-size:13.5px;color:#4A3B2C">' + esc(p.body) + '</span>' : '') +
+          '<span style="font-size:12.5px;color:#6B5A45">' + (p.tiers && p.tiers.length ? p.tiers.join(', ') + ' only' : 'Everyone') + ' · ' + new Date(p.starts_at).toLocaleDateString('en-PH') + (p.ends_at ? ' → ' + new Date(p.ends_at).toLocaleDateString('en-PH') : ' → open') + '</span>' +
+          '<div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="abtn ghost" type="button" data-pm-edit="' + p.id + '">EDIT</button><button class="abtn ghost" type="button" data-pm-tog="' + p.id + '">' + (p.active ? 'SWITCH OFF' : 'SWITCH ON') + '</button><button class="abtn ghost" type="button" data-pm-del="' + p.id + '" style="color:#8A2A14">DELETE</button></div></div></div>';
+      }).join('') : '<p style="color:#6B5A45">No promos yet. Tap “+ NEW PROMO” to post your first one.</p>';
+    });
+  }
+  function pmOpen(p) {
+    pmCur = p || null; pmImg = p ? p.image_path : null;
+    $('pm-h').textContent = p ? 'Edit promo' : 'New promo'; $('pm-edit').hidden = false;
+    $('pm-kind').value = p ? p.kind : 'promo'; $('pm-kicker').value = p ? p.kicker || '' : ''; $('pm-title').value = p ? p.title : ''; $('pm-body').value = p ? p.body || '' : '';
+    $('pm-product').value = p ? p.product_id || '' : ''; $('pm-cta').value = p ? p.cta_label : 'Order now'; $('pm-sort').value = p ? p.sort : 0; $('pm-active').checked = p ? p.active : true;
+    $('pm-start').value = pmLocal(p ? p.starts_at : new Date().toISOString()); $('pm-end').value = pmLocal(p && p.ends_at);
+    Array.prototype.forEach.call($('pm-tiers').querySelectorAll('[data-t]'), function (c) { c.checked = !!(p && p.tiers && p.tiers.indexOf(c.dataset.t) > -1); });
+    $('pm-img').src = pmImg ? MEDIA + pmImg : 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; $('pm-result').textContent = '';
+    $('pm-edit').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('pm-new').addEventListener('click', function () { pmOpen(null); });
+  $('pm-cancel').addEventListener('click', function () { $('pm-edit').hidden = true; });
+  $('pm-noimg').addEventListener('click', function () { pmImg = null; $('pm-img').src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; });
+  $('pm-file').addEventListener('change', function () {
+    var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+    toast('Uploading photo…');
+    shrink(f, 1600).then(function (blob) {
+      var path = 'promos/promo-' + Date.now().toString(36) + '.jpg';
+      return sb.storage.from('site-media').upload(path, blob, { contentType: 'image/jpeg', upsert: false }).then(function (u) { if (u.error) throw u.error; pmImg = path; $('pm-img').src = MEDIA + path; toast('Photo ready — save to publish.'); });
+    }).catch(function (e) { toast((e && e.message) || 'Upload failed.', true); });
+  });
+  $('pm-list').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var id = b.dataset.pmEdit || b.dataset.pmTog || b.dataset.pmDel, p = PM.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    if (b.dataset.pmEdit) return pmOpen(p);
+    if (b.dataset.pmTog) return sb.from('promos').update({ active: !p.active, updated_at: new Date().toISOString() }).eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast(p.active ? 'Switched off.' : 'Live now.'); pmLoad(); } });
+    if (b.dataset.pmDel && confirm('Delete “' + p.title + '”? This can’t be undone.')) sb.from('promos').delete().eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast('Deleted.'); pmLoad(); } });
+  });
+  $('pm-form').addEventListener('submit', function (e) {
+    e.preventDefault(); var out = $('pm-result');
+    var title = $('pm-title').value.trim(), start = pmIso($('pm-start').value) || new Date().toISOString(), end = pmIso($('pm-end').value);
+    if (title.length < 2) { out.style.color = '#8A2A14'; out.textContent = 'Add a title.'; return; }
+    if (end && new Date(end) <= new Date(start)) { out.style.color = '#8A2A14'; out.textContent = 'The end must be after the start.'; return; }
+    var row = { kind: $('pm-kind').value, kicker: $('pm-kicker').value.trim() || null, title: title, body: $('pm-body').value.trim() || null, product_id: $('pm-product').value || null,
+      cta_label: $('pm-cta').value.trim() || 'Order now', image_path: pmImg, starts_at: start, ends_at: end, sort: parseInt($('pm-sort').value, 10) || 0, active: $('pm-active').checked,
+      tiers: Array.prototype.filter.call($('pm-tiers').querySelectorAll('[data-t]'), function (c) { return c.checked; }).map(function (c) { return c.dataset.t; }), updated_at: new Date().toISOString() };
+    var q = pmCur ? sb.from('promos').update(row).eq('id', pmCur.id) : sb.from('promos').insert(row);
+    q.then(function (r) {
+      if (r.error) { out.style.color = '#8A2A14'; out.textContent = r.error.message; return; }
+      out.style.color = '#3F6421'; out.textContent = row.active ? 'Published — customers see it on the Rewards tab now.' : 'Saved (switched off).';
+      $('pm-edit').hidden = true; pmLoad();
+    });
+  });
+
   $('cp-addpkg').addEventListener('click', function () { if ($('cp-packages').children.length < 10) cpPkgRow({}); });
   $('cp-form').addEventListener('submit', function (e) {
     e.preventDefault(); var out = $('cp-result');

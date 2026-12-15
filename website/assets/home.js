@@ -17,6 +17,7 @@
     '.ah-hi small{display:block;font-family:Manrope,system-ui,sans-serif;font-size:14px;font-weight:600;color:#6B5A45;margin-top:4px}' +
     '.ah-av{flex:none;width:58px;height:58px;border-radius:50%;background:#182D09;display:grid;place-items:center;box-shadow:0 0 0 4px #fff,0 0 0 5px #E6D7BC,0 8px 20px rgba(24,45,9,.18);text-decoration:none;color:#F5EEDF;font:700 20px Fraunces,Georgia,serif;overflow:hidden}' +
     '.ah-av img{width:44px;height:44px}' +
+    '.ah-sign{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:-6px}.ah-sign button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 20px;border-radius:999px;background:#182D09;color:#F5EEDF;font-weight:800;font-size:14px;box-shadow:0 8px 20px rgba(24,45,9,.2)}.ah-sign button span{font-size:18px}.ah-sign a{color:#3F6421;font-weight:700;font-size:14px}.ah-sign em{flex-basis:100%;font-style:normal;font-size:13px;color:#8A2A14}' +
     '.ah-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1.6vw,16px)}' +
     '.ah-st{position:relative;background:#fff;border-radius:20px;padding:14px 14px 16px;box-shadow:0 1px 0 #E6D7BC,0 10px 24px rgba(24,45,9,.06);text-decoration:none;color:inherit;overflow:hidden;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .3s ease}' +
     '.ah-st:active{transform:scale(.97)}.ah-st span{font-size:clamp(12px,1.4vw,14px);color:#6B5A45;font-weight:600}' +
@@ -30,6 +31,7 @@
     '.ah-slide img{position:absolute;right:-8%;bottom:-4%;height:96%;max-width:62%;object-fit:contain;filter:drop-shadow(0 26px 30px rgba(0,0,0,.45));transition:transform 1.2s cubic-bezier(.16,1,.3,1)}' +
     '@media (min-width:760px){.ah-slide img{right:6%;height:96%}}' +
     '.ah-slide.on img{animation:ahFloat 6s ease-in-out infinite}' +
+    '.ah-slide img.ph{right:0;bottom:0;width:100%;height:100%;max-width:none;object-fit:cover;filter:none;animation:none !important}.ah-promo .ah-cap{max-width:80%}.ah-promo:has(img.ph):after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(16,32,10,.9) 0%,rgba(16,32,10,.55) 55%,rgba(16,32,10,0) 100%)}.ah-promo .ah-cap{z-index:2}' +
     '@keyframes ahFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}' +
     '.ah-cap{position:relative;z-index:1;padding:clamp(18px,4vw,44px);display:flex;flex-direction:column;gap:8px;max-width:min(60%,460px)}' +
     '.ah-kick{font-size:11px;font-weight:800;letter-spacing:.2em;color:#F2B544}' +
@@ -52,7 +54,7 @@
     '.ah-toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#182D09;color:#F5EEDF;padding:12px 18px;border-radius:14px;font:600 14px Manrope,system-ui,sans-serif;z-index:80;max-width:min(92vw,420px);text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.3)}' +
     '@media (prefers-reduced-motion:reduce){.ah-slide.on img,.ah-bub{animation:none}.ah-track{scroll-behavior:auto}}';
   document.head.appendChild(css);
-  document.body.classList.add('app-screen');
+  document.body.classList.add('app-screen'); window.dispatchEvent(new Event('resize'));
 
   // Original line illustrations in our colors (our story began on a motorcycle)
   var ILL = {
@@ -66,10 +68,11 @@
   sec.innerHTML = '<div class="ah-in">' +
     '<div class="ah-top"><h1 class="ah-hi" id="ah-hi">' + greet() + ', higala! <span aria-hidden="true">☕</span><small id="ah-sub">Rooted in Mindanao. Made to Be Shared.</small></h1>' +
     '<a class="ah-av" id="ah-av" href="account.html" aria-label="My account"><img src="assets/img/logo-mark.svg" alt=""></a></div>' +
+    '<div class="ah-sign" id="ah-sign" hidden><button type="button" id="ah-bio"><span aria-hidden="true">☝</span> Sign in with fingerprint or face</button><a href="account.html">Use a text code</a></div>' +
     '<div class="ah-stats">' +
-    '<a class="ah-st" href="account.html#rewards"><span>TBB Points</span><strong id="ah-pts">0 pts</strong><i aria-hidden="true">☕</i></a>' +
-    '<a class="ah-st" href="account.html#rewards"><span id="ah-tl">Club tier</span><strong id="ah-tier">Join free</strong><i aria-hidden="true">👑</i></a>' +
-    '<a class="ah-st" href="account.html#rewards"><span>Rewards (₱)</span><strong id="ah-worth">₱0</strong><i aria-hidden="true">🎁</i></a></div>' +
+    '<a class="ah-st" href="rewards.html"><span>TBB Points</span><strong id="ah-pts">0 pts</strong><i aria-hidden="true">☕</i></a>' +
+    '<a class="ah-st" href="rewards.html"><span id="ah-tl">Club tier</span><strong id="ah-tier">Join free</strong><i aria-hidden="true">👑</i></a>' +
+    '<a class="ah-st" href="rewards.html"><span>Rewards (₱)</span><strong id="ah-worth">₱0</strong><i aria-hidden="true">🎁</i></a></div>' +
     '<div class="ah-car"><div class="ah-track" id="ah-track"></div><div class="ah-dots" id="ah-dots"></div></div>' +
     '<div class="ah-ot">' +
     '<button class="ah-o" type="button" data-ot="delivery"><b>Delivery</b><span class="ah-ill">' + ILL.delivery + '</span><small id="ah-dl-note">To your door</small></button>' +
@@ -94,7 +97,7 @@
 
   /* member stats */
   function fill(r) {
-    if (!r || !r.token) return;
+    if (!r || r.error || !tok()) return;
     var first = r.first_name || String(r.me_name || r.name || '').split(' ')[0];
     if (first) document.getElementById('ah-hi').firstChild.nodeValue = greet() + ', ' + first + '! ';
     document.getElementById('ah-sub').textContent = 'Your TBB card is ready at the counter.';
@@ -106,6 +109,22 @@
     var av = document.getElementById('ah-av'); if (first) { av.innerHTML = esc(first.charAt(0).toUpperCase()); }
   }
   window.addEventListener('tbb:member', function (e) { fill(e.detail); });
+  // guests: greet by the name saved at their last order, and offer fingerprint / face sign-in
+  if (!tok()) {
+    try { var saved = JSON.parse(localStorage.getItem('tbb_me') || '{}').name; if (saved) document.getElementById('ah-hi').firstChild.nodeValue = greet() + ', ' + String(saved).split(' ')[0] + '! '; } catch (e) {}
+    var P = window.TBBPasskey;
+    if (P && P.supported()) {
+      var sg = document.getElementById('ah-sign'); sg.hidden = false;
+      if (P.flag()) document.getElementById('ah-bio').lastChild.nodeValue = ' Welcome back — tap to sign in';
+      document.getElementById('ah-bio').addEventListener('click', function () {
+        var b = this; b.disabled = true;
+        P.signIn().then(function () { location.reload(); }).catch(function (e) {
+          b.disabled = false; if (P.cancelled(e)) return;
+          var m = sg.querySelector('em') || sg.appendChild(document.createElement('em')); m.textContent = (e && e.message) || 'That didn’t work. Try a text code instead.';
+        });
+      });
+    }
+  }
   if (window.TBBClub && window.TBBClub.me) fill(window.TBBClub.me);
   if (!tok()) {
     Array.prototype.forEach.call(sec.querySelectorAll('.ah-st'), function (a) { a.addEventListener('click', function (e) { if (tok() || !window.TBBClub) return; e.preventDefault(); window.TBBClub.join(); }); });
@@ -113,20 +132,31 @@
 
   /* featured carousel (real menu items and prices) */
   var track = document.getElementById('ah-track'), dots = document.getElementById('ah-dots'), idx = 0, timer = null;
-  function slides(list) {
+  var MEDIA = T.SUPABASE_URL + '/storage/v1/object/public/site-media/';
+  function promoSlide(p, prods) { // a live promo from Marketing (back office → Promos & rewards)
+    var pr = p.product_id && prods.filter(function (x) { return x.id === p.product_id; })[0];
+    var href = p.product_id ? 'menu.html#p=' + encodeURIComponent(p.product_id) : (p.link || 'rewards.html');
+    var img = p.image_path ? '<img class="ph" src="' + MEDIA + esc(p.image_path) + '" alt="">' : pr && pr.media && pr.media.slug ? '<img src="assets/img/cut/' + esc(pr.media.slug) + '.webp" alt="">' : '';
+    return '<a class="ah-slide ah-promo" href="' + esc(href) + '" aria-label="' + esc(p.title) + '">' + img +
+      '<div class="ah-cap"><span class="ah-kick">' + esc(p.kicker || ({ bundle: 'BUNDLE', reward: 'MEMBER REWARD', event: 'EVENT' }[p.kind] || 'PROMO')) + '</span><h2 class="ah-name">' + esc(p.title) + '</h2>' +
+      (p.body ? '<p class="ah-desc">' + esc(p.body) + '</p>' : '') + '<span class="ah-go">' + esc(String(p.cta_label || 'Order now').toUpperCase()) + ' →</span></div></a>';
+  }
+  function slides(list, promos) {
     var by = {}; list.forEach(function (p) { var s = (p.media || {}).slug; if (s) by[s] = p; });
     var picks = FEATURED.map(function (s) { return by[s]; }).filter(function (p) { return p && p.available !== false; });
-    if (!picks.length) { document.querySelector('.ah-car').hidden = true; return; }
-    track.innerHTML = picks.map(function (p, i) {
+    promos = (promos || []).filter(function (p) { return !p.tiers || !p.tiers.length; }).slice(0, 4);
+    if (!picks.length && !promos.length) { document.querySelector('.ah-car').hidden = true; return; }
+    track.innerHTML = promos.map(function (p) { return promoSlide(p, list); }).join('') + picks.map(function (p, i) {
       var pr = (p.sizes || []).map(function (z) { return Number(z.price) || 0; }).filter(Boolean);
       var min = pr.length ? Math.min.apply(null, pr) : 0;
-      return '<a class="ah-slide' + (i ? '' : ' on') + '" href="menu.html#p=' + encodeURIComponent(p.id) + '" aria-label="' + esc(p.name) + ', order now">' +
+      return '<a class="ah-slide" href="menu.html#p=' + encodeURIComponent(p.id) + '" aria-label="' + esc(p.name) + ', order now">' +
         '<img src="assets/img/hero/' + esc(p.media.slug) + '.webp" alt="" loading="' + (i ? 'lazy' : 'eager') + '">' +
         '<div class="ah-cap"><span class="ah-kick">' + esc(p.tag || 'MADE FOR SHARING') + '</span><h2 class="ah-name">' + esc(p.name) + '</h2>' +
         (p.description ? '<p class="ah-desc">' + esc(p.description) + '</p>' : '') + '<span class="ah-go">ORDER NOW →</span></div>' +
         (min ? '<div class="ah-price" aria-hidden="true"><small>' + (pr.length > 1 ? 'FROM' : 'ONLY') + '</small><b>' + peso(min) + '</b></div>' : '') + '</a>';
     }).join('');
-    dots.innerHTML = picks.map(function (p, i) { return '<button type="button" aria-label="Show ' + esc(p.name) + '" aria-current="' + (i === 0) + '"></button>'; }).join('');
+    track.firstElementChild.classList.add('on');
+    dots.innerHTML = Array.prototype.map.call(track.children, function (el, i) { return '<button type="button" aria-label="Show ' + esc(el.getAttribute('aria-label') || 'slide ' + (i + 1)) + '" aria-current="' + (i === 0) + '"></button>'; }).join('');
     Array.prototype.forEach.call(dots.children, function (d, i) { d.onclick = function () { go(i); restart(); }; });
     var io = new IntersectionObserver(function (es) {
       es.forEach(function (e) { if (e.isIntersecting && e.intersectionRatio > .6) { var i = Array.prototype.indexOf.call(track.children, e.target); idx = i; mark(); } });
@@ -139,7 +169,10 @@
   function go(i) { var s = track.children[i]; if (!s) return; idx = i; track.scrollTo({ left: s.offsetLeft - (track.clientWidth - s.clientWidth) / 2, behavior: 'smooth' }); mark(); }
   function restart() { clearInterval(timer); if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; timer = setInterval(function () { if (document.hidden) return; go((idx + 1) % track.children.length); }, 5200); }
 
-  T.rest('products?select=id,name,tag,description,sizes,media,available,sort&order=sort.asc').then(slides).catch(function () { slides(window.TBB_FALLBACK || []); });
+  var promoQ = T.rest('promos?select=id,kind,kicker,title,body,image_path,product_id,link,cta_label,tiers&order=sort.asc,starts_at.desc&limit=8').catch(function () { return []; });
+  T.rest('products?select=id,name,tag,description,sizes,media,available,sort&order=sort.asc')
+    .then(function (list) { return promoQ.then(function (pr) { slides(list, pr); }); })
+    .catch(function () { promoQ.then(function (pr) { slides(window.TBB_FALLBACK || [], pr); }); });
   T.rest('store_settings?select=delivery,store_lat,take_out,dine_in,delivery_fee&id=eq.1').then(function (r) {
     S = r && r[0]; if (!S) return;
     if (!avail('delivery')) { var b = sec.querySelector('[data-ot=delivery]'); b.setAttribute('aria-disabled', 'true'); document.getElementById('ah-dl-note').textContent = 'Coming soon'; }

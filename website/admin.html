@@ -147,6 +147,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="delivery" type="button">Deliveries <span id="d-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="customers" type="button">Customers &amp; points</button>
       <button class="tabbtn" data-tab="catering" type="button">Catering <span id="cat-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
+      <button class="tabbtn" data-tab="promos" type="button">Promos &amp; rewards</button>
       <button class="tabbtn" data-tab="support" type="button">Help requests <span id="s-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
       <button class="tabbtn" data-tab="store" type="button">Store settings</button>
@@ -315,6 +316,45 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     </section>
 
     <!-- Catering -->
+    <section id="t-promos" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
+      <div class="card" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div><h2 style="font-size:28px">Promos &amp; rewards</h2><p style="font-size:13px;color:#6B5A45">What you post here appears right away on the Rewards tab and the Home carousel. Customers see it without refreshing. Only publish prices and deals you’ve confirmed.</p></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="abtn ghost" href="rewards.html" target="_blank" rel="noopener">VIEW REWARDS ↗</a><button class="abtn" id="pm-new" type="button">+ NEW PROMO</button></div>
+        </div>
+        <div id="pm-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px">Loading…</div>
+      </div>
+      <div class="card" id="pm-edit" hidden style="display:flex;flex-direction:column;gap:14px">
+        <h2 style="font-size:24px" id="pm-h">New promo</h2>
+        <form id="pm-form" style="display:flex;flex-direction:column;gap:14px">
+          <div class="grid2">
+            <div class="field"><label for="pm-kind">Type</label><select id="pm-kind"><option value="promo">Promo</option><option value="bundle">Bundle</option><option value="reward">Member reward</option><option value="event">Event</option></select></div>
+            <div class="field"><label for="pm-kicker">Small label above the title (optional)</label><input id="pm-kicker" maxlength="30" placeholder="e.g. THIS WEEK ONLY"></div>
+          </div>
+          <div class="field"><label for="pm-title">Title</label><input id="pm-title" maxlength="60" required></div>
+          <div class="field"><label for="pm-body">Details (optional, up to 240 characters)</label><textarea id="pm-body" rows="3" maxlength="240"></textarea></div>
+          <div class="grid2">
+            <div class="field"><label for="pm-product">Opens this menu item (optional)</label><select id="pm-product"><option value="">— none —</option></select></div>
+            <div class="field"><label for="pm-cta">Button text</label><input id="pm-cta" maxlength="24" value="Order now"></div>
+          </div>
+          <div class="field"><label>Picture (optional — without one, the menu item’s photo is used)</label>
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><img id="pm-img" alt="" style="width:160px;aspect-ratio:16/10;object-fit:cover;border-radius:12px;background:#EFE8DA"><label class="abtn ghost" style="cursor:pointer">UPLOAD PHOTO<input type="file" id="pm-file" accept="image/*" hidden></label><button type="button" class="abtn ghost" id="pm-noimg">REMOVE</button></div></div>
+          <div class="field"><label>Who sees it</label><div style="display:flex;gap:14px;flex-wrap:wrap" id="pm-tiers">
+            <label><input type="checkbox" data-t="silver"> Silver</label><label><input type="checkbox" data-t="gold"> Gold</label><label><input type="checkbox" data-t="platinum"> Platinum</label>
+            <span style="font-size:13px;color:#6B5A45">Leave all unticked to show everyone (including the Home carousel).</span></div></div>
+          <div class="grid2">
+            <div class="field"><label for="pm-start">Starts</label><input id="pm-start" type="datetime-local"></div>
+            <div class="field"><label for="pm-end">Ends (blank = until you switch it off)</label><input id="pm-end" type="datetime-local"></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="pm-sort">Order (lower shows first)</label><input id="pm-sort" type="number" value="0" min="-999" max="999"></div>
+            <label class="toggle" style="align-self:end"><input type="checkbox" id="pm-active" checked><span><strong>Live</strong></span></label>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="abtn" type="submit">SAVE &amp; PUBLISH</button><button class="abtn ghost" type="button" id="pm-cancel">CANCEL</button></div>
+          <p id="pm-result" aria-live="polite" style="font-weight:700"></p>
+        </form>
+      </div>
+    </section>
     <section id="t-catering" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
       <div class="card" id="cat-inbox" style="display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
@@ -618,6 +658,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612142300"></script>
+<script src="assets/admin.js?v=202612151300"></script>
 </body>
 </html>

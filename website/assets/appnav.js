@@ -3,7 +3,7 @@
   'use strict';
   if (window.TBBTabs) return;
   var path = location.pathname.split('/').pop() || 'index.html';
-  var rewards = path === 'account.html' && /rewards/.test(location.hash);
+  var rewards = path === 'rewards.html';
   var ICON = {
     menu: '<path d="M7 8h10l-1.2 12.2a1 1 0 0 1-1 .8H9.2a1 1 0 0 1-1-.8z"/><path d="M6 8h12M8.5 8l.6-3.2a1 1 0 0 1 1-.8h3.8a1 1 0 0 1 1 .8l.6 3.2"/><path d="M9.5 13.5h5"/>',
     gift: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18M8 15h3"/><path d="M16 6v13"/>',
@@ -14,8 +14,8 @@
     { id: 'home', label: 'Home', href: 'index.html', on: path === 'index.html' || path === '' },
     { id: 'menu', label: 'Menu', href: 'menu.html', on: path === 'menu.html' },
     { id: 'gift', label: 'Gift Card', href: 'giftcard.html', on: path === 'giftcard.html' },
-    { id: 'rewards', label: 'Rewards', href: 'account.html#rewards', on: rewards },
-    { id: 'account', label: 'Account', href: 'account.html', on: path === 'account.html' && !rewards }
+    { id: 'rewards', label: 'Rewards', href: 'rewards.html', on: rewards },
+    { id: 'account', label: 'Account', href: 'account.html', on: path === 'account.html' }
   ];
   var css = document.createElement('style');
   css.textContent =
@@ -48,13 +48,6 @@
     var n = 0; try { (JSON.parse(localStorage.getItem('tbb_cart') || '[]') || []).forEach(function (c) { n += Number(c.qty) || 0; }); } catch (e) {}
     var b = nav.querySelector('.tbadge'); if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
   }
-  // Rewards and Account share account.html: switch the highlight when the hash changes
-  window.addEventListener('hashchange', function () {
-    if (path !== 'account.html') return;
-    var r = /rewards/.test(location.hash);
-    var rw = nav.querySelector('[data-tab=rewards]'), a = nav.querySelector('[data-tab=account]');
-    if (r) { rw.setAttribute('aria-current', 'page'); a.removeAttribute('aria-current'); } else { a.setAttribute('aria-current', 'page'); rw.removeAttribute('aria-current'); }
-  });
   window.addEventListener('storage', function (e) { if (e.key === 'tbb_cart') badge(); });
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
   window.TBBTabs = { badge: badge };
