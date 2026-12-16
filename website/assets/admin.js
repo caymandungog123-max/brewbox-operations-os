@@ -156,7 +156,7 @@
       var card = document.createElement('article'); card.className = 'ocard' + (o.status === 'new' && canWork ? ' isnew' : '');
       card.innerHTML =
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong style="font-size:18px;letter-spacing:.03em">' + esc(o.ref) + '</strong><span class="otype ' + (o.order_type === 'dine_in' ? 'dine">🍽 DINE-IN' + (o.table_no ? ' · TABLE ' + esc(o.table_no) : '') : o.order_type === 'delivery' ? 'deliv">🛵 DELIVERY' : 'take">🥡 TAKE-OUT') + '</span></span><span style="color:#6B5A45;font-size:13px">' + time + '</span></div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (o.pay_ref && o.payment_status === 'pay_at_counter' ? 'CHECK QR PAYMENT' : PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + (o.archived_at ? '<span class="pill">ARCHIVED</span>' : '') + '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (o.pay_ref && o.payment_status === 'pay_at_counter' ? 'CHECK QR PAYMENT' : PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + (o.parent_ref ? '<span class="pill batch">BATCH ' + esc(o.batch_no || 2) + ' OF ' + esc(o.parent_ref) + '</span>' : '') + batchKids(o) + (o.archived_at ? '<span class="pill">ARCHIVED</span>' : '') + '</div>' +
         '<div style="font-size:15px"><strong>' + esc(o.customer_name) + '</strong> · <a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + '</a></div>' +
         '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:8px">' + (o.items || []).map(function (l) { var m = l.kind === 'container' ? (l.source === 'team' ? 'added by ' + (l.by || 'team') : 'take-out container') : [l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); if (l.kind === 'container') l = Object.assign({}, l, { name: '📦 ' + l.name }); return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span>' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
         (o.maya_error && o.payment_status !== 'paid' ? '<div style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px">' + (o.gateway === 'xendit' ? '' : 'Maya: ') + esc(o.maya_error) + '</div>' : '') +
@@ -166,6 +166,8 @@
         (o.order_type === 'delivery' ? dBox(o) : '') +
         (o.notes ? '<div style="font-size:13px;background:#F5EEDF;border-radius:10px;padding:8px 10px">Note: ' + esc(o.notes) + '</div>' : '') +
         '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:17px"><span>Total</span><span>' + T.peso(o.total) + '</span></div>' +
+        (o.converted_at ? '<div style="font-size:13px;background:#E8F1DD;color:#2E4A17;border-radius:10px;padding:8px 10px">🥡 Changed from dine-in to take-out' + (o.converted_by ? ' by ' + esc(o.converted_by) : '') + ' · ' + new Date(o.converted_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '</div>' : '') +
+        (o.parent_ref ? '<div style="font-size:13px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px">➕ Extra batch from the same customer — ' + (o.order_type === 'dine_in' ? 'serve to ' + (o.table_no ? 'table ' + esc(o.table_no) : 'the same table') : o.order_type === 'delivery' ? 'goes with ' + esc(o.parent_ref) + ' to the same drop, same rider' : 'hand over together with ' + esc(o.parent_ref)) + '.</div>' : '') +
         (o.container_due ? '<div style="font-size:14px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px;font-weight:800">📦 COLLECT ' + T.peso(o.container_due) + ' for extra containers (added after payment)</div>' : '') +
         (['new', 'preparing'].indexOf(o.status) > -1 && canWork ? '<div><span class="otimer" data-since="' + esc(o.status === 'preparing' && o.preparing_at ? o.preparing_at : o.created_at) + '" data-label="' + (o.status === 'preparing' ? 'PREPARING' : 'WAITING') + '"></span></div>' : '') +
         '<div class="oacts" style="display:flex;gap:8px;flex-wrap:wrap"></div>' +
@@ -181,6 +183,7 @@
       var mm = msgs[o.id] || [], un = mm.filter(function (m) { return m.sender === 'customer' && m.channel !== 'rider' && !m.read_by_store_at; }).length;
       btn('💬 CHAT' + (mm.length ? ' (' + mm.length + ')' : ''), function () { toggleChat(card, o); }, un ? 'primary' : '');
       if (un) { var badge = document.createElement('span'); badge.className = 'unread'; badge.textContent = un + ' new'; acts.lastChild.appendChild(badge); }
+      if (can('orders') && o.order_type === 'dine_in' && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('🥡 MAKE IT TAKE-OUT', function () { toTakeout(o, this); }, 'ghost');
       if (can('orders') && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('📦 + CONTAINERS', function () { ocOpen(o); }, 'ghost');
       if (o.receipt_path) btn('🧾 RECEIPT', function () { sb.storage.from('receipts').createSignedUrl(o.receipt_path, 600).then(function (r) { if (r.error) toast('Could not open the receipt: ' + r.error.message, true); else window.open(r.data.signedUrl, '_blank', 'noopener'); }); });
       if (can('orders') && o.archived_at) btn('↩ UNARCHIVE', function () { archive([o], false); }, 'ghost');
@@ -312,6 +315,24 @@
     });
   }
 
+  /* batches: the first order lists the extra batches the customer added (each is its own order card) */
+  function batchKids(o) {
+    if (o.parent_ref) return '';
+    var kids = orders.filter(function (k) { return k.parent_ref === o.ref; });
+    return kids.length ? '<span class="pill batch">+ ' + kids.map(function (k) { return 'BATCH ' + (k.batch_no || 2) + ' ' + k.ref.slice(-4); }).join(', ') + '</span>' : '';
+  }
+  /* one tap: the customer changed their mind — dine-in becomes take-out, containers added by the item rules */
+  function toTakeout(o, b) {
+    if (!confirmBox('Change ' + o.ref + ' to TAKE-OUT?' + (o.table_no ? ' It leaves table ' + o.table_no + '.' : '') + ' Containers are added by your item rules' + (o.payment_status === 'paid' ? ' — it’s already paid, so any extra shows as COLLECT.' : ' and the total updates.'))) return;
+    b.disabled = true;
+    api('order_to_takeout', { order_id: o.id }).then(function (r) {
+      b.disabled = false;
+      if (r.error) return toast(r.error, true);
+      Object.assign(o, r.order); drawOrders();
+      var add = (r.added || []).map(function (x) { return x.qty + '× ' + x.name; }).join(', ');
+      toast('🥡 ' + o.ref + ' is now take-out.' + (add ? ' Added ' + add + '.' : ' No containers needed.') + (r.order.container_due ? ' Collect ' + T.peso(r.order.container_due) + '.' : ' Total ' + T.peso(r.order.total) + '.'));
+    }).catch(function () { b.disabled = false; toast('No connection. Please try again.', true); });
+  }
   /* team adds extra containers to an open order */
   var ocOrder = null;
   function ocOpen(o) {

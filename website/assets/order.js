@@ -10,6 +10,24 @@
   var tries = 0, timer = null, last = null, sentReceipt = null;
   function unreadOpen() { return false; }
 
+  /* "Order another batch": more food, a container, anything — a new order linked to this one (no editing, no confusion) */
+  function drawBatch(o) {
+    var due = $('o-due'), isD = o.order_type === 'delivery';
+    due.hidden = !(o.container_due > 0) || o.status === 'cancelled';
+    due.textContent = '📦 Our team added containers to your order. Please pay ' + T.peso(o.container_due) + ' more ' + (isD ? 'to your rider.' : 'at the counter.');
+    var b = o.batch || {}, box = $('o-batch'), list = b.list || [], html = '';
+    if (b.of) html += '<div style="font-size: 13px; font-weight: 800; letter-spacing: .08em; color: #6A4A00">BATCH ' + esc(b.no) + ' OF ORDER ' + esc(b.of) + '</div>';
+    if (list.length) html += '<div style="display: flex; flex-direction: column; gap: 4px; font-size: 14px">' + list.map(function (k) {
+      return '<div style="display: flex; justify-content: space-between; gap: 10px"><span>' + (k.mine ? '<strong>' : '') + 'Batch ' + esc(k.no) + ' · ' + esc(k.ref) + (k.mine ? ' (this one)</strong>' : '') + '</span><span style="color: #6B5A45">' + (k.status === 'cancelled' ? 'cancelled' : T.peso(k.total) + (k.paid ? ' · paid' : '')) + '</span></div>';
+    }).join('') + '</div>';
+    if (b.can_add && o.status !== 'cancelled') {
+      var how = o.order_type === 'dine_in' ? 'Same table' + (o.table_no ? ' (' + esc(o.table_no) + ')' : '') + ' — we’ll bring it to you.' : isD ? 'Same rider, same address — no extra delivery fee.' : 'Same pickup — we’ll hand it over with your order.';
+      html += '<div><strong style="font-size: 17px">Want something more?</strong><div style="font-size: 14px; color: #4A3B2C">' + how + '</div></div>' +
+        '<a class="btn" href="menu.html?batch=' + encodeURIComponent(o.ref) + '&bt=' + encodeURIComponent(token) + '" style="background: #182D09; color: #F5EEDF; text-align: center">➕ ORDER ANOTHER BATCH</a>';
+    }
+    box.innerHTML = html; box.hidden = !html;
+  }
+
   function show(o) {
     $('loading').hidden = true; $('content').hidden = false;
     $('o-ref').textContent = o.ref;
@@ -24,6 +42,7 @@
       return '<div style="display: flex; justify-content: space-between; gap: 12px; padding: 6px 0"><span>' + l.qty + ' × ' + esc(l.name) + (meta ? '<br><span style="font-size: 13px; color: #6B5A45">' + esc(meta) + '</span>' : '') + '</span><span style="font-weight: 700">' + T.peso(l.total) + '</span></div>';
     }).join('');
     $('o-total').textContent = T.peso(o.total);
+    drawBatch(o);
 
     var ps = o.payment_status, pill = $('o-pay'), head = $('o-head'), sub = $('o-sub'), retry = $('o-retry');
     retry.hidden = true; if (!o.can_retry) retry.removeAttribute('data-k');

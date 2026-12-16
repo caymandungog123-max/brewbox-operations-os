@@ -24,6 +24,16 @@ function fareFor(st: any, km: number | null) {
 // Current Payment Terms & Privacy version (website/payments.html). Bump both together when the text changes.
 const PAY_TERMS = "2026-12-14.2";
 const DELIVERY_TERMS = "dlv-2026-12-14.2"; // delivery privacy + live location + Google Maps navigation consent
+// When a customer can still add a batch to their first order (keep in step with order-status canBatch()).
+function batchBlock(o: any): string | null {
+  if (!o || o.status === "cancelled") return "Your first order was cancelled, so please place a new order.";
+  if (o.archived_at) return "Your first order is closed. Please place a new order.";
+  const age = Date.now() - Date.parse(o.created_at);
+  if (o.order_type === "dine_in") return age > 4 * 3600e3 ? "Your table order is from a while ago. Please place a new order." : null;
+  if (o.status === "completed" || age > 6 * 3600e3) return "Your first order is already done. Please place a new order.";
+  if (o.order_type === "delivery" && (o.out_at || o.delivered_at)) return "Your rider already left with your first order. Please place a new delivery order.";
+  return null;
+}
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
 
 Deno.serve(async (req) => {
@@ -36,24 +46,39 @@ Deno.serve(async (req) => {
     const { data: st } = await db.from("store_settings").select("*").eq("id", 1).single();
     if (!st?.ordering_open) return json(req, { error: "We’re not taking online orders right now — please order at the counter." }, 409);
 
-    const name = clean(b.name, 60);
-    const phone = clean(b.phone, 20);
+    // "Order another batch": a new order linked to the customer's first order (needs that order's private link token).
+    // It keeps the first order's table, pickup or delivery drop and rider; a delivery batch pays no second delivery fee.
+    let root: any = null, batch_no: number | null = null;
+    if (b.batch_of) {
+      const { data: par } = await db.from("orders").select("*").eq("ref", String(b.batch_of).slice(0, 40)).maybeSingle();
+      if (!par || !/^[0-9a-f-]{36}$/i.test(String(b.batch_token || "")) || par.access_token !== String(b.batch_token)) return json(req, { error: "We couldn’t find your first order. Please open it again from your order link." }, 404);
+      root = par;
+      if (par.parent_ref) { const { data: r0 } = await db.from("orders").select("*").eq("ref", par.parent_ref).maybeSingle(); if (r0) root = r0; }
+      const why = batchBlock(root);
+      if (why) return json(req, { error: why, batch_closed: true }, 409);
+      const { count } = await db.from("orders").select("id", { count: "exact", head: true }).eq("parent_ref", root.ref);
+      const next = (count || 0) + 2;
+      batch_no = next;
+      if (next > 20) return json(req, { error: "That’s a lot of batches! Please place a new order instead." }, 409);
+    }
+    const name = root ? clean(root.customer_name, 60) : clean(b.name, 60);
+    const phone = root ? String(root.phone || "") : clean(b.phone, 20);
     let ph = phone.replace(/[\s-]/g, "");
-    const order_type = b.order_type === "dine_in" ? "dine_in" : b.order_type === "take_out" ? "take_out" : b.order_type === "delivery" ? "delivery" : "";
-    const delivery_address = order_type === "delivery" ? clean(b.delivery_address, 300) : null;
-    const delivery_landmark = order_type === "delivery" ? clean(b.delivery_landmark, 200) || null : null;
+    const order_type = root ? root.order_type : b.order_type === "dine_in" ? "dine_in" : b.order_type === "take_out" ? "take_out" : b.order_type === "delivery" ? "delivery" : "";
+    const delivery_address = order_type === "delivery" ? (root ? root.delivery_address : clean(b.delivery_address, 300)) : null;
+    const delivery_landmark = order_type === "delivery" ? (root ? root.delivery_landmark : clean(b.delivery_landmark, 200) || null) : null;
     // Exact drop pin (required for delivery) → road distance from the store → delivery fee. Same formula as menu.js deliveryFare().
     const dp = b.drop || null;
-    const drop = order_type === "delivery" && dp && Number.isFinite(+dp.lat) && Number.isFinite(+dp.lng) && +dp.lat > 4 && +dp.lat < 22 && +dp.lng > 116 && +dp.lng < 127
+    const drop = order_type === "delivery" && !root && dp && Number.isFinite(+dp.lat) && Number.isFinite(+dp.lng) && +dp.lat > 4 && +dp.lat < 22 && +dp.lng > 116 && +dp.lng < 127
       ? { lat: +dp.lat, lng: +dp.lng, acc: Number.isFinite(+dp.acc) ? Math.min(99999, Math.max(0, Math.round(+dp.acc))) : null } : null;
     const drop_km = drop && st.store_lat != null ? roadKm(st, drop.lat, drop.lng) : null;
     // Barangay zones (back office → Delivery zones): the customer taps their barangay and pays that zone's fixed fee.
     // With no zones set up, the older distance fare (base + per km) still applies.
-    const { data: zoneRows } = order_type === "delivery" ? await db.from("delivery_zones").select("*").eq("active", true) : { data: [] as any[] };
+    const { data: zoneRows } = order_type === "delivery" && !root ? await db.from("delivery_zones").select("*").eq("active", true) : { data: [] as any[] };
     const zones: any[] = zoneRows || [];
     const zone = zones.find((z) => String(z.id) === String(b.zone ?? "")) || null;
     const useZones = order_type === "delivery" && zones.length > 0;
-    const delivery_fee = order_type === "delivery" ? (useZones ? (zone ? zone.fee : 0) : fareFor(st, drop_km)) : 0;
+    const delivery_fee = order_type === "delivery" && !root ? (useZones ? (zone ? zone.fee : 0) : fareFor(st, drop_km)) : 0;
     // A pin far from the chosen barangay's learned point is flagged for the store (never blocks the order).
     let zone_flag: string | null = null;
     if (zone && drop && zone.lat != null && zone.samples >= 3) {
@@ -63,7 +88,7 @@ Deno.serve(async (req) => {
         zone_flag = `Pin is ${d.toFixed(1)} km from ${zone.name}` + (near && near.z.id !== zone.id ? ` — looks like ${near.z.name} (₱${near.z.fee})` : "");
       }
     }
-    const table_no = order_type === "dine_in" ? clean(b.table_no, 10) || null : null;
+    const table_no = order_type === "dine_in" ? (root ? root.table_no : clean(b.table_no, 10) || null) : null;
     const notes = clean(b.notes, 300) || null;
     const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : b.payment === "hitpay" ? "hitpay" : b.payment === "wallet" ? "wallet" : "";
     const pay_ref = payment === "qr" ? clean(b.pay_ref, 40).replace(/\s+/g, "") : null;
@@ -92,18 +117,21 @@ Deno.serve(async (req) => {
     if (name.length < 2) errs.name = "Please enter your name.";
     if (!/^(09\d{9}|\+639\d{9})$/.test(ph)) errs.phone = "Enter a valid PH mobile number, e.g. 0917 123 4567.";
     if (!order_type) errs.order_type = "Choose dine-in or take-out.";
+    else if (root) { /* a batch keeps the first order's type, table and drop */ }
     else if (order_type === "dine_in" && !st.dine_in) errs.order_type = "Dine-in orders are paused right now.";
     else if (order_type === "take_out" && !st.take_out) errs.order_type = "Take-out orders are paused right now.";
     else if (order_type === "delivery" && (!st.delivery || st.store_lat == null)) errs.order_type = "Delivery isn’t available right now. Please choose take-out.";
-    if (useZones && !zone) errs.delivery_zone = "Tap your barangay.";
-    if (order_type === "delivery" && !useZones && (delivery_address || "").length < 5) errs.delivery_address = "Type your full address so the rider can find you.";
-    if (order_type === "delivery" && !drop && !delivery_landmark && !(delivery_address && delivery_address.length >= 8 && !useZones)) errs.delivery_address = "Add your house or a landmark — or tap “Use my location”.";
-    if (order_type === "delivery" && !useZones && !drop) errs.delivery_pin = "Pin your exact location on the map so the rider finds you.";
-    else if (order_type === "delivery" && !useZones && st.delivery_max_km && drop_km != null && drop_km > Number(st.delivery_max_km)) errs.delivery_pin = `Your pin is about ${drop_km} km away. We deliver within ${st.delivery_max_km} km of the store.`;
-    if (order_type === "delivery" && b.delivery_consent !== DELIVERY_TERMS && b.delivery_consent !== "dlv-2026-12-14") errs.delivery_consent = "Tick “I agree” so we can deliver to you.";
+    if (!root) {
+      if (useZones && !zone) errs.delivery_zone = "Tap your barangay.";
+      if (order_type === "delivery" && !useZones && (delivery_address || "").length < 5) errs.delivery_address = "Type your full address so the rider can find you.";
+      if (order_type === "delivery" && !drop && !delivery_landmark && !(delivery_address && delivery_address.length >= 8 && !useZones)) errs.delivery_address = "Add your house or a landmark — or tap “Use my location”.";
+      if (order_type === "delivery" && !useZones && !drop) errs.delivery_pin = "Pin your exact location on the map so the rider finds you.";
+      else if (order_type === "delivery" && !useZones && st.delivery_max_km && drop_km != null && drop_km > Number(st.delivery_max_km)) errs.delivery_pin = `Your pin is about ${drop_km} km away. We deliver within ${st.delivery_max_km} km of the store.`;
+      if (order_type === "delivery" && b.delivery_consent !== DELIVERY_TERMS && b.delivery_consent !== "dlv-2026-12-14") errs.delivery_consent = "Tick “I agree” so we can deliver to you.";
+    }
     // optional: the customer's GPS from checkout, only when they agreed to share it (Philippines only)
     const cl = b.cust_loc || (b.share_location === true ? b.drop : null) || null;
-    const custLoc = order_type === "delivery" && cl && b.share_location === true && Number.isFinite(+cl.lat) && Number.isFinite(+cl.lng) && +cl.lat > 4 && +cl.lat < 22 && +cl.lng > 116 && +cl.lng < 127
+    const custLoc = order_type === "delivery" && !root && cl && b.share_location === true && Number.isFinite(+cl.lat) && Number.isFinite(+cl.lng) && +cl.lat > 4 && +cl.lat < 22 && +cl.lng > 116 && +cl.lng < 127
       ? { lat: +cl.lat, lng: +cl.lng, acc: Number.isFinite(+cl.acc) ? Math.min(100000, Math.max(0, Math.round(+cl.acc))) : null } : null;
     if (!payment) errs.payment = "Choose how you’ll pay.";
     if (payment === "wallet" && !/^[0-9a-f-]{36}$/i.test(String(b.member || ""))) errs.payment = "Sign in to pay with your TBB Wallet.";
@@ -152,9 +180,9 @@ Deno.serve(async (req) => {
       subtotal += unit * qty;
       lines.push({ id: p.id, name: p.name, size: sizes.length > 1 || z.label !== "Regular" ? z.label : null, bean, flavor, coffee_based: coffee, qty, unit, total: unit * qty });
     }
-    if (order_type === "delivery" && st.delivery_min_order && subtotal < st.delivery_min_order) return json(req, { error: `Delivery needs a minimum order of ₱${st.delivery_min_order}.`, fields: { order_type: `Minimum order for delivery is ₱${st.delivery_min_order}.` } }, 422);
+    if (order_type === "delivery" && !root && st.delivery_min_order && subtotal < st.delivery_min_order) return json(req, { error: `Delivery needs a minimum order of ₱${st.delivery_min_order}.`, fields: { order_type: `Minimum order for delivery is ₱${st.delivery_min_order}.` } }, 422);
     // The fee always comes from Store settings; if it changed while the customer was checking out, ask them to look again.
-    if (order_type === "delivery" && b.delivery_fee != null && Number(b.delivery_fee) !== delivery_fee) return json(req, { error: `The delivery fee is now ₱${delivery_fee}. Please check your total and place the order again.` }, 409);
+    if (order_type === "delivery" && !root && b.delivery_fee != null && Number(b.delivery_fee) !== delivery_fee) return json(req, { error: `The delivery fee is now ₱${delivery_fee}. Please check your total and place the order again.` }, 409);
     // Take-out & delivery: each item's containers, priced from the back-office list (never from the browser)
     let container_fee = 0;
     if (order_type === "take_out" || order_type === "delivery") {
@@ -207,11 +235,20 @@ Deno.serve(async (req) => {
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
       payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" || payment === "wallet" ? null : payment === "gcash" ? "xendit" : payment === "hitpay" ? "hitpay" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
       ...(payment === "qr" ? { paid_with: "qrph", pay_ref: pay_ref || null } : {}),
-      ...(order_type === "delivery" ? { delivery_consent_at: new Date().toISOString(), delivery_consent_v: DELIVERY_TERMS, drop_lat: drop?.lat, drop_lng: drop?.lng, drop_acc: drop?.acc, drop_km,
+      ...(root ? { parent_ref: root.ref, batch_no } : {}),
+      // a delivery batch goes to the same drop with the same rider (if one is already on the first order and hasn't left)
+      ...(root && order_type === "delivery" ? { delivery_consent_at: root.delivery_consent_at, delivery_consent_v: root.delivery_consent_v, drop_km: root.drop_km,
+        delivery_zone_id: root.delivery_zone_id ?? null, delivery_zone: root.delivery_zone ?? null,
+        ...(root.rider_id && !root.out_at ? { rider_id: root.rider_id, assigned_at: new Date().toISOString(), rider_accepted_at: root.rider_accepted_at } : {}) } : {}),
+      ...(order_type === "delivery" && !root ? { delivery_consent_at: new Date().toISOString(), delivery_consent_v: DELIVERY_TERMS, drop_lat: drop?.lat, drop_lng: drop?.lng, drop_acc: drop?.acc, drop_km,
         ...(useZones ? { delivery_zone_id: zone?.id ?? null, delivery_zone: zone?.name ?? null, delivery_zone_flag: zone_flag } : {}) } : {}),
       ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : payment === "hitpay" ? hitpayTest(ps) : testMode && payment === "online", customer_id,
     }).select("id, ref, access_token").single();
     if (oe || !order) throw new Error("Could not save order: " + (oe?.message || ""));
+    if (root && order_type === "delivery" && root.rider_id && !root.out_at) { // the rider's live tracking covers this batch too
+      await db.from("delivery_tracks").update({ rider_id: root.rider_id }).eq("order_id", order.id);
+      await db.from("delivery_events").insert({ order_id: order.id, rider_id: root.rider_id, actor: "system", kind: "assigned", meta: { batch_of: root.ref, batch_no } });
+    }
     if (custLoc) { // first position for the rider, straight from checkout (wiped automatically when the delivery ends)
       await db.from("delivery_tracks").update({ cust_lat: custLoc.lat, cust_lng: custLoc.lng, cust_acc: custLoc.acc, cust_at: new Date().toISOString(), cust_sharing: "sharing" }).eq("order_id", order.id);
       await db.from("delivery_events").insert({ order_id: order.id, actor: "customer", kind: "location_shared", meta: { at: "checkout", consent: DELIVERY_TERMS } });
@@ -239,7 +276,7 @@ Deno.serve(async (req) => {
       }
       return json(req, { ref, token: order.access_token, next: back("success"), wallet_balance: wp.balance });
     }
-    if (payment === "cash" || payment === "qr") return json(req, { ref, token: order.access_token, next: back("placed") });
+    if (payment === "cash" || payment === "qr") return json(req, { ref, token: order.access_token, next: back("placed"), batch_no });
 
     const { data: full } = await db.from("orders").select("*").eq("ref", ref).single();
     try {

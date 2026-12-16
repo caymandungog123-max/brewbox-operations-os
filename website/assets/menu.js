@@ -226,7 +226,7 @@
       row.style.cssText = 'display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EFE6D3';
       row.innerHTML = '<img src="' + mediaFor(L.p, L.p.sizes[c.size]).poster + '" alt="" style="width: 52px; height: 64px; border-radius: 12px; object-fit: cover; flex: none; background: #0E3F29">' +
         '<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px"><div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700">' + esc(L.p.name) + '</span><span style="font-weight: 700">' + peso(L.total) + '</span></div>' +
-        '<span style="font-size: 13px; color: ' + (L.ok ? '#6B5A45' : '#8A2A14') + '">' + esc(L.ok ? L.meta : 'Sold out — please remove') + '</span>' +
+        '<span style="font-size: 13px; color: ' + (L.ok ? '#6B5A45' : '#8A2A14') + '">' + esc(L.ok ? L.meta : 'Sold out — please remove') + '</span>' + ctTag(L.p, c.qty) +
         '<div style="display: flex; align-items: center; gap: 10px; padding-top: 2px"><button class="qtybtn" type="button" data-a="dec" aria-label="Decrease">−</button><span style="min-width: 18px; text-align: center; font-weight: 700">' + c.qty + '</span><button class="qtybtn" type="button" data-a="inc" aria-label="Increase">+</button>' +
         '<button type="button" data-a="rm" style="margin-left: auto; background: none; border: 0; color: #A3341C; font-size: 13px; font-weight: 700; min-height: 40px; cursor: pointer">Remove</button></div></div>';
       row.addEventListener('click', function (e) {
@@ -239,7 +239,8 @@
       box.appendChild(row);
     });
     $('cart-empty').hidden = cart.length > 0;
-    $('cart-total').textContent = peso(total); $('mbar-total').textContent = peso(total);
+    var shown = total + cfee(); // take-out / delivery containers are part of the bill
+    $('cart-total').textContent = peso(shown); $('mbar-total').textContent = peso(shown);
     Array.prototype.forEach.call(document.querySelectorAll('.cart-count'), function (e) { e.textContent = count; });
     $('go-checkout').disabled = !cart.length || bad || !S.ordering_open;
     $('mbar').hidden = !cart.length; if (!cart.length) document.body.classList.remove('cart-open');
@@ -258,16 +259,23 @@
     out.forEach(function (e) { e.total = e.qty * e.c.price; });
     return out;
   }
+  // small take-out / delivery tag on each cart line that goes out in a container
+  function ctTag(p, q) {
+    if (otype !== 'take_out' && otype !== 'delivery') return '';
+    var xs = ctOf(p); if (!xs.length) return '';
+    return '<span class="ct-tag" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: #3F6421; background: #EAF2DF; border-radius: 999px; padding: 2px 9px">📦 ' + xs.map(function (x) { return (x.qty * q > 1 ? x.qty * q + '× ' : '') + esc(x.c.name) + ' +' + peso(x.c.price * x.qty * q); }).join(' · ') + '</span>';
+  }
   function cfee() { return contLines().reduce(function (t, e) { return t + e.total; }, 0); }
   function ctImg(c, w) { return c.image_path ? '<img src="' + CTMEDIA + esc(c.image_path) + '" alt="" style="width: ' + w + 'px; height: ' + w + 'px; border-radius: 10px; object-fit: cover; flex: none; background: #EFE6D3">' : '<span aria-hidden="true" style="width: ' + w + 'px; height: ' + w + 'px; border-radius: 10px; flex: none; background: #EFE6D3; display: grid; place-items: center">📦</span>'; }
   var co = $('checkout'), otype = null;
   function setType(t) {
     otype = t; $('ot-dine').setAttribute('aria-checked', String(t === 'dine_in')); $('ot-take').setAttribute('aria-checked', String(t === 'take_out')); $('ot-deliv').setAttribute('aria-checked', String(t === 'delivery'));
     $('table-wrap').hidden = t !== 'dine_in'; $('deliv-wrap').hidden = t !== 'delivery';
-    if (t === 'delivery') { if (zoneId == null) zoneId = ls('tbb_zone'); drawZones(); if ($('co-terms').checked && !locAsked) askLoc(); } else stopGps();
+    if (BATCH) $('deliv-wrap').hidden = $('table-wrap').hidden = true;
+    else if (t === 'delivery') { if (zoneId == null) zoneId = ls('tbb_zone'); drawZones(); if ($('co-terms').checked && !locAsked) askLoc(); } else stopGps();
     var cs = document.querySelectorAll('#pay-cash-row span span');
     cs.forEach(function (el, i) { if (!el.dataset.orig) el.dataset.orig = el.textContent; el.textContent = t === 'delivery' ? (i ? 'Pay the rider in cash when your order arrives' : 'Cash on delivery') : el.dataset.orig; });
-    if (!co.hidden) { summary(); showQr(); dxSum(); gate(); }
+    if (!co.hidden) { summary(); showQr(); dxSum(); gate(); } else drawCart();
     obDraw();
   }
   $('ot-dine').addEventListener('click', function () { setType('dine_in'); });
@@ -353,7 +361,7 @@
   }
   function pinKm() { return pin && S.store_lat != null ? roadKm(pin.lat, pin.lng) : null; }
   function tooFar() { var k = pinKm(); return !!(S.delivery_max_km && k != null && k > Number(S.delivery_max_km)); }
-  function fee() { if (otype !== 'delivery') return 0; if (ZONES.length) { var z = zoneSel(); return z ? z.fee : 0; } return fareFor(pinKm()); }
+  function fee() { if (otype !== 'delivery' || BATCH) return 0; if (ZONES.length) { var z = zoneSel(); return z ? z.fee : 0; } return fareFor(pinKm()); }
   function pinStatus(t, bad) { var el = $('pin-status'); el.textContent = t || ''; el.style.color = bad ? '#A12B1F' : '#3F6421'; el.hidden = !t; }
   function pinFare() {
     var k = pinKm(), el = $('pin-fare');
@@ -430,7 +438,7 @@
     var f = fee(), cls = contLines(), cf = cfee();
     if (cls.length) sum += '<div style="border-top: 1px dashed #CDBF9F; margin-top: 4px; padding-top: 8px; display: flex; flex-direction: column; gap: 6px"><strong style="font-size: 12px; letter-spacing: .1em; color: #3F6421">📦 CONTAINERS FOR ' + (otype === 'delivery' ? 'DELIVERY' : 'PICK UP') + '</strong>' + cls.map(function (e) { return '<div style="display: flex; align-items: center; gap: 10px">' + ctImg(e.c, 36) + '<span style="flex: 1; min-width: 0">' + e.qty + ' × ' + esc(e.c.name) + ' <span style="color: #6B5A45">' + peso(e.c.price) + ' each · for ' + esc(e.for.join(', ')) + '</span></span><span style="font-weight: 700">' + peso(e.total) + '</span></div>'; }).join('') + '</div>';
     f += cf;
-    $('co-summary').innerHTML = sum + (otype === 'delivery' ? '<div style="display: flex; justify-content: space-between; gap: 10px"><span style="display: inline-flex; align-items: center; gap: 7px"><i class="moto-ico" aria-hidden="true"></i>Delivery fee' + (ZONES.length ? (zoneSel() ? ' · ' + esc(zoneSel().name) : '') : pinKm() != null ? ' · ' + pinKm() + ' km' : '') + '</span><span style="font-weight: 700">' + ((ZONES.length ? zoneSel() : pin) ? (f ? peso(f) : 'Free') : ZONES.length ? 'Tap your barangay' : 'Pin your spot') + '</span></div>' : '') +
+    $('co-summary').innerHTML = sum + (otype === 'delivery' && BATCH ? '<div style="display: flex; justify-content: space-between; gap: 10px"><span style="display: inline-flex; align-items: center; gap: 7px"><i class="moto-ico" aria-hidden="true"></i>Delivery · rides with ' + esc(BATCH.root) + '</span><span style="font-weight: 700">Free</span></div>' : otype === 'delivery' ? '<div style="display: flex; justify-content: space-between; gap: 10px"><span style="display: inline-flex; align-items: center; gap: 7px"><i class="moto-ico" aria-hidden="true"></i>Delivery fee' + (ZONES.length ? (zoneSel() ? ' · ' + esc(zoneSel().name) : '') : pinKm() != null ? ' · ' + pinKm() + ' km' : '') + '</span><span style="font-weight: 700">' + ((ZONES.length ? zoneSel() : pin) ? (f ? peso(f) : 'Free') : ZONES.length ? 'Tap your barangay' : 'Pin your spot') + '</span></div>' : '') +
       '<div style="display: flex; justify-content: space-between; border-top: 1px solid #CDBF9F; padding-top: 8px; margin-top: 4px; font-size: 17px; font-weight: 700"><span>Total</span><span>' + peso(t.total + f) + '</span></div>';
     $('qr-total').textContent = peso(t.total + f);
     return t.total + f;
@@ -439,6 +447,7 @@
   function err(k, m) { var e = $('e-' + k); if (e) { e.textContent = m || ''; e.hidden = !m; } }
   function openCheckout() {
     var t = drawCart(); if (!cart.length) return;
+    batchUi();
     var deliv = !!S.delivery && S.store_lat != null;
     $('ot-deliv').hidden = !deliv; $('ot-group').style.gridTemplateColumns = 'repeat(' + ((S.dine_in ? 1 : 0) + (S.take_out ? 1 : 0) + (deliv ? 1 : 0) || 1) + ', minmax(0, 1fr))';
     if (!deliv && otype === 'delivery') otype = null;
@@ -540,7 +549,7 @@
     drawCash();
     var el = document.querySelector('input[name="pay"]:checked'), v = el && el.value;
     $('qr-box').hidden = v !== 'qr';
-    $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr' || v === 'hitpay' || otype === 'delivery');
+    $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr' || v === 'hitpay' || (otype === 'delivery' && !BATCH));
     if (S.accept_online || TEST) $('pay-online-note').hidden = v !== 'online';
     var tot = drawCart().total + fee() + cfee(), btn = $('co-submit');
     if (!busy) btn.textContent = v === 'wallet' ? 'PAY ' + peso(tot) + ' FROM WALLET' : v === 'hitpay' ? 'PAY ' + peso(tot) + ' SECURELY' : v === 'online' ? 'PAY ' + peso(tot) + ' WITH MAYA' : v === 'gcash' ? 'PAY ' + peso(tot) + ' WITH GCASH' : 'PLACE ORDER';
@@ -579,12 +588,14 @@
     ev.preventDefault(); if (busy) return;
     var name = $('co-name').value.trim(), phone = $('co-phone').value.trim(), payEl = document.querySelector('input[name="pay"]:checked');
     var ok = true;
-    err('name', name.length >= 2 ? '' : 'Please enter your name.'); if (name.length < 2) ok = false;
-    var ph = phone.replace(/[\s-]/g, ''), pOk = /^(09\d{9}|\+639\d{9})$/.test(ph);
-    err('phone', pOk ? '' : 'Enter a valid PH mobile number, e.g. 0917 123 4567.'); if (!pOk) ok = false;
+    if (!BATCH) { // a batch keeps the first order's name, mobile, table or drop
+      err('name', name.length >= 2 ? '' : 'Please enter your name.'); if (name.length < 2) ok = false;
+      var ph = phone.replace(/[\s-]/g, ''), pOk = /^(09\d{9}|\+639\d{9})$/.test(ph);
+      err('phone', pOk ? '' : 'Enter a valid PH mobile number, e.g. 0917 123 4567.'); if (!pOk) ok = false;
+    }
     err('order_type', otype ? '' : 'Choose dine-in, take-out or delivery.'); if (!otype) ok = false;
     var addr = '', lm = $('co-landmark').value.trim();
-    if (otype === 'delivery') {
+    if (otype === 'delivery' && !BATCH) {
       if (S.delivery_min_order && drawCart().total < S.delivery_min_order) { err('order_type', 'Delivery needs a minimum order of ' + peso(S.delivery_min_order) + '.'); ok = false; }
       if (ZONES.length) {
         var zs = zoneSel(); err('delivery_zone', zs ? '' : 'Tap your barangay.'); if (!zs) ok = false;
@@ -607,12 +618,13 @@
     var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr' || payEl.value === 'hitpay');
     if (needTerms && !$('co-terms').checked) { err('pay_terms', 'Tick “I agree” to pay this way.'); ok = false; } else if (otype !== 'delivery' || $('co-terms').checked) err('pay_terms', '');
     if (!ok) { firstErr(); return; }
-    ls('tbb_pay', payEl.value); if (needTerms || otype === 'delivery') { ls('tbb_terms', PAY_TERMS); ls('tbb_terms_at', new Date().toISOString()); }
-    try { var prev = JSON.parse(localStorage.getItem('tbb_me') || '{}'); prev.name = name; prev.phone = phone; prev.type = otype; if (otype === 'delivery') { prev.landmark = lm; } localStorage.setItem('tbb_me', JSON.stringify(prev)); } catch (e) {}
+    ls('tbb_pay', payEl.value); if (needTerms || (otype === 'delivery' && !BATCH)) { ls('tbb_terms', PAY_TERMS); ls('tbb_terms_at', new Date().toISOString()); }
+    if (!BATCH) try { var prev = JSON.parse(localStorage.getItem('tbb_me') || '{}'); prev.name = name; prev.phone = phone; prev.type = otype; if (otype === 'delivery') { prev.landmark = lm; } localStorage.setItem('tbb_me', JSON.stringify(prev)); } catch (e) {}
     busy = true; var btn = $('co-submit'); btn.disabled = true; btn.textContent = payEl.value === 'online' ? 'OPENING MAYA…' : payEl.value === 'gcash' ? 'OPENING GCASH…' : 'PLACING ORDER…';
     $('co-error').hidden = true;
     T.post('place-order', {
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),
+      batch_of: BATCH ? BATCH.from : undefined, batch_token: BATCH ? BATCH.token : undefined,
       delivery_address: otype === 'delivery' ? addr : undefined, delivery_landmark: otype === 'delivery' ? lm : undefined, zone: otype === 'delivery' && zoneSel() ? zoneSel().id : undefined, delivery_fee: otype === 'delivery' ? fee() : undefined, drop: otype === 'delivery' && pin ? pin : undefined,
       container_fee: cfee(), delivery_consent: otype === 'delivery' && $('dc-terms').checked ? DTERMS : undefined, share_location: otype === 'delivery' && $('dc-loc').checked, cust_loc: otype === 'delivery' && $('dc-loc').checked ? custLoc : undefined,
       payment: payEl.value, pay_ref: payEl.value === 'qr' && payRef ? payRef : undefined, pay_proof: payEl.value === 'qr' && qrShot ? qrShot : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, bean: c.bean, coffee: c.coffee, qty: c.qty }; }), cash_tendered: payEl.value === 'cash' && cashFor ? cashFor : undefined
@@ -623,10 +635,12 @@
         if (otype === 'delivery' && $('dc-loc').checked) try { localStorage.setItem('tbb_loc_' + r.ref, 'on'); } catch (e) {} // order page keeps sharing without asking again
         try { var mine = JSON.parse(localStorage.getItem('tbb_orders') || '[]').filter(function (x) { return x.ref !== r.ref; }); mine.unshift({ ref: r.ref, token: r.token, at: new Date().toISOString() }); localStorage.setItem('tbb_orders', JSON.stringify(mine.slice(0, 10))); } catch (e) {}
         qrShot = null; // the screenshot went to the store with the order
+        if (BATCH) try { sessionStorage.removeItem('tbb_batch'); } catch (e) {}
         location.href = r.redirectUrl || r.next;
         return;
       }
       if (r.need_account) { ACCT = null; gateFor = ''; loadAcct(); $('acct-gate').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      if (r.batch_closed) { BATCH = null; batchUi(); }
       if (r.fields) { Object.keys(r.fields).forEach(function (k) { err(k, r.fields[k]); }); if (r.fields.delivery_zone) { drawZones(); autoZone(); } firstErr(); }
       $('co-error').textContent = r.error || 'Something went wrong. Please try again.'; $('co-error').hidden = false;
       if (r._status === 409) refresh();
@@ -662,6 +676,7 @@
     var t = otype || 'take_out', seg = document.querySelectorAll('#otbar [data-ot]');
     Array.prototype.forEach.call(seg, function (b) { var k = b.getAttribute('data-ot'); b.setAttribute('aria-checked', String(k === t)); b.setAttribute('aria-disabled', String(!okType(k))); });
     var ico = $('ob-ico'), tx = $('ob-text'); if (!ico) return;
+    if (BATCH) { ico.textContent = '➕'; tx.textContent = 'Batch ' + BATCH.no + ' for ' + BATCH.root + ' · ' + typeName(BATCH.type) + (BATCH.table ? ' · Table ' + BATCH.table : ''); fitBar(); return; }
     if (t === 'delivery') { var a = myInfo().addr; ico.textContent = '📍'; tx.textContent = a ? 'Deliver to ' + a : 'Set your address'; }
     else if (t === 'dine_in') { var tb = $('co-table').value.trim(); ico.textContent = '🍽'; tx.textContent = tb ? 'Dine in · Table ' + tb : 'Dine in · Add your table number'; }
     else { ico.textContent = '🏪'; tx.textContent = 'Pick up at Del Pilar St, Upper Jasaan · 8 AM–11 PM'; }
@@ -669,6 +684,7 @@
   }
   function obToast(t) { var o = document.querySelector('.ob-toast'); if (o) o.remove(); var d = document.createElement('div'); d.className = 'ob-toast'; d.setAttribute('role', 'status'); d.textContent = t; d.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom));background:#182D09;color:#F5EEDF;padding:12px 18px;border-radius:14px;font:600 14px Manrope,system-ui,sans-serif;z-index:80;max-width:min(92vw,420px);text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.3)'; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 3200); }
   function pickType(t, quiet) {
+    if (BATCH) { if (!quiet && t !== BATCH.type) obToast('This batch goes with ' + BATCH.root + ' (' + typeName(BATCH.type) + '). To change it, place a new order.'); setType(BATCH.type); return; }
     if (!okType(t)) { if (!quiet) obToast(t === 'delivery' ? 'Delivery isn’t open yet — choose Pick up or Dine in for now.' : 'That’s paused right now. Please choose another option.'); obDraw(); return; }
     setType(t); try { localStorage.setItem('tbb_otype', t); } catch (e) {}
   }
@@ -691,7 +707,35 @@
   $('cart-x').addEventListener('click', function () { document.body.classList.remove('cart-open'); });
   document.addEventListener('click', function (e) { if (document.body.classList.contains('cart-open') && !e.target.closest('#cart') && !e.target.closest('#mbar') && !e.target.closest('#checkout')) document.body.classList.remove('cart-open'); });
   $('go-checkout').addEventListener('click', function () { document.body.classList.remove('cart-open'); });
+  /* ---------- "Order another batch" (from the order page): same table / pickup / rider as the first order ---------- */
+  var BATCH = null;
+  function typeName(t) { return t === 'dine_in' ? 'Dine-in' : t === 'delivery' ? 'Delivery' : 'Take-out'; }
+  function batchUi() {
+    var on = !!BATCH, bar = $('batchbar'), cb = $('co-batch');
+    $('ot-wrap').hidden = on; document.querySelector('.co-who').hidden = on;
+    if (on) { $('deliv-wrap').hidden = true; $('table-wrap').hidden = true; }
+    cb.hidden = !on; bar.hidden = !on;
+    if (!on) { obDraw(); return; }
+    var how = BATCH.type === 'dine_in' ? 'We’ll bring it to ' + (BATCH.table ? 'table ' + esc(BATCH.table) : 'your table') + '.' : BATCH.type === 'delivery' ? 'Same rider, same address — no extra delivery fee.' : 'We’ll hand it over with your first order.';
+    cb.innerHTML = '<strong>➕ Batch ' + BATCH.no + ' for order ' + esc(BATCH.root) + '</strong><br>' + typeName(BATCH.type) + ' for ' + esc(BATCH.name) + '. ' + how + ' It’s a separate bill, so you pay for just these items.';
+    bar.innerHTML = '<span><strong>➕ Adding batch ' + BATCH.no + ' to ' + esc(BATCH.root) + '</strong> · ' + typeName(BATCH.type) + (BATCH.table ? ' · Table ' + esc(BATCH.table) : '') + '</span><button type="button" id="batch-x" style="background: none; border: 0; color: #182D09; font: 700 13px Manrope, system-ui, sans-serif; text-decoration: underline; cursor: pointer; min-height: 40px">Start a new order instead</button>';
+    $('batch-x').onclick = function () { BATCH = null; try { sessionStorage.removeItem('tbb_batch'); } catch (e) {} history.replaceState(null, '', location.pathname); batchUi(); startType(); };
+    setType(BATCH.type); obDraw();
+  }
+  function loadBatch() {
+    var ref = params.get('batch'), tok = params.get('bt');
+    if (!ref || !tok) { try { var sv = JSON.parse(sessionStorage.getItem('tbb_batch') || 'null'); if (sv) { ref = sv.ref; tok = sv.token; } } catch (e) {} }
+    if (!ref || !/^[0-9a-f-]{36}$/i.test(tok || '')) return Promise.resolve();
+    return T.post('order-status', { ref: ref, token: tok }).then(function (r) {
+      var b = r && r.batch;
+      if (!b || !b.can_add) { BATCH = null; try { sessionStorage.removeItem('tbb_batch'); } catch (e) {} if (r && !r.error) obToast((b && b.why_not ? b.why_not + ' ' : '') + 'This will be a new order.'); return; }
+      BATCH = { from: r.ref, token: tok, root: b.of || r.ref, no: (b.list || []).length + 2, type: r.order_type, table: r.table_no, name: r.name };
+      try { sessionStorage.setItem('tbb_batch', JSON.stringify({ ref: r.ref, token: tok })); } catch (e) {}
+      batchUi();
+    }).catch(function () {});
+  }
   function startType() {
+    if (BATCH) { batchUi(); return; }
     var want = params.get('type'); if (!want) try { want = localStorage.getItem('tbb_otype'); } catch (e) {}
     if (['take_out', 'delivery', 'dine_in'].indexOf(want) < 0) want = 'take_out';
     if (!okType(want)) want = S.take_out !== false ? 'take_out' : 'dine_in';
@@ -711,6 +755,6 @@
 
   applySettings(); render(); drawCart(); obDraw();
   setInterval(function () { if (!document.hidden) T.rest('store_settings?select=*&id=eq.1').then(function (r) { if (r && r[0] && (r[0].maintenance !== S.maintenance || r[0].ordering_open !== S.ordering_open)) { S = r[0]; applySettings(); render(); drawCart(); } }).catch(function () {}); }, 60000);
-  refresh().then(function () { startType(); openFromHash(); });
+  refresh().then(loadBatch).then(function () { startType(); openFromHash(); });
   if (location.hash === '#cart') setTimeout(function () { var c = $('cart'); if (c) c.scrollIntoView(); }, 300);
 })();
