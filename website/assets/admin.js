@@ -48,7 +48,7 @@
         applyAccess();
         show('v-app'); tab(location.hash.replace('#', '') || firstTab());
         if (can('orders') || can('backdate')) { loadOrders(); subscribe(); if (can('orders')) { subscribeMsgs(); setTimeout(soundCheck, 500); } } if (can('customers')) catWatch();
-        loadProducts(); loadSettings(); mtLoad();
+        loadProducts(); loadSettings(); mtLoad(); ctLoad();
         if (isOwner()) { loadPayment(); loadTeam(); api('get_email').then(emailView).catch(function () {}); api('get_sms').then(smsView).catch(function () {}); }
         if (can('customers') || can('exports')) { loadClub(); if (window.TBBSupport) window.TBBSupport.badge(); }
       });
@@ -158,7 +158,7 @@
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong style="font-size:18px;letter-spacing:.03em">' + esc(o.ref) + '</strong><span class="otype ' + (o.order_type === 'dine_in' ? 'dine">🍽 DINE-IN' + (o.table_no ? ' · TABLE ' + esc(o.table_no) : '') : o.order_type === 'delivery' ? 'deliv">🛵 DELIVERY' : 'take">🥡 TAKE-OUT') + '</span></span><span style="color:#6B5A45;font-size:13px">' + time + '</span></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (o.pay_ref && o.payment_status === 'pay_at_counter' ? 'CHECK QR PAYMENT' : PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + (o.archived_at ? '<span class="pill">ARCHIVED</span>' : '') + '</div>' +
         '<div style="font-size:15px"><strong>' + esc(o.customer_name) + '</strong> · <a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + '</a></div>' +
-        '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:8px">' + (o.items || []).map(function (l) { var m = [l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span>' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
+        '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:8px">' + (o.items || []).map(function (l) { var m = l.kind === 'container' ? (l.source === 'team' ? 'added by ' + (l.by || 'team') : 'take-out container') : [l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); if (l.kind === 'container') l = Object.assign({}, l, { name: '📦 ' + l.name }); return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span>' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
         (o.maya_error && o.payment_status !== 'paid' ? '<div style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px">' + (o.gateway === 'xendit' ? '' : 'Maya: ') + esc(o.maya_error) + '</div>' : '') +
         (o.cash_tendered && o.payment_status === 'pay_at_counter' && !o.pay_ref ? '<div style="font-size:14px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px;font-weight:700">💵 Customer pays with ' + T.peso(o.cash_tendered) + (o.cash_tendered > o.total ? ' — prepare ' + T.peso(o.cash_tendered - o.total) + ' change' + (o.order_type === 'delivery' ? ' for the rider' : '') : ' (exact amount)') + '</div>' : '') +
         (o.pay_ref ? '<div style="font-size:14px;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px">QR payment ref: <strong>' + esc(o.pay_ref) + '</strong>' + (o.payment_status === 'pay_at_counter' ? ' · check it in your Maya app, then MARK PAID' : '') + '</div>' : '') +
@@ -166,6 +166,7 @@
         (o.order_type === 'delivery' ? dBox(o) : '') +
         (o.notes ? '<div style="font-size:13px;background:#F5EEDF;border-radius:10px;padding:8px 10px">Note: ' + esc(o.notes) + '</div>' : '') +
         '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:17px"><span>Total</span><span>' + T.peso(o.total) + '</span></div>' +
+        (o.container_due ? '<div style="font-size:14px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px;font-weight:800">📦 COLLECT ' + T.peso(o.container_due) + ' for extra containers (added after payment)</div>' : '') +
         (['new', 'preparing'].indexOf(o.status) > -1 && canWork ? '<div><span class="otimer" data-since="' + esc(o.status === 'preparing' && o.preparing_at ? o.preparing_at : o.created_at) + '" data-label="' + (o.status === 'preparing' ? 'PREPARING' : 'WAITING') + '"></span></div>' : '') +
         '<div class="oacts" style="display:flex;gap:8px;flex-wrap:wrap"></div>' +
         '<div class="ochat" hidden><div class="msgs"></div><form style="display:flex;gap:6px"><input maxlength="1000" placeholder="Reply to ' + esc(String(o.customer_name || '').split(' ')[0]) + '…" style="flex:1;min-height:42px;border:1px solid #CDBF9F;border-radius:999px;padding:6px 14px;font:inherit"><button class="abtn primary" type="submit">SEND</button></form></div>';
@@ -180,6 +181,7 @@
       var mm = msgs[o.id] || [], un = mm.filter(function (m) { return m.sender === 'customer' && m.channel !== 'rider' && !m.read_by_store_at; }).length;
       btn('💬 CHAT' + (mm.length ? ' (' + mm.length + ')' : ''), function () { toggleChat(card, o); }, un ? 'primary' : '');
       if (un) { var badge = document.createElement('span'); badge.className = 'unread'; badge.textContent = un + ' new'; acts.lastChild.appendChild(badge); }
+      if (can('orders') && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('📦 + CONTAINERS', function () { ocOpen(o); }, 'ghost');
       if (o.receipt_path) btn('🧾 RECEIPT', function () { sb.storage.from('receipts').createSignedUrl(o.receipt_path, 600).then(function (r) { if (r.error) toast('Could not open the receipt: ' + r.error.message, true); else window.open(r.data.signedUrl, '_blank', 'noopener'); }); });
       if (can('orders') && o.archived_at) btn('↩ UNARCHIVE', function () { archive([o], false); }, 'ghost');
       else if (can('orders') && archivable(o)) btn('🗄 ARCHIVE', function () { archive([o], true); }, 'ghost');
@@ -258,10 +260,100 @@
     setTimeout(function () { document.title = 'The Brew Box — Back office'; }, 8000);
   }
 
+  /* ---------- take-out & delivery containers ---------- */
+  var CONT = [], ctEdit = null, ctImgPath = null;
+  var CMEDIA = window.TBB.SUPABASE_URL + '/storage/v1/object/public/site-media/';
+  var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  function ctLoad() {
+    sb.from('containers').select('*').order('sort').order('id').then(function (r) { if (r.error) return; CONT = r.data || []; ctDraw(); if (products.length) drawProducts(); if (orders.length) drawOrders(); });
+  }
+  function ctDraw() {
+    var box = $('ct-list'); if (!box) return;
+    box.innerHTML = CONT.length ? CONT.map(function (c) {
+      var used = products.filter(function (p) { return (p.containers || []).some(function (x) { return Number(x.id) === c.id; }); }).length;
+      return '<button type="button" data-ct="' + c.id + '" style="all:unset;cursor:pointer;display:flex;gap:10px;align-items:center;border:1px solid #E6D7BC;border-radius:16px;padding:10px;background:#FFFDF8' + (c.active ? '' : ';opacity:.55') + '"><img alt="" src="' + (c.image_path ? CMEDIA + c.image_path : BLANK) + '" style="width:56px;height:56px;object-fit:cover;border-radius:12px;background:#EFE6D3;flex:none"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><strong>' + esc(c.name) + '</strong><span style="font-weight:800">' + T.peso(c.price) + '</span><span style="font-size:12px;color:#6B5A45">' + (c.active ? 'On ' + used + ' item' + (used === 1 ? '' : 's') : 'Not in use') + '</span></span></button>';
+    }).join('') : '<p style="color:#6B5A45;margin:0">No containers yet. Tap + ADD CONTAINER.</p>';
+  }
+  function ctOpen(c) {
+    ctEdit = c; ctImgPath = c ? c.image_path : null;
+    $('ct-form').hidden = false; $('ct-del').hidden = !c;
+    $('ct-name').value = c ? c.name : ''; $('ct-price').value = c ? c.price : ''; $('ct-note').value = c && c.note || ''; $('ct-active').checked = c ? c.active : true;
+    $('ct-img').src = ctImgPath ? CMEDIA + ctImgPath : BLANK; $('ct-name').focus();
+  }
+  if ($('ct-new')) {
+    $('ct-new').addEventListener('click', function () { ctOpen(null); });
+    $('ct-cancel').addEventListener('click', function () { $('ct-form').hidden = true; });
+    $('ct-list').addEventListener('click', function (e) { var b = e.target.closest('[data-ct]'); if (b) ctOpen(CONT.filter(function (c) { return c.id === Number(b.dataset.ct); })[0]); });
+    $('ct-file').addEventListener('change', function () {
+      var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+      toast('Uploading photo…');
+      shrink(f, 800).then(function (blob) {
+        var path = 'containers/c-' + Date.now().toString(36) + '.jpg';
+        return sb.storage.from('site-media').upload(path, blob, { contentType: 'image/jpeg', upsert: false }).then(function (u) { if (u.error) throw u.error; ctImgPath = path; $('ct-img').src = CMEDIA + path; toast('Photo ready — save the container.'); });
+      }).catch(function (e) { toast((e && e.message) || 'Upload failed.', true); });
+    });
+    $('ct-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var row = { name: $('ct-name').value.trim(), price: parseInt($('ct-price').value, 10), note: $('ct-note').value.trim() || null, active: $('ct-active').checked, image_path: ctImgPath, updated_at: new Date().toISOString() };
+      if (row.name.length < 2) return toast('Give the container a name.', true);
+      if (!(row.price >= 0 && row.price <= 500)) return toast('Price must be ₱0 to ₱500.', true);
+      var q = ctEdit ? sb.from('containers').update(row).eq('id', ctEdit.id) : sb.from('containers').insert(Object.assign({ sort: (CONT.length + 1) * 10 }, row));
+      q.select().single().then(function (r) {
+        if (r.error) return toast(r.error.message, true);
+        $('ct-form').hidden = true; toast(ctEdit ? 'Container saved. New take-out and delivery orders use it now.' : 'Container added. Open a menu item to attach it.'); ctLoad();
+      });
+    });
+    $('ct-del').addEventListener('click', function () {
+      if (!ctEdit) return;
+      var used = products.filter(function (p) { return (p.containers || []).some(function (x) { return Number(x.id) === ctEdit.id; }); });
+      if (used.length) return toast('It’s on ' + used.length + ' item(s): ' + used.map(function (p) { return p.name; }).slice(0, 4).join(', ') + '. Remove it there first, or untick “In use”.', true);
+      if (!confirmBox('Delete ' + ctEdit.name + '? Past orders keep their record.')) return;
+      sb.from('containers').delete().eq('id', ctEdit.id).then(function (r) { if (r.error) return toast(r.error.message, true); $('ct-form').hidden = true; toast('Deleted.'); ctLoad(); });
+    });
+  }
+
+  /* team adds extra containers to an open order */
+  var ocOrder = null;
+  function ocOpen(o) {
+    ocOrder = o; $('oc-ref').textContent = o.ref; $('oc-res').textContent = '';
+    var lines = (o.items || []).filter(function (l) { return l.kind === 'container'; });
+    var auto = lines.filter(function (l) { return l.source !== 'team'; }), team = {};
+    lines.filter(function (l) { return l.source === 'team'; }).forEach(function (l) { team[l.container_id] = l.qty; });
+    $('oc-auto').textContent = auto.length ? 'Already on the order (automatic): ' + auto.map(function (l) { return l.qty + '× ' + l.name; }).join(', ') + '.' : 'No automatic containers on this order.';
+    var act = CONT.filter(function (c) { return c.active || team[c.id]; });
+    $('oc-list').innerHTML = act.length ? act.map(function (c) {
+      return '<div style="display:flex;gap:10px;align-items:center;border:1px solid #E6D7BC;border-radius:14px;padding:8px"><img alt="" src="' + (c.image_path ? CMEDIA + c.image_path : BLANK) + '" style="width:48px;height:48px;object-fit:cover;border-radius:10px;background:#EFE6D3"><span style="flex:1;min-width:0"><strong>' + esc(c.name) + '</strong><br><span style="font-size:13px">' + T.peso(c.price) + ' each</span></span>' +
+        '<button type="button" class="abtn ghost" data-oc="-1" data-id="' + c.id + '" aria-label="One less ' + esc(c.name) + '">−</button><strong data-ocq="' + c.id + '" style="min-width:24px;text-align:center">' + (team[c.id] || 0) + '</strong><button type="button" class="abtn ghost" data-oc="1" data-id="' + c.id + '" aria-label="One more ' + esc(c.name) + '">+</button></div>';
+    }).join('') : '<p style="margin:0;color:#8A2A14">No containers set up yet. Add them in Menu &amp; prices.</p>';
+    ocSum(); $('oc-sheet').hidden = false;
+  }
+  function ocWant() { return CONT.map(function (c) { var q = $('oc-list').querySelector('[data-ocq="' + c.id + '"]'); return { container_id: c.id, qty: q ? Number(q.textContent) : 0, price: c.price }; }).filter(function (x) { return x.qty > 0; }); }
+  function ocSum() {
+    var sum = ocWant().reduce(function (t, x) { return t + x.qty * x.price; }, 0);
+    $('oc-sum').textContent = T.peso(sum);
+    $('oc-pay').textContent = !ocOrder ? '' : ocOrder.payment_status === 'paid' ? 'This order is already paid — the extra shows as “COLLECT” on the order for the counter or rider.' : 'The customer’s total updates when you save.';
+  }
+  if ($('oc-sheet')) {
+    $('oc-list').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-oc]'); if (!b) return;
+      var q = $('oc-list').querySelector('[data-ocq="' + b.dataset.id + '"]'); q.textContent = Math.max(0, Math.min(20, Number(q.textContent) + Number(b.dataset.oc))); ocSum();
+    });
+    $('oc-x').addEventListener('click', function () { $('oc-sheet').hidden = true; });
+    $('oc-save').addEventListener('click', function () {
+      var b = this; b.disabled = true; $('oc-res').textContent = 'Saving…';
+      api('order_containers', { order_id: ocOrder.id, lines: ocWant().map(function (x) { return { container_id: x.container_id, qty: x.qty }; }) }).then(function (r) {
+        b.disabled = false;
+        if (r.error) { $('oc-res').style.color = '#8A2A14'; $('oc-res').textContent = r.error; return; }
+        Object.assign(ocOrder, r.order); $("oc-sheet").hidden = true; drawOrders();
+        toast(r.order.container_due ? 'Saved — collect ' + T.peso(r.order.container_due) + ' for containers.' : 'Saved. New total ' + T.peso(r.order.total) + '.');
+      }).catch(function () { b.disabled = false; $('oc-res').textContent = 'No connection. Please try again.'; });
+    });
+  }
+
   /* ---------- menu & prices ---------- */
   var CATS = ['Coffee', 'Non-Coffee', 'Seasonal', 'Freeze', 'Refreshers', 'Food', 'Pasta', 'Desserts', 'Pastries'];
   function loadProducts() {
-    sb.from('products').select('*').order('sort').then(function (r) { if (r.error) return toast(r.error.message, true); products = r.data; drawProducts(); });
+    sb.from('products').select('*').order('sort').then(function (r) { if (r.error) return toast(r.error.message, true); products = r.data; drawProducts(); ctDraw(); });
   }
   function drawProducts() {
     var box = $('products'); box.innerHTML = '';
@@ -280,6 +372,7 @@
       '<div class="grid2"><div class="field"><label>Badge (optional, e.g. SIGNATURE)</label><input class="f-tag" maxlength="30" value="' + esc(p.tag) + '"></div>' +
       '<div class="field"><label>Flavors (comma-separated, optional)</label><input class="f-flav" value="' + esc((p.flavors || []).join(', ')) + '"></div></div>' +
       '<div class="field"><label>Coffee bean choices (comma-separated, optional — e.g. Arabica, Robusta)</label><input class="f-beans" value="' + esc((p.beans || []).join(', ')) + '"></div>' +
+      '<div class="field"><label>📦 Take-out &amp; delivery containers (added automatically, per item)</label><div class="pconts" style="display:flex;flex-direction:column;gap:6px"></div><button type="button" class="abtn ghost addcont" style="align-self:flex-start">+ ADD CONTAINER</button></div>' +
       '<div class="field"><label>Sizes &amp; prices (₱)</label><div class="sizes"></div><button type="button" class="abtn ghost addsize" style="align-self:flex-start">+ ADD SIZE</button></div>' +
       '<div class="grid2"><div class="field"><label>Menu order (lower shows first)</label><input class="f-sort" type="number" value="' + (p.sort || 0) + '"></div>' +
       '<label style="display:flex;align-items:center;gap:10px;padding-top:24px"><input type="checkbox" class="f-freeze"' + (p.is_freeze ? ' checked' : '') + '> Offer “coffee-based +₱80”</label></div>' +
@@ -293,6 +386,15 @@
       sizes.appendChild(r);
     }
     (p.sizes || []).forEach(sizeRow);
+    var pconts = el.querySelector('.pconts');
+    function contRow(c) {
+      var r = document.createElement('div'); r.className = 'srow';
+      r.innerHTML = '<select class="c-id" aria-label="Container">' + (CONT.length ? '' : '<option value="">Add containers below first</option>') + CONT.map(function (k) { return '<option value="' + k.id + '"' + (k.id === Number(c.id) ? ' selected' : '') + '>' + esc(k.name) + ' — ' + T.peso(k.price) + (k.active ? '' : ' (not in use)') + '</option>'; }).join('') + '</select><input class="c-qty" type="number" min="1" max="5" step="1" value="' + (c.qty || 1) + '" aria-label="How many per item"><button type="button" class="abtn ghost" aria-label="Remove container">✕</button>';
+      r.querySelector('button').addEventListener('click', function () { r.remove(); });
+      pconts.appendChild(r);
+    }
+    (p.containers || []).forEach(contRow);
+    el.querySelector('.addcont').addEventListener('click', function () { if (pconts.children.length >= 4) return toast('Up to 4 containers per item.', true); contRow({ id: CONT[0] && CONT[0].id, qty: 1 }); });
     el.querySelector('.addsize').addEventListener('click', function () { sizeRow({ label: (p.sizes || []).length ? '' : 'Regular' }); });
     el.querySelector('.avail').addEventListener('change', function () {
       var v = this.checked, lab = this.nextElementSibling;
@@ -312,6 +414,7 @@
       if (bad) return toast('Every size needs a label and a price above ₱0.', true);
       var fl = el.querySelector('.f-flav').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
       var patch = { name: el.querySelector('.f-name').value.trim(), category: el.querySelector('.f-cat').value, description: el.querySelector('.f-desc').value.trim(), tag: el.querySelector('.f-tag').value.trim().toUpperCase(), flavors: fl.length ? fl : null, beans: (function () { var bb = el.querySelector('.f-beans').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 4); return bb.length ? bb : null; })(), sizes: sz, sort: parseInt(el.querySelector('.f-sort').value, 10) || 0, is_freeze: el.querySelector('.f-freeze').checked };
+      patch.containers = Array.prototype.map.call(pconts.children, function (r) { return { id: Number(r.querySelector('.c-id').value), qty: Math.max(1, Math.min(5, parseInt(r.querySelector('.c-qty').value, 10) || 1)) }; }).filter(function (c) { return c.id > 0; });
       if (!patch.name) return toast('Name can’t be empty.', true);
       sb.from('products').update(patch).eq('id', p.id).select().single().then(function (r) {
         if (r.error) return toast(r.error.message, true);

@@ -169,6 +169,19 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     </div>
   </div>
 
+  <div id="oc-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="oc-h" style="position:fixed;inset:0;z-index:90;background:rgba(16,32,10,.55);display:flex;align-items:center;justify-content:center;padding:16px">
+    <div class="card" style="max-width:520px;width:100%;max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:12px">
+      <h2 id="oc-h" style="font-size:24px">📦 Containers for <span id="oc-ref"></span></h2>
+      <p id="oc-auto" style="font-size:14px;color:#4A3B2C;margin:0"></p>
+      <p style="font-size:14px;color:#4A3B2C;margin:0">Add extra containers the customer asked for (or the order needed). They show on the customer’s order with photo and price.</p>
+      <div id="oc-list" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div style="display:flex;justify-content:space-between;font-weight:800"><span>Extra containers</span><span id="oc-sum">₱0</span></div>
+      <p id="oc-pay" style="font-size:14px;margin:0;font-weight:700;color:#7A4A12"></p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="abtn primary" type="button" id="oc-save">SAVE</button><button class="abtn ghost" type="button" id="oc-x">CLOSE</button></div>
+      <p id="oc-res" aria-live="polite" style="font-weight:700;margin:0"></p>
+    </div>
+  </div>
+
   <main class="wrap" style="padding-top:28px;padding-bottom:80px">
 
     <!-- Orders -->
@@ -432,6 +445,22 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
       <p style="color:#6B5A45;font-size:14px">Changes show on the website right away. Use the <strong>On menu / Sold out</strong> switch for items that run out today. Items without a price show “Price coming soon” and can’t be ordered online.</p>
       <div id="products" style="display:flex;flex-direction:column;gap:10px"></div>
+      <section class="card" id="ct-box" style="display:flex;flex-direction:column;gap:12px" aria-labelledby="ct-h">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><h3 id="ct-h" style="font-size:22px;margin-right:auto">📦 Take-out &amp; delivery containers</h3><button class="btn" id="ct-new" type="button">+ ADD CONTAINER</button></div>
+        <p style="color:#6B5A45;font-size:14px;margin:0">Add each container with a photo and price. Then open a menu item above and choose the containers it goes out in. Customers see them — photo, name and price — on every <strong>take-out and delivery</strong> order, added automatically. Dine-in never pays for containers.</p>
+        <form id="ct-form" hidden style="display:flex;flex-direction:column;gap:10px;border:1px dashed #CDBF9F;border-radius:16px;padding:14px">
+          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+            <img id="ct-img" alt="" style="width:84px;height:84px;object-fit:cover;border-radius:14px;background:#EFE6D3">
+            <label class="abtn ghost" style="cursor:pointer">📷 PHOTO<input id="ct-file" type="file" accept="image/*" hidden></label>
+          </div>
+          <div class="grid2"><div class="field"><label for="ct-name">Name</label><input id="ct-name" maxlength="60" placeholder="e.g. Pasta box with lid" required></div>
+          <div class="field"><label for="ct-price">Price (₱)</label><input id="ct-price" type="number" min="0" max="500" step="1" required></div></div>
+          <div class="grid2"><div class="field"><label for="ct-note">Short note (optional)</label><input id="ct-note" maxlength="80" placeholder="e.g. Microwave-safe, eco paper"></div>
+          <label style="display:flex;align-items:center;gap:10px;padding-top:24px"><input type="checkbox" id="ct-active" checked> In use</label></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="abtn primary" type="submit">SAVE CONTAINER</button><button class="abtn ghost" type="button" id="ct-cancel">CANCEL</button><button class="abtn ghost" type="button" id="ct-del" style="margin-left:auto;color:#8A2A14" hidden>DELETE</button></div>
+        </form>
+        <div id="ct-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px"></div>
+      </section>
     </section>
 
     <!-- Store settings -->
@@ -680,6 +709,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612152100"></script>
+<script src="assets/admin.js?v=202612161500"></script>
 </body>
 </html>

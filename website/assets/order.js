@@ -17,7 +17,9 @@
     $('o-test').hidden = !o.is_test;
     var isD = o.order_type === 'delivery';
     $('o-type').textContent = o.order_type === 'dine_in' ? 'Dine-in' + (o.table_no ? ' · Table ' + o.table_no : '') : isD ? 'Delivery' + (o.delivery && o.delivery.fee ? ' · fee ' + T.peso(o.delivery.fee) : '') : 'Take-out';
+    var CTM = T.SUPABASE_URL + '/storage/v1/object/public/site-media/';
     $('o-items').innerHTML = (o.items || []).map(function (l) {
+      if (l.kind === 'container') return '<div style="display: flex; align-items: center; gap: 10px; padding: 6px 0">' + (l.img ? '<img src="' + CTM + esc(l.img) + '" alt="" style="width: 40px; height: 40px; border-radius: 10px; object-fit: cover; flex: none; background: #EFE6D3">' : '<span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 10px; flex: none; background: #EFE6D3; display: grid; place-items: center">📦</span>') + '<span style="flex: 1">' + l.qty + ' × ' + esc(l.name) + '<br><span style="font-size: 13px; color: #6B5A45">' + T.peso(l.unit) + ' each · ' + (l.source === 'team' ? 'added by our team' : 'container' + (l.for && l.for.length ? ' for ' + esc(l.for.join(', ')) : '')) + '</span></span><span style="font-weight: 700">' + T.peso(l.total) + '</span></div>';
       var meta = [l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · ');
       return '<div style="display: flex; justify-content: space-between; gap: 12px; padding: 6px 0"><span>' + l.qty + ' × ' + esc(l.name) + (meta ? '<br><span style="font-size: 13px; color: #6B5A45">' + esc(meta) + '</span>' : '') + '</span><span style="font-weight: 700">' + T.peso(l.total) + '</span></div>';
     }).join('');

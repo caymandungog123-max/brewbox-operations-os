@@ -149,6 +149,36 @@ Deno.serve(async (req) => {
       }) });
     }
 
+    /* ---------- team adds (or removes) extra take-out containers on an open order ---------- */
+    if (b.action === "order_containers") {
+      const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
+      if (!canWork) return json(req, { error: "You don’t have access to orders." }, 403);
+      const { data: o } = await db.from("orders").select("id, ref, status, payment_status, items, subtotal, delivery_fee, total, container_fee").eq("id", String(b.order_id || "")).maybeSingle();
+      if (!o) return json(req, { error: "Order not found." }, 404);
+      if (["completed", "cancelled"].includes(o.status)) return json(req, { error: "This order is already " + o.status + "." }, 409);
+      if (o.payment_status === "pending") return json(req, { error: "The customer is paying online right now. Add containers after the payment finishes." }, 409);
+      if (o.payment_status === "refunded") return json(req, { error: "This order was refunded." }, 409);
+      const want = new Map<number, number>();
+      for (const l of Array.isArray(b.lines) ? b.lines.slice(0, 10) : []) {
+        const cid = Number(l?.container_id), q = Math.max(0, Math.min(20, parseInt(l?.qty) || 0));
+        if (Number.isInteger(cid) && q) want.set(cid, (want.get(cid) || 0) + q);
+      }
+      const { data: cons } = want.size ? await db.from("containers").select("id,name,price,image_path").in("id", [...want.keys()]).eq("active", true) : { data: [] as any[] };
+      const kept = (Array.isArray(o.items) ? o.items : []).filter((l: any) => !(l?.kind === "container" && l?.source === "team"));
+      const by = meRow.name || "Team";
+      const added = (cons || []).map((c: any) => ({ kind: "container", id: "container-" + c.id, container_id: c.id, name: c.name, img: c.image_path, qty: want.get(c.id)!, unit: c.price, total: c.price * want.get(c.id)!, source: "team", by }));
+      const items = [...kept, ...added];
+      const container_fee = items.filter((l: any) => l?.kind === "container").reduce((t: number, l: any) => t + (Number(l.total) || 0), 0);
+      const full = (Number(o.subtotal) || 0) + (Number(o.delivery_fee) || 0) + container_fee;
+      // Not paid yet: the new total is what the customer pays. Already paid: keep the paid total and show the balance to collect.
+      const upd: Record<string, unknown> = o.payment_status === "paid"
+        ? { items, container_fee, container_due: Math.max(0, full - o.total) }
+        : { items, container_fee, total: full, container_due: 0 };
+      const { data: u, error } = await db.from("orders").update(upd).eq("id", o.id).select("id, ref, items, total, container_fee, container_due, payment_status").single();
+      if (error) return json(req, { error: error.message }, 400);
+      return json(req, { ok: true, order: u });
+    }
+
     /* ---------- ring a rider's phone (the store is calling in the app) ---------- */
     if (b.action === "ring_rider") {
       const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));

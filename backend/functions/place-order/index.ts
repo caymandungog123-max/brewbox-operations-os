@@ -155,7 +155,30 @@ Deno.serve(async (req) => {
     if (order_type === "delivery" && st.delivery_min_order && subtotal < st.delivery_min_order) return json(req, { error: `Delivery needs a minimum order of ₱${st.delivery_min_order}.`, fields: { order_type: `Minimum order for delivery is ₱${st.delivery_min_order}.` } }, 422);
     // The fee always comes from Store settings; if it changed while the customer was checking out, ask them to look again.
     if (order_type === "delivery" && b.delivery_fee != null && Number(b.delivery_fee) !== delivery_fee) return json(req, { error: `The delivery fee is now ₱${delivery_fee}. Please check your total and place the order again.` }, 409);
-    const total = subtotal + delivery_fee;
+    // Take-out & delivery: each item's containers, priced from the back-office list (never from the browser)
+    let container_fee = 0;
+    if (order_type === "take_out" || order_type === "delivery") {
+      const need = new Map<number, { qty: number; for: string[] }>();
+      for (const it of lines) {
+        const p: any = byId.get(it.id);
+        for (const c of Array.isArray(p?.containers) ? p.containers : []) {
+          const cid = Number(c?.id), q = Math.max(0, Math.min(5, parseInt(c?.qty) || 0));
+          if (!Number.isInteger(cid) || !q) continue;
+          const e = need.get(cid) || { qty: 0, for: [] as string[] };
+          e.qty += q * it.qty; if (!e.for.includes(it.name)) e.for.push(it.name); need.set(cid, e);
+        }
+      }
+      if (need.size) {
+        const { data: cons } = await db.from("containers").select("id,name,price,image_path").in("id", [...need.keys()]).eq("active", true);
+        for (const c of cons || []) {
+          const e = need.get(c.id)!; const tot = c.price * e.qty;
+          container_fee += tot;
+          lines.push({ kind: "container", id: "container-" + c.id, container_id: c.id, name: c.name, img: c.image_path, for: e.for.slice(0, 6), qty: e.qty, unit: c.price, total: tot, source: "auto" });
+        }
+      }
+    }
+    if (b.container_fee != null && Number(b.container_fee) !== container_fee) return json(req, { error: `Containers for take-out/delivery now come to ₱${container_fee}. Please check your total and place the order again.` }, 409);
+    const total = subtotal + delivery_fee + container_fee;
     if (payment === "wallet") { // the balance must cover the whole order
       const { data: w } = await db.rpc("wallet_api", { p: { action: "status", token: String(b.member) } });
       if (!w || w.error) return json(req, { error: "Sign in to pay with your TBB Wallet.", fields: { payment: "Sign in to use your wallet." } }, 401);
@@ -180,7 +203,7 @@ Deno.serve(async (req) => {
     if (!customer_id) { const { data: m } = await db.from("customers").select("id").eq("phone", p09).maybeSingle(); customer_id = m?.id ?? null; }
     const ref = "TBB-" + manilaYmd() + "-" + rand(4);
     const { data: order, error: oe } = await db.from("orders").insert({
-      ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total, delivery_address, delivery_landmark, delivery_fee, cash_tendered,
+      ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total, container_fee, delivery_address, delivery_landmark, delivery_fee, cash_tendered,
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
       payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" || payment === "wallet" ? null : payment === "gcash" ? "xendit" : payment === "hitpay" ? "hitpay" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
       ...(payment === "qr" ? { paid_with: "qrph", pay_ref: pay_ref || null } : {}),

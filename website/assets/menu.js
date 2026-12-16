@@ -172,6 +172,8 @@
     cur = { p: p, size: 0, flavor: 0, bean: 0, coffee: false, qty: 1 };
     $('d-name').textContent = p.name; $('d-desc').textContent = p.description || '';
     var tg = $('d-tag'); tg.textContent = p.tag || ''; tg.hidden = !p.tag;
+    var dc = $('d-cont'), cl = ctOf(p); dc.hidden = !cl.length;
+    dc.innerHTML = cl.length ? '<strong style="font-size: 12px; letter-spacing: .1em; color: #3F6421">FOR PICK UP &amp; DELIVERY</strong>' + cl.map(function (x) { return '<div style="display: flex; align-items: center; gap: 10px">' + ctImg(x.c, 40) + '<span style="flex: 1">' + (x.qty > 1 ? x.qty + ' × ' : '') + esc(x.c.name) + (x.c.note ? '<br><span style="color: #6B5A45">' + esc(x.c.note) + '</span>' : '') + '</span><b>+' + peso(x.c.price * x.qty) + '</b></div>'; }).join('') + '<span style="color: #6B5A45">Added at checkout for pick up or delivery. Free for dine-in.</span>' : '';
     var can = priced(p) && p.available && S.ordering_open;
     $('d-sizes-wrap').hidden = !priced(p);
     $('d-soon').hidden = priced(p);
@@ -246,6 +248,18 @@
   }
 
   /* ---------- checkout ---------- */
+  /* Take-out & delivery containers: shown with photo, name and price; the server prices them the same way */
+  var CT = [], CTMEDIA = T.SUPABASE_URL + '/storage/v1/object/public/site-media/';
+  function ctOf(p) { return (Array.isArray(p && p.containers) ? p.containers : []).map(function (x) { var c = CT.filter(function (k) { return k.id === Number(x.id); })[0]; return c ? { c: c, qty: Math.max(1, Math.min(5, parseInt(x.qty, 10) || 1)) } : null; }).filter(Boolean); }
+  function contLines() {
+    if (otype !== 'take_out' && otype !== 'delivery') return [];
+    var by = {}, out = [];
+    cart.forEach(function (it) { var L = lineInfo(it); if (!L) return; ctOf(L.p).forEach(function (x) { var e = by[x.c.id]; if (!e) { e = by[x.c.id] = { c: x.c, qty: 0, for: [] }; out.push(e); } e.qty += x.qty * it.qty; if (e.for.indexOf(L.p.name) < 0) e.for.push(L.p.name); }); });
+    out.forEach(function (e) { e.total = e.qty * e.c.price; });
+    return out;
+  }
+  function cfee() { return contLines().reduce(function (t, e) { return t + e.total; }, 0); }
+  function ctImg(c, w) { return c.image_path ? '<img src="' + CTMEDIA + esc(c.image_path) + '" alt="" style="width: ' + w + 'px; height: ' + w + 'px; border-radius: 10px; object-fit: cover; flex: none; background: #EFE6D3">' : '<span aria-hidden="true" style="width: ' + w + 'px; height: ' + w + 'px; border-radius: 10px; flex: none; background: #EFE6D3; display: grid; place-items: center">📦</span>'; }
   var co = $('checkout'), otype = null;
   function setType(t) {
     otype = t; $('ot-dine').setAttribute('aria-checked', String(t === 'dine_in')); $('ot-take').setAttribute('aria-checked', String(t === 'take_out')); $('ot-deliv').setAttribute('aria-checked', String(t === 'delivery'));
@@ -347,7 +361,7 @@
     if (k == null) { el.innerHTML = 'Pin your spot to see your delivery fee.'; return; }
     if (tooFar()) { el.innerHTML = '<b style="color:#A12B1F">About ' + k + ' km away — we deliver within ' + S.delivery_max_km + ' km of the store.</b>'; err('delivery_pin', 'This spot is outside our delivery area.'); return; }
     var f = fareFor(k); err('delivery_pin', '');
-    el.innerHTML = '<span>About <b>' + k + ' km</b> from the store</span><span class="pin-fee">Delivery fee <b>' + (f ? peso(f) : 'Free') + '</b></span>';
+    el.innerHTML = '<span>About <b>' + k + ' km</b> from the store</span><span class="pin-fee">Delivery fee <b>' + (f - cf ? peso(f - cf) : 'Free') + '</b></span>';
   }
   function setPin(lat, lng, acc, byHand) {
     pin = { lat: lat, lng: lng, acc: acc == null ? null : Math.round(acc) };
@@ -413,7 +427,9 @@
   function summary() {
     var t = drawCart();
     var sum = cart.map(function (c) { var L = lineInfo(c); return '<div style="display: flex; justify-content: space-between; gap: 10px"><span>' + c.qty + ' × ' + esc(L.p.name) + ' <span style="color: #6B5A45">' + esc(L.meta) + '</span></span><span style="font-weight: 700">' + peso(L.total) + '</span></div>'; }).join('');
-    var f = fee();
+    var f = fee(), cls = contLines(), cf = cfee();
+    if (cls.length) sum += '<div style="border-top: 1px dashed #CDBF9F; margin-top: 4px; padding-top: 8px; display: flex; flex-direction: column; gap: 6px"><strong style="font-size: 12px; letter-spacing: .1em; color: #3F6421">📦 CONTAINERS FOR ' + (otype === 'delivery' ? 'DELIVERY' : 'PICK UP') + '</strong>' + cls.map(function (e) { return '<div style="display: flex; align-items: center; gap: 10px">' + ctImg(e.c, 36) + '<span style="flex: 1; min-width: 0">' + e.qty + ' × ' + esc(e.c.name) + ' <span style="color: #6B5A45">' + peso(e.c.price) + ' each · for ' + esc(e.for.join(', ')) + '</span></span><span style="font-weight: 700">' + peso(e.total) + '</span></div>'; }).join('') + '</div>';
+    f += cf;
     $('co-summary').innerHTML = sum + (otype === 'delivery' ? '<div style="display: flex; justify-content: space-between; gap: 10px"><span style="display: inline-flex; align-items: center; gap: 7px"><i class="moto-ico" aria-hidden="true"></i>Delivery fee' + (ZONES.length ? (zoneSel() ? ' · ' + esc(zoneSel().name) : '') : pinKm() != null ? ' · ' + pinKm() + ' km' : '') + '</span><span style="font-weight: 700">' + ((ZONES.length ? zoneSel() : pin) ? (f ? peso(f) : 'Free') : ZONES.length ? 'Tap your barangay' : 'Pin your spot') + '</span></div>' : '') +
       '<div style="display: flex; justify-content: space-between; border-top: 1px solid #CDBF9F; padding-top: 8px; margin-top: 4px; font-size: 17px; font-weight: 700"><span>Total</span><span>' + peso(t.total + f) + '</span></div>';
     $('qr-total').textContent = peso(t.total + f);
@@ -491,7 +507,7 @@
   function drawCash() {
     var el = document.querySelector('input[name="pay"]:checked'), on = !!el && el.value === 'cash' && otype !== 'dine_in';
     $('cash-wrap').hidden = !on; if (!on) { cashFor = null; return; }
-    var tot = drawCart().total + fee(), bills = [100, 200, 500, 1000].filter(function (n) { return n > tot; }).slice(0, 3);
+    var tot = drawCart().total + fee() + cfee(), bills = [100, 200, 500, 1000].filter(function (n) { return n > tot; }).slice(0, 3);
     if (bills.length < 3) bills.push(Math.ceil((tot + 1) / 1000) * 1000);
     var opts = [['exact', 'Exact ' + peso(tot)]].concat(bills.filter(function (n, i, a) { return a.indexOf(n) === i; }).map(function (n) { return [String(n), peso(n)]; })).concat([['other', 'Other']]);
     if (!opts.some(function (o) { return o[0] === cashPick; })) cashPick = 'exact';
@@ -513,7 +529,7 @@
     if (!t) { row.hidden = true; return; }
     T.post('member', { action: 'wallet_status', token: t }).then(function (w) {
       WAL = w && !w.error ? w : null;
-      var bal = WAL ? Number(WAL.balance) || 0 : 0, tot = drawCart().total + fee();
+      var bal = WAL ? Number(WAL.balance) || 0 : 0, tot = drawCart().total + fee() + cfee();
       row.hidden = !bal;
       var inp = row.querySelector('input'); inp.disabled = bal < tot;
       $('pay-wallet-sub').textContent = bal >= tot ? 'Balance ' + peso(bal) + ' · pay instantly' : 'Balance ' + peso(bal) + ' — not enough for ' + peso(tot) + ' (top up in Rewards)';
@@ -526,7 +542,7 @@
     $('qr-box').hidden = v !== 'qr';
     $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr' || v === 'hitpay' || otype === 'delivery');
     if (S.accept_online || TEST) $('pay-online-note').hidden = v !== 'online';
-    var tot = drawCart().total + fee(), btn = $('co-submit');
+    var tot = drawCart().total + fee() + cfee(), btn = $('co-submit');
     if (!busy) btn.textContent = v === 'wallet' ? 'PAY ' + peso(tot) + ' FROM WALLET' : v === 'hitpay' ? 'PAY ' + peso(tot) + ' SECURELY' : v === 'online' ? 'PAY ' + peso(tot) + ' WITH MAYA' : v === 'gcash' ? 'PAY ' + peso(tot) + ' WITH GCASH' : 'PLACE ORDER';
   }
   document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') showQr(); });
@@ -585,7 +601,7 @@
     } else err('delivery_address', '');
     err('payment', payEl ? '' : 'Choose how you’ll pay.'); if (!payEl) ok = false;
     if (acctNeeded() && !acctOk()) { gate(); $('acct-gate').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    if (payEl && payEl.value === 'cash' && otype !== 'dine_in' && cashFor && cashFor < drawCart().total + fee()) { err('payment', 'The cash you’ll pay with is less than your total.'); ok = false; }
+    if (payEl && payEl.value === 'cash' && otype !== 'dine_in' && cashFor && cashFor < drawCart().total + fee() + cfee()) { err('payment', 'The cash you’ll pay with is less than your total.'); ok = false; }
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
     if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef) || !!qrShot; err('pay_ref', rOk ? '' : 'Upload your receipt screenshot, or type the reference number.'); if (!rOk) ok = false; } else err('pay_ref', ''); /* either one is enough */
     var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr' || payEl.value === 'hitpay');
@@ -598,7 +614,7 @@
     T.post('place-order', {
       name: name, phone: phone, order_type: otype, table_no: $('co-table').value.trim(), notes: $('co-notes').value.trim(),
       delivery_address: otype === 'delivery' ? addr : undefined, delivery_landmark: otype === 'delivery' ? lm : undefined, zone: otype === 'delivery' && zoneSel() ? zoneSel().id : undefined, delivery_fee: otype === 'delivery' ? fee() : undefined, drop: otype === 'delivery' && pin ? pin : undefined,
-      delivery_consent: otype === 'delivery' && $('dc-terms').checked ? DTERMS : undefined, share_location: otype === 'delivery' && $('dc-loc').checked, cust_loc: otype === 'delivery' && $('dc-loc').checked ? custLoc : undefined,
+      container_fee: cfee(), delivery_consent: otype === 'delivery' && $('dc-terms').checked ? DTERMS : undefined, share_location: otype === 'delivery' && $('dc-loc').checked, cust_loc: otype === 'delivery' && $('dc-loc').checked ? custLoc : undefined,
       payment: payEl.value, pay_ref: payEl.value === 'qr' && payRef ? payRef : undefined, pay_proof: payEl.value === 'qr' && qrShot ? qrShot : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, bean: c.bean, coffee: c.coffee, qty: c.qty }; }), cash_tendered: payEl.value === 'cash' && cashFor ? cashFor : undefined
     }).then(function (r) {
       if (r.redirectUrl || r.next) {
@@ -633,6 +649,7 @@
     return Promise.all([
       T.rest('products?select=*&order=sort.asc').then(function (rows) { if (Array.isArray(rows) && rows.length) P = rows; }),
       T.rest('store_settings?select=*&id=eq.1').then(function (rows) { if (rows && rows[0]) S = rows[0]; }),
+      T.rest('containers?select=id,name,price,image_path,note&active=eq.true&order=sort.asc').then(function (rows) { CT = Array.isArray(rows) ? rows : []; }).catch(function () { CT = []; }),
       T.rest('delivery_zones?select=id,name,fee,lat,lng,radius_km,samples&active=eq.true&order=sort.asc,fee.asc').then(function (rows) { ZONES = Array.isArray(rows) ? rows : []; if (!co.hidden && otype === 'delivery') { drawZones(); autoZone(); summary(); } }).catch(function () { ZONES = []; })
     ]).catch(function (e) { console.warn('Live menu unavailable, showing saved menu', e); })
       .then(function () { applySettings(); render(); drawCart(); });
