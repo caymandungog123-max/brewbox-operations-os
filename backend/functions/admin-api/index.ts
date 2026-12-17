@@ -96,13 +96,35 @@ Deno.serve(async (req) => {
         if (typeof b.active === "boolean") upd.active = b.active;
         if (b.phone !== undefined) { const ph = cleanPhone(b.phone); if (b.phone && !ph) return json(req, { error: "Enter a valid PH mobile number, e.g. 0917 123 4567." }, 422); upd.phone = ph; }
         if (b.vehicle !== undefined) upd.vehicle = String(b.vehicle || "").trim().slice(0, 60) || null;
-        for (const [k, n] of [["vehicle_model", 60], ["vehicle_color", 30], ["plate_no", 15]] as [string, number][]) if (b[k] !== undefined) upd[k] = String(b[k] || "").trim().slice(0, n) || null;
+        for (const [k, n] of [["vehicle_model", 60], ["vehicle_color", 30], ["plate_no", 15], ["rider_note", 300]] as [string, number][]) if (b[k] !== undefined) upd[k] = String(b[k] || "").trim().slice(0, n) || null;
         if (role === "rider" && !(upd.phone ?? t.phone)) return json(req, { error: "Riders need a mobile number." }, 422);
         if (role === "rider" && b.active === false) {
           const { count } = await db.from("orders").select("id", { count: "exact", head: true }).eq("rider_id", t.user_id).in("status", ["new", "preparing", "ready"]);
           if (count) return json(req, { error: `This rider still has ${count} active deliver${count === 1 ? "y" : "ies"}. Reassign them first.` }, 409);
         }
         const { error } = await db.from("admins").update(upd).eq("user_id", t.user_id);
+        if (error) throw error;
+        return json(req, { ok: true });
+      }
+
+      if (b.action === "team_photo") { // the owner uploads a rider's profile photo (shown to customers on their delivery)
+        const t = await target(String(b.user_id));
+        if (t.role !== "rider") return json(req, { error: "Photos are for riders." }, 422);
+        const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.image || ""));
+        if (!m) return json(req, { error: "Please choose a JPG, PNG or WebP photo." }, 422);
+        const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+        if (bytes.length > 2 * 1024 * 1024) return json(req, { error: "That photo is too big. Please use one under 2 MB." }, 413);
+        const ext = m[1] === "image/png" ? "png" : m[1] === "image/webp" ? "webp" : "jpg";
+        const path = `riders/${t.user_id}/${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}.${ext}`;
+        const up = await db.storage.from("rider-photos").upload(path, bytes, { contentType: m[1], upsert: false });
+        if (up.error) throw up.error;
+        if (t.photo_path) await db.storage.from("rider-photos").remove([t.photo_path]);
+        await db.from("admins").update({ photo_path: path }).eq("user_id", t.user_id);
+        return json(req, { ok: true, photo: `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/rider-photos/${path}` });
+      }
+
+      if (b.action === "team_review_hide") { // hide (or show again) one customer comment about a rider; the stars still count
+        const { error } = await db.from("delivery_ratings").update({ hidden: b.hidden !== false }).eq("order_id", String(b.order_id || ""));
         if (error) throw error;
         return json(req, { ok: true });
       }
@@ -132,7 +154,7 @@ Deno.serve(async (req) => {
     if (b.action === "riders") {
       const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
       if (!canWork) return json(req, { error: "You don’t have access to orders." }, 403);
-      const { data: rs } = await db.from("admins").select("user_id, name, phone, vehicle, active, last_seen_at, on_duty, duty_at, duty_lat, duty_lng, call_key, vehicle_model, vehicle_color, plate_no, photo_path").eq("role", "rider").order("name");
+      const { data: rs } = await db.from("admins").select("user_id, name, phone, vehicle, active, last_seen_at, on_duty, duty_at, duty_lat, duty_lng, call_key, vehicle_model, vehicle_color, plate_no, photo_path, rider_note, created_at").eq("role", "rider").order("name");
       const { data: rates } = (rs || []).length ? await db.from("delivery_ratings").select("rider_id, stars").in("rider_id", (rs || []).map((r: any) => r.user_id)).limit(5000) : { data: [] };
       const { data: st } = await db.from("store_settings").select("store_lat, store_lng").limit(1).maybeSingle();
       const ids = (rs || []).map((r: any) => r.user_id);
@@ -144,6 +166,7 @@ Deno.serve(async (req) => {
         return { id: r.user_id, name: r.name, phone: r.phone, vehicle: r.vehicle, active: r.active !== false, deliveries: mine.length, on_the_way: mine.filter((x: any) => x.out_at).length, refs: mine.map((x: any) => x.ref), last_location_at: last,
           on_duty: !!r.on_duty && !!r.duty_at && Date.parse(r.duty_at) > Date.now() - 15 * 60e3, duty_at: r.duty_at, call_key: r.active !== false ? r.call_key : null,
           from_store_m: r.on_duty && r.duty_lat != null && st?.store_lat != null ? Math.round(metres(r.duty_lat, r.duty_lng, st.store_lat, st.store_lng)) : null,
+          note: isOwner ? r.rider_note : undefined, since: r.created_at,
           model: r.vehicle_model, color: r.vehicle_color, plate: r.plate_no, photo: r.photo_path ? `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/rider-photos/${r.photo_path}` : null,
           ...(() => { const mine2 = (rates || []).filter((x: any) => x.rider_id === r.user_id); return { ratings: mine2.length, rating: mine2.length ? Math.round(mine2.reduce((t: number, x: any) => t + x.stars, 0) / mine2.length * 10) / 10 : null }; })() };
       }) });

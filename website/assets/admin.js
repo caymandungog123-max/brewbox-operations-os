@@ -615,6 +615,8 @@
         .then(function (r) { return r.json(); });
     });
   }
+  // shared with assets/rider-kpi.js (Rider performance)
+  window.TBBAdmin = { sb: sb, api: api, esc: esc, toast: toast, can: can, isOwner: isOwner, riders: function () { return riders; }, reloadRiders: function () { return loadRiders(true) || Promise.resolve(); } };
   function drawPayment(d) {
     if (d.error) return toast(d.error, true);
     var prod = d.env === 'production';
@@ -1776,7 +1778,7 @@
       if (!$('t-delivery').hidden) dMapDraw();
     }).subscribe();
   }
-  function dLoad() { loadRiders(true); loadTracks().then(dDraw); dWatch(); }
+  function dLoad() { loadRiders(true); loadTracks().then(dDraw); dWatch(); if (window.TBBRiderKpi) TBBRiderKpi.load(); }
   function dDraw() {
     var ds = orders.filter(function (o) { return o.order_type === 'delivery' && !o.archived_at; });
     var act = ds.filter(function (o) { return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && !o.delivered_at && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1; });

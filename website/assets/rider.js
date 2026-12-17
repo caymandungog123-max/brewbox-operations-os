@@ -155,7 +155,8 @@
     if (!o.out_at) act = (o.status === 'ready' ? '<button class="btn b-main" data-act="start" style="width:100%">🛵 PICKED UP · START DELIVERY</button>' : '<div class="banner b-warn">Wait for the store to mark this order ready, then pick it up.</div>') +
       '<button class="btn b-soft" data-act="decline" style="width:100%;min-height:44px">✕ I CAN’T TAKE THIS ONE</button>';
     else {
-      act = (o.arrived_at ? '' : '<button class="btn b-line" data-act="arrived" style="width:100%">📍 I’VE ARRIVED</button>') +
+      act = (o.arrive_by && !o.arrived_at ? '<div class="banner b-info">⏱ Arrive by <strong>' + new Date(o.arrive_by).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '</strong> · the promised time for this trip. Tap I’VE ARRIVED the moment you reach the customer.</div>' : '') +
+        (o.arrived_at ? '' : '<button class="btn b-line" data-act="arrived" style="width:100%">📍 I’VE ARRIVED</button>') +
         (o.collect ? '<label style="display:flex;gap:10px;align-items:center;font-weight:700;padding:6px 2px"><input type="checkbox" id="cod-' + esc(o.ref) + '" style="width:24px;height:24px;accent-color:#3F8A2C"> I collected ' + peso(o.collect) + ' cash</label>' : '') +
         '<button class="btn b-ok" data-act="delivered" style="width:100%">✓ DELIVERED</button>';
     }

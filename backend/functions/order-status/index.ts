@@ -165,8 +165,14 @@ Deno.serve(async (req) => {
         const { data: r } = await db.from("admins").select("name, phone, vehicle, vehicle_model, vehicle_color, plate_no, photo_path").eq("user_id", full.rider_id).maybeSingle();
         const { data: rs } = await db.from("delivery_ratings").select("stars").eq("rider_id", full.rider_id).limit(1000);
         const n = (rs || []).length, avg = n ? Math.round((rs || []).reduce((t: number, x: any) => t + x.stars, 0) / n * 10) / 10 : null;
+        // a glance of their good work for peace of mind: recent kind words from other customers (4-5 stars, not hidden by the owner,
+        // no names) and how many trips they've made. The on-time KPI itself is never sent to customers.
+        const { data: good } = await db.from("delivery_ratings").select("stars, comment, created_at").eq("rider_id", full.rider_id).eq("hidden", false)
+          .gte("stars", 4).not("comment", "is", null).neq("order_id", full.id).order("created_at", { ascending: false }).limit(3);
+        const { count: trips } = await db.from("orders").select("id", { count: "exact", head: true }).eq("rider_id", full.rider_id).eq("order_type", "delivery").not("delivered_at", "is", null);
         if (r) rider = { name: String(r.name || "Your rider").split(" ")[0], phone: ended ? null : r.phone, vehicle: r.vehicle, model: r.vehicle_model, color: r.vehicle_color, plate: r.plate_no,
-          photo: r.photo_path ? `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/rider-photos/${r.photo_path}` : null, rating: avg, ratings: n };
+          photo: r.photo_path ? `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/rider-photos/${r.photo_path}` : null, rating: avg, ratings: n, trips: trips || 0,
+          reviews: (good || []).filter((g: any) => String(g.comment || "").trim()).map((g: any) => ({ stars: g.stars, comment: g.comment, at: g.created_at })) };
       }
       const { data: myRate } = full.delivered_at ? await db.from("delivery_ratings").select("stars").eq("order_id", full.id).maybeSingle() : { data: null };
       const live = !!(tr && full.rider_id && full.out_at && !ended && tr.rider_lat != null);
