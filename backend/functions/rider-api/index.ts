@@ -1,5 +1,6 @@
 import { admin, json, cors } from "./shared.ts";
 import { pushOrder, vapidKeys } from "./notify.ts";
+import { googleEstimate } from "./eta.ts";
 
 // Rider portal API. Every call needs a signed-in, active rider, and every order action checks the order is assigned to that rider.
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, max);
@@ -75,7 +76,9 @@ Deno.serve(async (req) => {
       const ids = (rows || []).map((o: any) => o.id);
       const { data: tracks } = ids.length ? await db.from("delivery_tracks").select("*").in("order_id", ids) : { data: [] };
       const { data: msgs } = ids.length ? await db.from("order_messages").select("order_id, sender, body, created_at, read_by_store_at, read_by_customer_at").in("order_id", ids).eq("channel", "rider").order("created_at").limit(500) : { data: [] };
+      const { data: kpis } = ids.length ? await db.from("delivery_kpi").select("order_id, out_at, est_sec, grace_sec").in("order_id", ids) : { data: [] };
       const tby = new Map((tracks || []).map((t: any) => [t.order_id, t]));
+      const kby = new Map((kpis || []).map((k: any) => [k.order_id, k]));
       const out = (rows || []).map((o: any) => {
         const t: any = tby.get(o.id) || {}, done = !ACTIVE.includes(o.status) || !!o.delivered_at;
         return {
@@ -85,6 +88,7 @@ Deno.serve(async (req) => {
           collect: o.payment_status === "paid" ? 0 : o.total, cod_collected: o.cod_collected, cash_tendered: o.cash_tendered, accepted: !!o.rider_accepted_at,
           track_key: done ? null : t.track_key, sharing: t.cust_sharing || "none",
           cust: !done && t.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : !done && o.drop_lat != null ? { lat: o.drop_lat, lng: o.drop_lng, acc: o.drop_acc, at: o.created_at, pin: true } : null,
+          arrive_by: (() => { const k: any = kby.get(o.id); return !done && k?.est_sec ? new Date(Date.parse(k.out_at) + (k.est_sec + (k.grace_sec || 0)) * 1000).toISOString() : null; })(), // promised arrival
           drop_km: o.drop_km, batch_of: o.parent_ref || null, batch_no: o.batch_no || null, // a batch goes to the same drop as its first order
           messages: done ? [] : (msgs || []).filter((m: any) => m.order_id === o.id).map((m: any) => ({ from: m.sender, body: m.body, at: m.created_at, unread: m.sender === "customer" && !m.read_by_store_at, seen: m.sender === "rider" && !!m.read_by_customer_at })),
         };
@@ -148,6 +152,7 @@ Deno.serve(async (req) => {
       if (o.out_at) return json(req, { ok: true });
       await db.from("orders").update({ out_at: new Date().toISOString() }).eq("id", o.id);
       await log(o.id, "out_for_delivery");
+      await googleEstimate(db, o.id); // the promised time for this trip (KPI); the store estimate stays if Google can't answer
       // @ts-ignore EdgeRuntime is provided by Supabase
       EdgeRuntime.waitUntil(pushOrder(db, o.id, { title: "🛵 Your order is on the way", body: `${first(me.name)} is bringing ${o.ref} to you. Tap to follow live.`, url: custUrl(o), tag: "out-" + o.ref }).catch((e) => console.error(e)));
       return json(req, { ok: true });

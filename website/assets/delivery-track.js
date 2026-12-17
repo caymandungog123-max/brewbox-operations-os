@@ -156,13 +156,28 @@
     var r2 = d.rider || {};
     var riderOn = !!(r2.name && !d.ended);
     $('dlv-rider').hidden = !riderOn;
-    // rider profile: photo, motorcycle, stars (their KPI)
+    // rider profile: photo, motorcycle, stars
     $('dlv-prof').hidden = !r2.name;
     if (r2.name) {
       if (r2.photo) $('dlv-prof-img').src = r2.photo; $('dlv-prof-img').alt = 'Photo of ' + r2.name;
       $('dlv-prof-name').textContent = r2.name;
       $('dlv-prof-stars').textContent = r2.ratings ? '★'.repeat(Math.round(r2.rating)) + '☆'.repeat(5 - Math.round(r2.rating)) + ' ' + r2.rating.toFixed(1) + ' (' + r2.ratings + ')' : 'New rider';
       $('dlv-prof-moto').textContent = [r2.model || r2.vehicle, r2.color, r2.plate ? 'Plate ' + r2.plate : null].filter(Boolean).join(' · ');
+      if (r2.trips) $('dlv-prof-moto').textContent += ($('dlv-prof-moto').textContent ? ' · ' : '') + r2.trips + ' deliver' + (r2.trips === 1 ? 'y' : 'ies') + ' made';
+    }
+    // what other customers said about this rider (kind words only; the on-time KPI stays in the back office)
+    var revs = (r2.name && r2.reviews) || [];
+    $('dlv-revs').hidden = !revs.length;
+    if (revs.length) {
+      var rv = $('dlv-revs'); rv.textContent = '';
+      var h = document.createElement('div'); h.style.cssText = 'font-size:11px;font-weight:800;letter-spacing:.14em;color:#6B5A45'; h.textContent = 'WHAT CUSTOMERS SAY ABOUT ' + String(r2.name).toUpperCase(); rv.appendChild(h);
+      revs.forEach(function (x) {
+        var q = document.createElement('blockquote'); q.style.cssText = 'margin:0;padding:10px 12px;background:#FBF8F2;border-radius:14px;display:flex;flex-direction:column;gap:4px';
+        var st = document.createElement('div'); st.style.cssText = 'font-size:13px;font-weight:700;color:#8A5A00'; st.setAttribute('aria-label', x.stars + ' out of 5 stars'); st.textContent = '★'.repeat(x.stars) + '☆'.repeat(5 - x.stars);
+        var c = document.createElement('div'); c.style.cssText = 'font-size:14.5px;color:#2B2116;line-height:1.45'; c.textContent = '“' + x.comment + '”';
+        var w = document.createElement('div'); w.style.cssText = 'font-size:12px;color:#6B5A45'; w.textContent = 'Verified delivery · ' + new Date(x.at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+        q.appendChild(st); q.appendChild(c); q.appendChild(w); rv.appendChild(q);
+      });
     }
     rateUi(d);
     if (riderOn) { $('dlv-tel').href = r2.phone ? 'tel:' + r2.phone : '#'; $('dlv-tel').hidden = !r2.phone; $('dlv-call').onclick = function () { if (call && call.supported) call.call(); else if (r2.phone) location.href = 'tel:' + r2.phone; }; $('dlv-chat').onclick = function () { setTo('rider'); }; }

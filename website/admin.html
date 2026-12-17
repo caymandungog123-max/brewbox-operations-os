@@ -368,6 +368,11 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <div class="card" style="display:flex;flex-direction:column;gap:10px"><h2 style="font-size:24px">Finished today</h2><div id="d-done" style="font-size:14px">—</div></div>
         </div>
       </div>
+      <div class="card" id="rk" hidden style="display:flex;flex-direction:column;gap:16px">
+        <div><h2 style="font-size:24px">Rider performance</h2><p style="font-size:13px;color:#6B5A45">Every delivery is timed from Start delivery to I’ve Arrived and judged against the Google Maps travel time from the store. Customers never see these numbers. Tap a rider to see their profile, record and comments.</p></div>
+        <div id="rk-body" style="display:flex;flex-direction:column;gap:18px">Loading…</div>
+      </div>
+      <div class="card" id="rk-prof" hidden style="display:flex;flex-direction:column;gap:18px" aria-label="Rider profile"></div>
     </section>
 
     <!-- Catering -->
@@ -740,6 +745,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612171500"></script>
+<script src="assets/admin.js?v=202612172000"></script>
+<script src="assets/rider-kpi.js?v=202612172000"></script>
 </body>
 </html>
