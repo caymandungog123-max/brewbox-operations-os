@@ -73,9 +73,9 @@
     if ((!ask && !iosSafari) || bar || blocked() || /\/app\.html$/.test(location.pathname)) return;
     if (narrow() && clubOpen()) { timer = setTimeout(show, 3000); return; }
     ss('tbb_install_seen', '1');
-    bar = document.createElement('div'); bar.className = 'app-install'; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', 'Install the Brew Box app');
-    bar.innerHTML = '<img class="ai-ic" src="/assets/img/icon-192.png?v=2" alt="">' +
-      '<span class="ai-tx"><b>Get the Brew Box app</b><span>Faster ordering, your TBB card in one tap</span></span>' +
+    bar = document.createElement('div'); bar.className = 'app-install'; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', 'Install The Brew Box Coffee app');
+    bar.innerHTML = '<img class="ai-ic" src="/assets/img/icon-192.png?v=3" alt="">' +
+      '<span class="ai-tx"><b>Get The Brew Box Coffee app</b><span>Faster ordering, your TBB card in one tap</span></span>' +
       '<button type="button" class="ai-go">' + (ask ? 'INSTALL' : 'HOW TO') + '</button><button type="button" class="ai-x" aria-label="Not now">×</button>';
     document.body.appendChild(bar);
     bar.querySelector('.ai-go').onclick = function () {
@@ -136,9 +136,9 @@
   function iosSheet() {
     var el = document.createElement('div'); el.className = 'tbb-sheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Install on iPhone');
     var share = '<span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#182D09" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span>';
-    el.innerHTML = '<div><h3>Add Brew Box to your iPhone</h3>' +
+    el.innerHTML = '<div><h3>Add The Brew Box Coffee to your iPhone</h3>' +
       (iosSafari ? '<p>iPhone installs apps from Safari’s Share button. Three taps:</p>' : '<p>Open this page in <strong>Safari</strong> first. Other iPhone browsers can’t install apps.</p>') +
-      '<ol><li>Tap ' + share + ' <strong>Share</strong> at the bottom of Safari.</li><li>Scroll down and tap <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong>. The Brew Box icon appears on your home screen.</li></ol>' +
+      '<ol><li>Tap ' + share + ' <strong>Share</strong> at the bottom of Safari.</li><li>Scroll down and tap <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong>. The Brew Box Coffee icon appears on your home screen.</li></ol>' +
       '<button type="button">GOT IT</button></div>';
     document.body.appendChild(el);
     var close = function () { el.remove(); };
