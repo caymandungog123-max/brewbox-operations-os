@@ -44,7 +44,8 @@
     $('ac-down').hidden = !c.down_at;
     if (c.down_at) $('ac-down').textContent = 'Heads up: your tier moves to ' + String(c.down_to || '').replace(/^./, function (x) { return x.toUpperCase(); }) + ' on ' + new Date(c.down_at).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' }) + ' unless your spending reaches the threshold again.';
     var ben = String(r.tier_benefits || '').split(/\n|;/).map(function (x) { return x.trim(); }).filter(Boolean);
-    ben.unshift('Earn ' + (c.multiplier || 1) + '× points · every ' + peso(c.peso_per_point) + ' = 1 point · ' + c.redeem_points + ' points = ' + peso(c.redeem_value) + ' off your bill');
+    var earnOn = !(r.program && r.program.earn === false);
+    ben.unshift((earnOn ? 'Earn ' + (c.multiplier || 1) + '× points · every ' + peso(c.peso_per_point) + ' = 1 point · ' : 'Use your points at the counter · ') + c.redeem_points + ' points = ' + peso(c.redeem_value) + ' off your bill');
     $('ac-ben').innerHTML = ben.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
   }
   /* ---------- verified mobile / email (needed to order take-out, delivery or pay online) ---------- */
@@ -96,7 +97,7 @@
     setTimeout(function () { club(r); security(); toRewards(); }, 0);
     if (r.tier_label) $('a-benefits').innerHTML = '<strong>' + esc(r.tier_label) + ' benefits</strong><br>' + (ben ? esc(ben) : 'Your benefits will be announced soon.');
     var p = r.program || {};
-    $('a-how').innerHTML = p.enabled && p.points_per_peso > 0 ? 'You earn <strong>1 point for every ₱' + Math.round(1 / p.points_per_peso) + '</strong> on paid orders, online and at the counter.' + (p.redeem_note ? '<br>' + esc(p.redeem_note) : '') : 'Points will start soon — we’ll let you know.';
+    $('a-how').innerHTML = p.enabled && p.earn === false ? 'Points on purchases are paused for now. Your points are safe, and you can still use them.' + (p.redeem_note ? '<br>' + esc(p.redeem_note) : '') : p.enabled && p.points_per_peso > 0 ? 'You earn <strong>1 point for every ₱' + Math.round(1 / p.points_per_peso) + '</strong> on paid orders, online and at the counter.' + (p.redeem_note ? '<br>' + esc(p.redeem_note) : '') : 'Points will start soon — we’ll let you know.';
     $('a-hist').innerHTML = r.history.length ? r.history.map(function (h) { return '<div style="display:flex;justify-content:space-between;gap:10px;border-top:1px solid #E6D7BC;padding:8px 0"><span>' + esc(h.reason) + '<br><span style="font-size:12px;color:#6B5A45">' + new Date(h.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) + '</span></span><strong style="color:' + (h.delta > 0 ? '#2F4D18' : '#8A2A14') + '">' + (h.delta > 0 ? '+' : '') + h.delta + '</strong></div>'; }).join('') : '<p style="color:#6B5A45">No points activity yet.</p>';
     // family
     var fam = r.family || [], max = r.max_family == null ? 3 : r.max_family;

@@ -788,7 +788,36 @@
     $('l-window').value = loy.tier_window_months || 10;
     $('l-family').value = loy.max_family == null ? 3 : loy.max_family;
     $('l-note').textContent = loy.enabled ? '' : 'Points are OFF until you set your rule and switch them on. Members can still join.';
+    drawEarn();
   }
+  // Points on purchases (app/website orders and counter check-ins). Owner-only; every flip is logged.
+  function drawEarn() {
+    var on = loy.earn_enabled !== false;
+    $('l-earn').checked = on; $('l-earn').disabled = !isOwner();
+    $('l-earn-t').innerHTML = 'Earn points on app orders <span class="pill ' + (on && loy.enabled ? 'ok' : '') + '">' + (on && loy.enabled ? 'ON' : 'OFF') + '</span>';
+    var who = loy.earn_changed_at ? 'Last turned ' + (on ? 'on' : 'off') + ' ' + stamp(loy.earn_changed_at) + (loy.earn_changed_by ? ' by ' + loy.earn_changed_by : '') + '.' : '';
+    if (!loy.enabled) who = (who ? who + ' ' : '') + 'The points program above is off, so no purchase points are given either way.';
+    if (!isOwner()) who = (who ? who + ' ' : '') + 'Only the Owner can change this switch.';
+    $('l-earn-who').textContent = who;
+    sb.from('points_switch_log').select('*').order('changed_at', { ascending: false }).limit(10).then(function (r) {
+      var rows = (r && r.data) || [];
+      $('l-earn-log-wrap').hidden = !rows.length;
+      $('l-earn-log').innerHTML = rows.map(function (x) { return '<div style="display:flex;justify-content:space-between;gap:10px;border-top:1px solid #EFE6D3;padding:5px 0"><span>' + (x.earn_enabled ? 'Turned ON' : 'Turned OFF') + ' · ' + esc(x.changed_by_name || '') + '</span><span>' + esc(stamp(x.changed_at)) + '</span></div>'; }).join('');
+    });
+  }
+  $('l-earn').addEventListener('change', function () {
+    var el = this, want = el.checked;
+    if (!isOwner()) { el.checked = !want; return; }
+    var msg = want ? 'Turn ON points on app orders?\n\nPaid app and website orders and counter check-ins will earn points again from now on. Orders paid while it was off stay without points.'
+                   : 'Turn OFF points on app orders?\n\nPaid app and website orders and counter check-ins will stop earning points here. New members still get welcome points, and members keep and can still use the points they have.';
+    if (!confirm(msg)) { el.checked = !want; return; }
+    el.disabled = true;
+    sb.from('loyalty_settings').update({ earn_enabled: want }).eq('id', 1).select().single().then(function (r) {
+      el.disabled = false;
+      if (r.error) { el.checked = !want; toast(r.error.message, true); return; }
+      loy = r.data; drawEarn(); toast(want ? 'Points on app orders are ON.' : 'Points on app orders are OFF. Welcome points still work.');
+    });
+  });
   $('loy-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var pesos = parseInt($('l-pesos').value, 10), welcome = $('l-welcome').value === '' ? null : parseInt($('l-welcome').value, 10);
