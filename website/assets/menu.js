@@ -22,7 +22,12 @@
     var m = p.media || {};
     if (z && z.slug) return T.media(z.slug);
     if (z && m.hot && /^Hot/.test(z.label)) return T.media(m.hot);
-    return m.slug ? T.media(m.slug) : { poster: 'assets/img/weave.jpg', video: '', img: 'assets/img/weave.jpg' };
+    return m.slug ? T.media(m.slug) : { poster: '', video: '', img: '', none: true };
+  }
+  // Food, pasta, desserts and pastries are plated dishes, not pours: show the finished photo, never a half-played clip.
+  var STILL = { Food: 1, Pasta: 1, Desserts: 1, Pastries: 1 };
+  function noPhoto(p) { // an item saved without a photo gets a clean branded panel, not a blank tile
+    return '<div class="pnone" aria-hidden="true"><img src="assets/img/logo-mark.svg" alt="" width="64" height="64"><span>' + esc(p.name) + '</span></div>';
   }
 
   /* ---------- categories rail & sections (app-style menu) ---------- */
@@ -36,12 +41,13 @@
     var m = mediaFor(p), mp = minPrice(p);
     var b = document.createElement('button');
     b.className = 'pcard rv' + (p.available ? '' : ' unavail'); b.type = 'button'; b.setAttribute('aria-label', p.name + ', view and add');
-    b.style.setProperty('--d', (n % 4) * 0.09 + 's');
+    b.style.setProperty('--d', (n % 4) * 0.05 + 's');
     b.innerHTML = '<div class="vmedia" style="aspect-ratio: 4 / 5">' +
-      (m.video ? '<video data-scrub muted playsinline preload="none" poster="' + m.poster + '" src="' + m.video + '" aria-hidden="true"></video>' : '<img class="pimg" src="' + m.poster + '" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">') +
+      (m.none ? noPhoto(p) : m.video && !STILL[p.category] ? '<video data-scrub muted playsinline preload="none" poster="' + m.poster + '" data-src="' + m.video + '" aria-hidden="true"></video>' : '<img class="pimg" src="' + m.poster + '" alt="" width="640" height="800" loading="lazy" decoding="async">') +
       (p.tag ? '<div class="ptag">' + esc(p.tag) + '</div>' : '') + (p.available ? '' : '<span class="soldout">SOLD OUT</span>') + '</div>' +
       '<div class="pbody"><span class="pname">' + esc(p.name) + '</span>' + (p.description ? '<span class="pdesc">' + esc(p.description) + '</span>' : '') +
       '<div class="pfoot"><span class="pprice">' + (mp ? (p.sizes.length > 1 ? 'from ' : '') + peso(mp) : 'Price soon') + '</span><span class="padd" aria-hidden="true">+</span></div></div>';
+    var ph = b.querySelector('img.pimg'); if (ph) ph.onerror = function () { this.insertAdjacentHTML('afterend', noPhoto(p)); this.remove(); };
     b.addEventListener('click', function () { openDetail(p, b); });
     return b;
   }
@@ -49,7 +55,7 @@
     var all = sorted().filter(match);
     grid.innerHTML = ''; rail.innerHTML = '';
     if (io) io.disconnect();
-    io = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { rootMargin: '0px 0px -8% 0px' }) : null;
+    io = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { rootMargin: '0px 0px 25% 0px' }) : null;
     var shown = 0;
     SECS.forEach(function (c, si) {
       var list = all.filter(function (p) { return inSec(p, c); });
@@ -65,7 +71,7 @@
       list.forEach(function (p, n) { var b = card(p, n); g.appendChild(b); if (io) io.observe(b); else b.classList.add('in'); shown++; });
       grid.appendChild(sec);
       var r = document.createElement('button'); r.type = 'button'; r.className = 'rl'; r.dataset.sec = id;
-      r.innerHTML = '<img src="' + cutFor(list[0]).cut + '" alt="" loading="lazy"><span>' + esc(c) + '</span>';
+      r.innerHTML = '<img src="' + (cutFor(list[0]).cut || 'assets/img/logo-mark.svg') + '" alt="" loading="lazy" decoding="async"><span>' + esc(c) + '</span>';
       r.querySelector('img').onerror = function () { this.style.visibility = 'hidden'; };
       r.addEventListener('click', function () { jump(id); });
       rail.appendChild(r);
@@ -133,7 +139,8 @@
       '.sheet{animation:dsheet .6s cubic-bezier(.16,1,.3,1) both}.scrim{animation:dscrim .35s ease both;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}' +
       '@keyframes dsheet{from{opacity:0;transform:translateY(28px) scale(.97)}to{opacity:1;transform:none}}@keyframes dscrim{from{opacity:0}to{opacity:1}}' +
       '#grid{transition:opacity .22s ease,transform .22s ease}#grid.swap{opacity:0;transform:translateY(8px)}' +
-      '.vmedia video{transform:translateZ(0);backface-visibility:hidden}.pcard{will-change:transform}' +
+      '.pnone{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;background:radial-gradient(90% 70% at 50% 40%,#2B5A2A 0%,#0E3F29 75%);color:#F5EEDF;font:500 17px/1.2 Fraunces,Georgia,serif}' +
+      '.pnone img{width:38%;max-width:84px;height:auto;opacity:.92}' +
       '@media (prefers-reduced-motion: reduce){.dprod img.in,.dglow,.dfloor,.dsheen{animation:none !important}}';
     document.head.appendChild(css);
     var dm = document.querySelector('.dmedia');
@@ -141,7 +148,7 @@
   })();
   function setVideo(m, alt) {
     var box = document.querySelector('.dprod'); if (!box) return;
-    var src = m.img || m.poster, old = box.querySelector('img.in');
+    var src = m.img || m.poster || 'assets/img/logo-mark.svg', old = box.querySelector('img.in');
     if (old && old.getAttribute('src') === src) return;
     var img = new Image(); img.alt = alt || ''; img.decoding = 'async';
     var show = function () {
@@ -224,7 +231,7 @@
       var L = lineInfo(c); total += L.total; count += c.qty; if (!L.ok) bad = true;
       var row = document.createElement('div');
       row.style.cssText = 'display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EFE6D3';
-      row.innerHTML = '<img src="' + mediaFor(L.p, L.p.sizes[c.size]).poster + '" alt="" style="width: 52px; height: 64px; border-radius: 12px; object-fit: cover; flex: none; background: #0E3F29">' +
+      row.innerHTML = '<img src="' + (mediaFor(L.p, L.p.sizes[c.size]).poster || 'assets/img/logo-mark.svg') + '" alt="" style="width: 52px; height: 64px; border-radius: 12px; object-fit: cover; flex: none; background: #0E3F29">' +
         '<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px"><div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700">' + esc(L.p.name) + '</span><span style="font-weight: 700">' + peso(L.total) + '</span></div>' +
         '<span style="font-size: 13px; color: ' + (L.ok ? '#6B5A45' : '#8A2A14') + '">' + esc(L.ok ? L.meta : 'Sold out — please remove') + '</span>' + ctTag(L.p, c.qty) +
         '<div style="display: flex; align-items: center; gap: 10px; padding-top: 2px"><button class="qtybtn" type="button" data-a="dec" aria-label="Decrease">−</button><span style="min-width: 18px; text-align: center; font-weight: 700">' + c.qty + '</span><button class="qtybtn" type="button" data-a="inc" aria-label="Increase">+</button>' +

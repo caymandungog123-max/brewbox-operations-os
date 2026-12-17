@@ -305,7 +305,12 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 
         <form id="loy-form" class="card" style="display:flex;flex-direction:column;gap:4px">
           <h2 style="font-size:24px;padding-bottom:6px">Points program</h2>
-          <label class="toggle"><input type="checkbox" id="l-enabled"><span><strong>Points are ON</strong><small>Members earn points on paid online orders and counter check-ins.</small></span></label>
+          <label class="toggle"><input type="checkbox" id="l-enabled"><span><strong>Points are ON</strong><small>The whole points program, welcome points included. To stop only purchase points, use the switch below.</small></span></label>
+          <div id="l-earn-box" style="background:#FBF8F2;border:1px solid #E6D7BC;border-radius:14px;padding:12px 14px;margin:8px 0;display:flex;flex-direction:column;gap:6px">
+            <label class="toggle" style="margin:0;border-top:0;padding:4px 0"><input type="checkbox" id="l-earn"><span><strong id="l-earn-t">Earn points on app orders</strong><small>App and website orders, and counter check-ins you record here. Turn it off while the store POS gives its own points, so customers don't get points twice. New members still get their welcome points, and members can still use the points they already have.</small></span></label>
+            <p id="l-earn-who" style="font-size:12px;color:#6B5A45;margin:0"></p>
+            <details id="l-earn-log-wrap" style="font-size:12px;color:#6B5A45"><summary style="cursor:pointer">Switch history</summary><div id="l-earn-log" style="padding-top:6px"></div></details>
+          </div>
           <div class="grid2" style="padding:10px 0">
             <div class="field"><label for="l-pesos">Pesos spent for 1 point</label><input id="l-pesos" type="number" min="1" step="1" placeholder="e.g. 20"></div>
             <div class="field"><label for="l-welcome">Welcome points on joining</label><input id="l-welcome" type="number" min="0" step="1" placeholder="e.g. 0"></div>
@@ -745,7 +750,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612172000"></script>
-<script src="assets/rider-kpi.js?v=202612172000"></script>
+<script src="assets/admin.js?v=202612172045"></script>
+<script src="assets/rider-kpi.js?v=202612172045"></script>
 </body>
 </html>

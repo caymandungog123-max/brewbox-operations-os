@@ -17,3 +17,11 @@ customers until the Owner turns it on.
 - `store_visits.source_ref` stops the same POS receipt being recorded twice.
 
 Tests: `test/run_privilege.sh` (41 checks, plus the 40 customer-app checks again with the club on).
+
+## Points on purchases switch (migration `20261217_points_earn_switch.sql`)
+
+`loyalty_settings.earn_enabled` turns points on paid orders and counter check-ins on or off without touching the rest of the program.
+While it is off, new members still get welcome points, balances stay, staff can still take points off (redeem) or add them by hand,
+refunds still take back points an order earned earlier, and tiers still follow spend. Orders paid while it is off are marked done, so
+turning it back on never back-pays them. Only the Owner can flip it from the back office (Customers → Points program); every flip is saved
+with who and when in `points_switch_log`. Tests: `test/run_points_switch.sh` (21 checks).
