@@ -3,6 +3,16 @@ import { vapidKeys, emailTeam, pushRider, metres } from "./notify.ts";
 
 // The customer's order page. Every action needs the order's private access token from the order link.
 const MAX_RECEIPT = 5 * 1024 * 1024;
+// Same rules as place-order batchBlock(): when a customer can still add a batch to their first order.
+function batchBlock(o: any): string | null {
+  if (!o || o.status === "cancelled") return "Your first order was cancelled.";
+  if (o.archived_at) return "This order is closed.";
+  const age = Date.now() - Date.parse(o.created_at);
+  if (o.order_type === "dine_in") return age > 4 * 3600e3 ? "This table order is from a while ago." : null;
+  if (o.status === "completed" || age > 6 * 3600e3) return "This order is done.";
+  if (o.order_type === "delivery" && (o.out_at || o.delivered_at)) return "Your rider already left.";
+  return null;
+}
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, max);
 
 Deno.serve(async (req) => {
@@ -171,11 +181,17 @@ Deno.serve(async (req) => {
         store: st?.store_lat != null ? { lat: st.store_lat, lng: st.store_lng } : null,
       };
     }
+    // "Order another batch": the first order and its batches (2, 3, ...), and whether one more can still be added.
+    const rootRef = full.parent_ref || full.ref;
+    const { data: rootRow } = full.parent_ref ? await db.from("orders").select("ref, order_type, status, created_at, out_at, delivered_at, archived_at").eq("ref", full.parent_ref).maybeSingle() : { data: full };
+    const { data: kids } = await db.from("orders").select("ref, batch_no, status, total, payment_status, created_at").eq("parent_ref", rootRef).order("batch_no");
+    const batch = { of: full.parent_ref || null, no: full.batch_no || 1, can_add: !batchBlock(rootRow), why_not: batchBlock(rootRow),
+      list: (kids || []).map((k: any) => ({ ref: k.ref, no: k.batch_no, status: k.status, total: k.total, paid: k.payment_status === "paid", mine: k.ref === full.ref })) };
     let vapid: string | null = null;
     try { vapid = (await vapidKeys(db)).pub; } catch (e) { console.error("vapid", e); }
     return json(req, {
       ref: full.ref, name: String(full.customer_name).split(" ")[0], order_type: full.order_type, table_no: full.table_no,
-      items: full.items, total: full.total, payment_method: full.payment_method, gateway: full.gateway, payment_status: full.payment_status, paid_with: full.paid_with, qr_ref: full.pay_ref ? true : false,
+      items: full.items, total: full.total, container_fee: full.container_fee || 0, container_due: full.container_due || 0, batch, converted: !!full.converted_at, payment_method: full.payment_method, gateway: full.gateway, payment_status: full.payment_status, paid_with: full.paid_with, qr_ref: full.pay_ref ? true : false,
       status: full.status, created_at: full.created_at, is_test: full.is_test, preparing_at: full.preparing_at, ready_at: full.ready_at, picked_up_at: full.customer_picked_up_at,
       ready_seen: !!full.ready_seen_at, cancelled_by: full.cancelled_by, can_cancel: full.status === "new" && !["paid", "refunded", "pending"].includes(full.payment_status),
       receipt_sent: !!full.receipt_path, messages: (msgs || []).map((x: any) => ({ from: x.sender, body: x.body, at: x.created_at, ch: x.channel, unread: x.sender !== "customer" && !x.read_by_customer_at, seen: x.sender === "customer" && !!x.read_by_store_at })), vapid, delivery,

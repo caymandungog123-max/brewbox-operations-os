@@ -294,6 +294,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
     <div id="notice" hidden style="padding: 0 clamp(16px, 5vw, 72px)"><div style="max-width: 1296px; margin: 0 auto 16px; background: #F4E2C4; color: #5B3A24; border-radius: 16px; padding: 14px 18px; font-weight: 600; font-size: 14px" id="notice-text"></div></div>
     <div id="testbar" hidden style="background: #7A4A12; color: #FBF8F2; text-align: center; font-size: 13px; font-weight: 700; letter-spacing: .06em; padding: 8px 16px">TEST MODE · Maya sandbox · no real money moves</div>
     <div id="catwrap"><a id="catad" href="catering.html" hidden aria-label="Catering — Moments with TBB"><span class="ca-bg" aria-hidden="true"></span><span class="ca-tx"><span class="ca-k">MOMENTS WITH TBB · CATERING</span><b>Catering for your events</b><small>Coffee bar for weddings, birthdays and offices</small></span><span class="ca-go">SEE MORE →</span></a></div>
+    <div id="batchbar" hidden role="status" style="background: #FFF4D6; color: #4A3400; border-radius: 16px; padding: 10px 14px; margin: 0 auto 10px; max-width: 1180px; font-size: 14px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap"></div>
     <div id="otbar">
       <div class="ob-in">
         <div class="ob-seg" role="radiogroup" aria-label="How would you like your order?">
@@ -384,7 +385,8 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
         <button class="iconbtn" id="co-close" type="button" aria-label="Close" style="position: absolute; top: 16px; right: 16px">×</button>
         <h2 id="co-title" style="font-size: 34px">Checkout</h2>
         <div id="co-summary" style="background: #F5EEDF; border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px"></div>
-        <div style="display: flex; flex-direction: column; gap: 10px">
+        <div id="co-batch" hidden role="note" style="background: #FFF4D6; color: #4A3400; border-radius: 16px; padding: 12px 14px; font-size: 14px; line-height: 1.45"></div>
+        <div id="ot-wrap" style="display: flex; flex-direction: column; gap: 10px">
           <span class="flabel">How are you enjoying it?</span>
           <div role="radiogroup" id="ot-group" aria-label="Order type" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; background: #F5EEDF; padding: 5px; border-radius: 999px">
             <button type="button" class="seg" id="ot-dine" role="radio" aria-checked="false">Dine-in</button>
@@ -482,7 +484,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 <script src="assets/receipt.js?v=202612091700" defer></script>
 <script src="assets/google.js?v=202612151520"></script>
 <script src="assets/verify.js?v=202612141100"></script>
-<script src="assets/menu.js?v=202612161500"></script>
+<script src="assets/menu.js?v=202612161900"></script>
 <script src="assets/club.js?v=202612150010"></script>
 <script src="assets/passkey.js?v=202612071640"></script>
 <script src="assets/app.js?v=202612091700"></script>

@@ -179,6 +179,44 @@ Deno.serve(async (req) => {
       return json(req, { ok: true, order: u });
     }
 
+    /* ---------- one tap: a dine-in order becomes take-out (containers added by the item rules) ---------- */
+    if (b.action === "order_to_takeout") {
+      const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
+      if (!canWork) return json(req, { error: "You don’t have access to orders." }, 403);
+      const { data: o } = await db.from("orders").select("id, ref, status, order_type, payment_status, items, subtotal, delivery_fee, total, notes").eq("id", String(b.order_id || "")).maybeSingle();
+      if (!o) return json(req, { error: "Order not found." }, 404);
+      if (o.order_type !== "dine_in") return json(req, { error: "This order is already " + (o.order_type === "delivery" ? "a delivery" : "take-out") + "." }, 409);
+      if (o.status === "cancelled" || o.status === "completed") return json(req, { error: "This order is already " + o.status + "." }, 409);
+      if (o.payment_status === "pending") return json(req, { error: "The customer is paying online right now. Try again once the payment finishes." }, 409);
+      if (o.payment_status === "refunded") return json(req, { error: "This order was refunded." }, 409);
+      const lines: any[] = Array.isArray(o.items) ? o.items : [];
+      const food = lines.filter((l: any) => l?.kind !== "container");
+      const ids = [...new Set(food.map((l: any) => String(l.id)))];
+      const { data: prods } = ids.length ? await db.from("products").select("id, containers").in("id", ids) : { data: [] as any[] };
+      const pc = new Map((prods || []).map((p: any) => [String(p.id), p.containers]));
+      const need = new Map<number, { qty: number; for: string[] }>();
+      for (const l of food) {
+        for (const c of Array.isArray(pc.get(String(l.id))) ? pc.get(String(l.id)) : []) {
+          const cid = Number(c?.id), q = Math.max(0, Math.min(5, parseInt(c?.qty) || 0));
+          if (!Number.isInteger(cid) || !q) continue;
+          const e = need.get(cid) || { qty: 0, for: [] as string[] };
+          e.qty += q * (Number(l.qty) || 1); if (!e.for.includes(l.name)) e.for.push(l.name); need.set(cid, e);
+        }
+      }
+      const { data: cons } = need.size ? await db.from("containers").select("id,name,price,image_path").in("id", [...need.keys()]).eq("active", true) : { data: [] as any[] };
+      const auto = (cons || []).map((c: any) => { const e = need.get(c.id)!; return { kind: "container", id: "container-" + c.id, container_id: c.id, name: c.name, img: c.image_path, for: e.for.slice(0, 6), qty: e.qty, unit: c.price, total: c.price * e.qty, source: "auto" }; });
+      const items = [...food, ...lines.filter((l: any) => l?.kind === "container" && l?.source === "team"), ...auto];
+      const container_fee = items.filter((l: any) => l?.kind === "container").reduce((t: number, l: any) => t + (Number(l.total) || 0), 0);
+      const full = (Number(o.subtotal) || 0) + (Number(o.delivery_fee) || 0) + container_fee;
+      const by = meRow.name || "Team";
+      // Not paid yet: the new total is what the customer pays. Already paid: keep the paid total and show the balance to collect.
+      const upd: Record<string, unknown> = { order_type: "take_out", table_no: null, items, container_fee, converted_at: new Date().toISOString(), converted_by: by,
+        ...(o.payment_status === "paid" ? { container_due: Math.max(0, full - o.total) } : { total: full, container_due: 0 }) };
+      const { data: u, error } = await db.from("orders").update(upd).eq("id", o.id).eq("order_type", "dine_in").select("id, ref, order_type, table_no, items, total, container_fee, container_due, payment_status, converted_at, converted_by").single();
+      if (error || !u) return json(req, { error: error?.message || "Someone changed this order just now. Refresh and try again." }, 409);
+      return json(req, { ok: true, order: u, added: auto.map((x: any) => ({ name: x.name, qty: x.qty, total: x.total })) });
+    }
+
     /* ---------- ring a rider's phone (the store is calling in the app) ---------- */
     if (b.action === "ring_rider") {
       const canWork = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));

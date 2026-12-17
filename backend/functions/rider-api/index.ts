@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
           collect: o.payment_status === "paid" ? 0 : o.total, cod_collected: o.cod_collected, cash_tendered: o.cash_tendered, accepted: !!o.rider_accepted_at,
           track_key: done ? null : t.track_key, sharing: t.cust_sharing || "none",
           cust: !done && t.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : !done && o.drop_lat != null ? { lat: o.drop_lat, lng: o.drop_lng, acc: o.drop_acc, at: o.created_at, pin: true } : null,
-          drop_km: o.drop_km,
+          drop_km: o.drop_km, batch_of: o.parent_ref || null, batch_no: o.batch_no || null, // a batch goes to the same drop as its first order
           messages: done ? [] : (msgs || []).filter((m: any) => m.order_id === o.id).map((m: any) => ({ from: m.sender, body: m.body, at: m.created_at, unread: m.sender === "customer" && !m.read_by_store_at, seen: m.sender === "rider" && !!m.read_by_customer_at })),
         };
       });
