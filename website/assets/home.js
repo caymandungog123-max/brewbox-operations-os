@@ -25,7 +25,7 @@
     '.ah-st{position:relative;background:#fff;border-radius:20px;padding:14px 14px 16px;box-shadow:0 1px 0 #E6D7BC,0 10px 24px rgba(24,45,9,.06);text-decoration:none;color:inherit;overflow:hidden;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .3s ease}' +
     '.ah-st:active{transform:scale(.97)}.ah-st span{font-size:clamp(12px,1.4vw,14px);color:#6B5A45;font-weight:600}' +
     '.ah-st strong{font-size:clamp(19px,3vw,26px);font-weight:800;letter-spacing:-.01em;position:relative;z-index:1}' +
-    '.ah-st i{position:absolute;right:-4px;bottom:-6px;font-style:normal;font-size:30px;opacity:.35;transform:rotate(-8deg)}' +
+    '.ah-st span{padding-right:34px}.ah-st .ah-ic{position:absolute;top:11px;right:11px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 32% 26%,#2E4D17,#10200A 72%);box-shadow:inset 0 0 0 1px rgba(226,182,84,.6),0 4px 10px rgba(24,45,9,.18)}.ah-st .ah-ic svg{width:17px;height:17px;display:block}' +
     '.ah-car{position:relative}.ah-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:4px 2px 10px}' +
     '.ah-track::-webkit-scrollbar{display:none}' +
     '.ah-slide{flex:0 0 min(88%,1100px);scroll-snap-align:center;position:relative;border-radius:28px;overflow:hidden;min-height:clamp(250px,64vw,300px);background:radial-gradient(90% 80% at 70% 40%,#3F6421 0%,#182D09 60%,#0E1D05 100%);color:#F5EEDF;text-decoration:none;display:block;box-shadow:0 18px 40px rgba(24,45,9,.22)}' +
@@ -69,13 +69,13 @@
   var sec = document.createElement('section');
   sec.id = 'apphome'; sec.setAttribute('aria-label', 'Order');
   sec.innerHTML = '<div class="ah-in">' +
-    '<div class="ah-top"><h1 class="ah-hi" id="ah-hi">' + greet() + ', higala! <span aria-hidden="true">☕</span><small id="ah-sub">Rooted in Mindanao. Made to Be Shared.</small></h1>' +
+    '<div class="ah-top"><h1 class="ah-hi" id="ah-hi">' + greet() + ', higala! <small id="ah-sub">Rooted in Mindanao. Made to Be Shared.</small></h1>' +
     '<a class="ah-av" id="ah-av" href="account.html" aria-label="My account"><img src="assets/img/logo-mark.svg" alt=""></a></div>' +
     '<div class="ah-sign" id="ah-sign" hidden></div>' +
     '<div class="ah-stats">' +
-    '<a class="ah-st" href="rewards.html"><span>TBB Points</span><strong id="ah-pts">0 pts</strong><i aria-hidden="true">☕</i></a>' +
-    '<a class="ah-st" href="rewards.html"><span id="ah-tl">Club tier</span><strong id="ah-tier">Join free</strong><i aria-hidden="true">👑</i></a>' +
-    '<a class="ah-st" href="rewards.html"><span>Rewards (₱)</span><strong id="ah-worth">₱0</strong><i aria-hidden="true">🎁</i></a></div>' +
+    '<a class="ah-st" href="rewards.html"><span>TBB Points</span><strong id="ah-pts">0 pts</strong><i class="ah-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="url(#tbbg-pts)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="tbbg-pts" gradientUnits="userSpaceOnUse" x1="3" y1="3" x2="21" y2="21"><stop offset="0" stop-color="#F6DE9A"/><stop offset=".5" stop-color="#E2B654"/><stop offset="1" stop-color="#B8842A"/></linearGradient></defs><ellipse cx="12" cy="12" rx="5.6" ry="8.2" transform="rotate(35 12 12)"/><path d="M9.2 5.6c3.4 2.2 2.1 6.6 0.6 8.4s-1.6 4.2 0.9 5.4"/></svg></i></a>' +
+    '<a class="ah-st" href="rewards.html"><span id="ah-tl">Club tier</span><strong id="ah-tier">Join free</strong><i class="ah-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="url(#tbbg-tier)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="tbbg-tier" gradientUnits="userSpaceOnUse" x1="3" y1="3" x2="21" y2="21"><stop offset="0" stop-color="#F6DE9A"/><stop offset=".5" stop-color="#E2B654"/><stop offset="1" stop-color="#B8842A"/></linearGradient></defs><path d="M4 17.5 3 7.5l5 4 4-6 4 6 5-4-1 10z"/><path d="M4.5 20.5h15"/><circle cx="12" cy="13.5" r="1.1"/></svg></i></a>' +
+    '<a class="ah-st" href="rewards.html"><span>Rewards (₱)</span><strong id="ah-worth">₱0</strong><i class="ah-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="url(#tbbg-rwd)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="tbbg-rwd" gradientUnits="userSpaceOnUse" x1="3" y1="3" x2="21" y2="21"><stop offset="0" stop-color="#F6DE9A"/><stop offset=".5" stop-color="#E2B654"/><stop offset="1" stop-color="#B8842A"/></linearGradient></defs><rect x="4" y="10.5" width="16" height="10" rx="1.6"/><rect x="3" y="7" width="18" height="3.5" rx="1.2"/><path d="M12 7v13.5"/><path d="M12 7C10.6 4.2 7.4 3.6 7.4 5.6S10.2 7 12 7c1.8 0 4.6-.6 4.6-1.4S13.4 4.2 12 7z"/></svg></i></a></div>' +
     '<div class="ah-car"><div class="ah-track" id="ah-track"></div><div class="ah-dots" id="ah-dots"></div></div>' +
     '<div class="ah-ot">' +
     '<button class="ah-o" type="button" data-ot="delivery"><b>Delivery</b><span class="ah-ill">' + ILL.delivery + '</span><small id="ah-dl-note">To your door</small></button>' +
@@ -120,8 +120,7 @@
      Not signed in → one tap and look / touch. No setup on this phone yet → Join or sign in once, then turn it on. */
   var P = window.TBBPasskey, ua = navigator.userAgent || '';
   var BIO = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document) ? 'Face ID' : /Android/.test(ua) ? 'fingerprint' : 'fingerprint or face';
-  var BIOI = BIO === 'Face ID' ? '🙂' : '☝';
-  var sg = document.getElementById('ah-sign');
+    var sg = document.getElementById('ah-sign');
   function bioMsg(html, bad) { var m = sg.querySelector('.ah-bmsg') || sg.appendChild(document.createElement('div')); m.className = 'ah-bmsg' + (bad ? ' bad' : ''); m.innerHTML = html; return m; }
   function bioUI() {
     if (!P || !P.supported()) { sg.hidden = true; return; }
@@ -129,8 +128,8 @@
     if (signed && on) { sg.hidden = true; return; } // already signed in on a phone that has it
     sg.hidden = false; sg.classList.toggle('setup', signed);
     sg.innerHTML = signed
-      ? '<button type="button" id="ah-bio" class="pulse"><span aria-hidden="true">' + BIOI + '</span> Turn on ' + BIO + ' sign-in</button><small>One tap — next time you just ' + (BIO === 'Face ID' ? 'look at your phone' : 'touch your phone') + '.</small>'
-      : '<button type="button" id="ah-bio"><span aria-hidden="true">' + BIOI + '</span> ' + (on ? 'Welcome back — sign in with ' + BIO : 'Sign in with ' + BIO) + '</button>';
+      ? '<button type="button" id="ah-bio" class="pulse">Turn on ' + BIO + ' sign-in</button><small>One tap — next time you just ' + (BIO === 'Face ID' ? 'look at your phone' : 'touch your phone') + '.</small>'
+      : '<button type="button" id="ah-bio">' + (on ? 'Welcome back — sign in with ' + BIO : 'Sign in with ' + BIO) + '</button>';
     document.getElementById('ah-bio').addEventListener('click', signed ? setup : signIn);
   }
   function setup() {

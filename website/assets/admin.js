@@ -1275,7 +1275,7 @@
   }
   function ringOrder() { tone([[0, 988, .18], [.2, 1319, .18], [.4, 988, .18], [.6, 1319, .18], [.85, 1568, .35]], 'square', 0.6); try { if (navigator.vibrate) navigator.vibrate([500, 200, 500]); } catch (e) {} }
   function ringMessage() { tone([[0, 660, .12], [.15, 880, .25]], 'triangle', 0.45); }
-  function sysNote(title, body, tag) { try { if (window.Notification && Notification.permission === 'granted') new Notification(title, { body: body, tag: tag, icon: '/assets/img/icon-192.png?v=2', requireInteraction: tag.indexOf('order') === 0 }); } catch (e) {} }
+  function sysNote(title, body, tag) { try { if (window.Notification && Notification.permission === 'granted') new Notification(title, { body: body, tag: tag, icon: '/assets/img/icon-192.png?v=3', requireInteraction: tag.indexOf('order') === 0 }); } catch (e) {} }
   function newOrderAlarm(fresh) {
     var live = fresh.filter(function (o) { return ['paid', 'pay_at_counter', 'pending'].indexOf(o.payment_status) > -1; });
     if (!live.length) return;
