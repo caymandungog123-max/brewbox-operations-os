@@ -87,6 +87,8 @@ code{background:#F5EEDF;border-radius:8px;padding:2px 6px;font-size:13px;word-br
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);color:#FBF8F2;padding:12px 20px;border-radius:999px;font-weight:600;z-index:50;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:calc(100% - 32px);text-align:center}
 .auth{min-height:100vh;display:grid;place-items:center;padding:24px;background:#182D09}
 .auth .card{width:100%;max-width:420px;display:flex;flex-direction:column;gap:16px}
+.linkbtn{font:inherit;font-size:14px;font-weight:700;background:none;border:0;color:#3F6421;text-decoration:underline;cursor:pointer;min-height:44px;align-self:center}
+.okmsg{margin:0;padding:12px 14px;border-radius:12px;background:#E4EFD6;color:#24410F;font-size:14px;font-weight:600}
 ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;color:#4A3B2C}
 .areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
 .area{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid #E6D7BC;border-radius:12px;cursor:pointer;font-size:14px}
@@ -119,7 +121,34 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     <div class="field"><label for="login-pass">Password</label><input id="login-pass" type="password" autocomplete="current-password" required></div>
     <span class="err" id="login-err" hidden></span>
     <button class="btn" id="login-btn" type="submit">SIGN IN</button>
+    <button type="button" class="linkbtn" id="forgot-link">Forgot password?</button>
     <a href="index.html" style="font-size:13px;text-align:center">← Back to website</a>
+  </form>
+</div>
+
+<!-- Forgot password: ask for a reset link -->
+<div id="v-forgot" class="auth" hidden>
+  <form id="forgot-form" class="card" novalidate>
+    <h1 style="font-size:26px">Forgot your password?</h1>
+    <p style="color:#4A3B2C">Type your back-office email. We’ll send you a link to set a new password.</p>
+    <div class="field"><label for="forgot-email">Email</label><input id="forgot-email" type="email" autocomplete="username" required></div>
+    <span class="err" id="forgot-err" hidden></span>
+    <p class="okmsg" id="forgot-ok" hidden></p>
+    <button class="btn" id="forgot-btn" type="submit">SEND RESET LINK</button>
+    <button type="button" class="linkbtn" id="forgot-back">← Back to sign in</button>
+  </form>
+</div>
+
+<!-- Reset link opened: set a new password -->
+<div id="v-reset" class="auth" hidden>
+  <form id="reset-form" class="card" novalidate>
+    <h1 style="font-size:26px">Set a new password</h1>
+    <p style="color:#4A3B2C">Choose a new password for your back-office login.</p>
+    <div class="field"><label for="reset-new">New password (10+ characters)</label><input id="reset-new" type="password" autocomplete="new-password"></div>
+    <div class="field"><label for="reset-new2">Repeat new password</label><input id="reset-new2" type="password" autocomplete="new-password"></div>
+    <span class="err" id="reset-err" hidden></span>
+    <button class="btn" id="reset-btn" type="submit">SAVE NEW PASSWORD</button>
+    <button type="button" class="abtn ghost signout">Cancel</button>
   </form>
 </div>
 
@@ -710,6 +739,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612161900"></script>
+<script src="assets/admin.js?v=202612171500"></script>
 </body>
 </html>
