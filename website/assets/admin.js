@@ -2,11 +2,14 @@
 (function () {
   'use strict';
   var T = window.TBB;
+  // Read the reset link's marks before the sign-in library tidies the address bar.
+  var RECOVERY = /(^|[#&?])type=recovery(&|$)/.test(location.hash + '&' + location.search.replace(/^\?/, ''));
+  var LINK_ERR = /(^|[#&])error_code=([^&]+)/.exec(location.hash);
   var sb = window.supabase.createClient(T.SUPABASE_URL, T.SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(msg, bad) { var t = $('toast'); t.textContent = msg; t.style.background = bad ? '#8A2A14' : '#182D09'; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(function () { t.hidden = true; }, 3500); }
-  function show(id) { ['v-login', 'v-pass', 'v-app'].forEach(function (v) { $(v).hidden = v !== id; }); }
+  function show(id) { ['v-login', 'v-pass', 'v-forgot', 'v-reset', 'v-app'].forEach(function (v) { $(v).hidden = v !== id; }); }
   var me = null, orders = [], products = [], filter = 'today', channel = null, knownIds = {};
 
   /* ---------- auth ---------- */
@@ -29,12 +32,67 @@
       sb.from('admins').update({ must_change_password: false }).eq('user_id', me.id).then(function () { toast('Password changed.'); boot(); });
     });
   });
+  /* ---------- forgot password ---------- */
+  function clearHash() { if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
+  $('forgot-link').addEventListener('click', function () {
+    $('forgot-email').value = $('login-email').value.trim(); $('forgot-err').hidden = true; $('forgot-ok').hidden = true;
+    show('v-forgot'); $('forgot-email').focus();
+  });
+  $('forgot-back').addEventListener('click', function () { show('v-login'); });
+  $('forgot-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = $('forgot-email').value.trim(), btn = $('forgot-btn');
+    $('forgot-err').hidden = true; $('forgot-ok').hidden = true;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $('forgot-err').textContent = 'Type the email you sign in with.'; $('forgot-err').hidden = false; return; }
+    btn.disabled = true;
+    sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }).then(function (r) {
+      if (r.error && /security purposes|rate limit|too many/i.test(r.error.message)) {
+        btn.disabled = false; $('forgot-err').textContent = 'Too many tries. Wait a minute, then try again.'; $('forgot-err').hidden = false; return;
+      }
+      if (r.error && !/not found|user/i.test(r.error.message)) {
+        btn.disabled = false; $('forgot-err').textContent = 'We couldn’t send the link just now. Try again in a minute.'; $('forgot-err').hidden = false; return;
+      }
+      // Same answer whether or not the email has a login, so nobody can test emails here.
+      $('forgot-ok').textContent = 'If ' + email + ' has a back-office login, a reset link is on its way. Check your inbox and spam folder. The link works once.';
+      $('forgot-ok').hidden = false;
+      setTimeout(function () { btn.disabled = false; }, 60000);
+    });
+  });
+  sb.auth.onAuthStateChange(function (event) {
+    if (event === 'PASSWORD_RECOVERY') { RECOVERY = true; clearHash(); show('v-reset'); }
+  });
+  $('reset-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = $('reset-new').value, b = $('reset-new2').value, btn = $('reset-btn');
+    $('reset-err').hidden = true;
+    if (a.length < 10) { $('reset-err').textContent = 'Use at least 10 characters.'; $('reset-err').hidden = false; return; }
+    if (a !== b) { $('reset-err').textContent = 'The two passwords don’t match.'; $('reset-err').hidden = false; return; }
+    btn.disabled = true;
+    sb.auth.updateUser({ password: a }).then(function (r) {
+      btn.disabled = false;
+      if (r.error) {
+        $('reset-err').textContent = /session|expired|jwt/i.test(r.error.message) ? 'This reset link has expired. Go back and ask for a new one.' : r.error.message;
+        $('reset-err').hidden = false; return;
+      }
+      RECOVERY = false; $('reset-new').value = ''; $('reset-new2').value = '';
+      var uid = r.data && r.data.user ? r.data.user.id : null;
+      var done = function () { toast('New password saved. You’re signed in.'); boot(); };
+      if (!uid) return done();
+      sb.from('admins').update({ must_change_password: false }).eq('user_id', uid).then(done, done);
+    });
+  });
+
   Array.prototype.forEach.call(document.querySelectorAll('.signout'), function (b) { b.addEventListener('click', function () { sb.auth.signOut().then(function () { location.reload(); }); }); });
 
   function boot() {
     sb.auth.getSession().then(function (s) {
       var session = s.data.session;
+      if (LINK_ERR && !session) {
+        LINK_ERR = null; clearHash(); show('v-login');
+        $('login-err').textContent = 'That reset link has expired or was already used. Tap “Forgot password?” for a new one.'; $('login-err').hidden = false; return;
+      }
       if (!session) return show('v-login');
+      if (RECOVERY) { clearHash(); return show('v-reset'); }
       me = session.user;
       sb.from('admins').select('*').eq('user_id', me.id).maybeSingle().then(function (r) {
         if (!r.data) { show('v-login'); $('login-err').textContent = 'This account has no back-office access.'; $('login-err').hidden = false; sb.auth.signOut(); return; }
