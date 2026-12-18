@@ -9,6 +9,7 @@ Project ref `ebvwhzchflwdrkgwshsl` (Singapore). The website in `/website` uses o
 | `order-status` | Customer order tracking (needs the order's private token); re-checks payment with Maya |
 | `maya-webhook` | Receives Maya payment events; always re-verifies with Maya before marking an order paid |
 | `admin-api` | Back office only: save/test Maya keys, register webhooks |
+| `crm` | CRM: sends queued texts (Semaphore) and records their cost, staff replies, data emails, customers' in-app calls to the store. See `CRM.md` |
 | `member` | Brew Box Club accounts: join, TBB card, family (up to 3), fingerprint/face sign-in (passkeys), counter sign-in codes, Help & Support requests. Logic in `member/api.ts` + `public.member_api` (service role only) |
 
 Tables: `products`, `orders`, `store_settings`, `admins`, `payment_settings` (server-only), `webhook_events` (server-only) — all with row-level security.
