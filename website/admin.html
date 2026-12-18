@@ -178,6 +178,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="delivery" type="button">Deliveries <span id="d-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="customers" type="button">Customers &amp; points</button>
       <button class="tabbtn" data-tab="catering" type="button">Catering <span id="cat-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
+      <button class="tabbtn" data-tab="crm" type="button">CRM</button>
       <button class="tabbtn" data-tab="promos" type="button">Promos &amp; rewards</button>
       <button class="tabbtn" data-tab="support" type="button">Help requests <span id="s-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
@@ -344,12 +345,19 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
     </section>
 
+    <!-- CRM: customer brain, texts, campaigns, text costs, data emails (assets/crm.js) -->
+    <section id="t-crm" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
+      <nav id="crm-nav" aria-label="CRM sections" style="display:flex;gap:6px;flex-wrap:wrap"></nav>
+      <div id="crm-body" style="display:flex;flex-direction:column;gap:18px"></div>
+    </section>
+
     <!-- Help requests -->
     <section id="t-support" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:16px">
       <div class="card" style="display:flex;flex-direction:column;gap:12px">
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between"><h2 style="font-size:24px">Help requests</h2>
           <label style="font-size:14px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="s-done"> Show finished</label></div>
         <p style="font-size:13px;color:#6B5A45">Sent from the website’s Help &amp; Support page. Call or text the customer, then mark it done.</p>
+        <div id="s-calls" style="font-size:14px" hidden></div>
         <div id="s-list" style="font-size:14px">Loading…</div>
       </div>
     </section>
@@ -750,7 +758,8 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612172045"></script>
+<script src="assets/admin.js?v=202612181500"></script>
 <script src="assets/rider-kpi.js?v=202612172045"></script>
+<script src="assets/crm.js?v=202612181500"></script>
 </body>
 </html>
