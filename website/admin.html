@@ -272,7 +272,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <button type="button" id="alarm-stop" class="abtn" style="background:#FFFFFF;color:#B3261E;border:0">GOT IT — STOP ALARM</button>
       </div>
       <div id="sound-off" hidden style="background:#F4E2C4;color:#5B3A24;border-radius:14px;padding:10px 14px;font-size:14px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
-        <span>🔇 Sound is off until you tap once. Keep this page open on the counter tablet or phone.</span>
+        <span id="sound-off-txt">🔇 Order sound is off. Tap anywhere on this page (or the button) to turn it on.</span>
         <button type="button" id="sound-on" class="abtn primary">TURN ON ORDER SOUNDS</button>
       </div>
       <div id="orders"></div>
@@ -605,7 +605,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><button class="btn" type="submit">SAVE</button><div class="field" style="width:190px"><label for="sm-to">Test to mobile</label><input id="sm-to" inputmode="tel" placeholder="09XX XXX XXXX"></div><button class="abtn ghost" id="sm-test" type="button">SEND TEST TEXT</button></div>
           <p id="sm-result" style="font-size:14px;font-weight:600" aria-live="polite"></p>
         </form>
-        <label class="toggle"><input type="checkbox" id="sm-require"><span><strong>Require a verified account</strong><small>Take-out, delivery and online/QR payments need a signed-in account with a verified mobile. Turn this on after your test text arrives.</small></span></label>
+        <label class="toggle"><input type="checkbox" id="sm-require"><span><strong>Require a verified account</strong><small>Every order (dine-in, take-out, delivery, any payment) needs an account with name, email and a mobile verified by a texted code. Turn this on after your test text arrives.</small></span></label>
         <label class="toggle"><input type="checkbox" id="sm-require-email"><span><strong>Also require a verified email</strong><small>Needs your Resend email set up with your own domain, so codes can reach any customer’s inbox.</small></span></label>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:16px">
@@ -750,7 +750,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612191500"></script>
+<script src="assets/admin.js?v=202612192000"></script>
 <script src="assets/rider-kpi.js?v=202612172045"></script>
 </body>
 </html>

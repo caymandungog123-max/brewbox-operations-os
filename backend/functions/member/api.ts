@@ -100,11 +100,15 @@ export async function handle(req: Request, db: Db): Promise<Response> {
     if (channel === "email" && !ps?.resend_api_key) return json(req, { error: "Email codes aren’t switched on yet.", code: "no_email_provider" }, 409);
     const issued = await otp(db, { action: "issue", purpose, channel, token, phone });
     if (issued.error) return issued.error === "no_email" ? json(req, { error: "Add your email to your account first.", code: "no_email" }, 409) : reply(req, issued);
-    const msg = `The Brew Box: your code is ${issued.code}. It expires in 10 minutes. Never share it — our team will never ask for it.`;
+    // Last line lets Android Chrome fill the code by itself (WebOTP); iPhone fills it from the "one-time-code" box.
+    const host = new URL(siteFor(req)).host;
+    const msg = channel === "sms"
+      ? `The Brew Box code: ${issued.code}. Expires in 10 min. Never share it.\n\n@${host} #${issued.code}`
+      : `The Brew Box: your code is ${issued.code}. It expires in 10 minutes. Never share it — our team will never ask for it.`;
     try {
       if (channel === "sms") {
         const f = new FormData();
-        f.set("apikey", ps.semaphore_api_key); f.set("number", issued.target); f.set("message", msg.replace(issued.code, "{otp}")); f.set("code", issued.code);
+        f.set("apikey", ps.semaphore_api_key); f.set("number", issued.target); f.set("message", msg.replace(issued.code, "{otp}")); f.set("code", issued.code); // first code only: the last line keeps the real code for phone autofill
         if (ps.semaphore_sender) f.set("sendername", ps.semaphore_sender);
         const res = await fetch("https://api.semaphore.co/api/v4/otp", { method: "POST", body: f });
         const out = await res.json().catch(() => null);
@@ -128,6 +132,20 @@ export async function handle(req: Request, db: Db): Promise<Response> {
     const id = String(b.id || ""), code = clean(b.code, 10);
     if (!UUID.test(id) || !/^\d{6}$/.test(code)) return reply(req, { error: "bad_code" });
     return reply(req, await otp(db, { action: "check", id, code }));
+  }
+  /* ----- finish the account before ordering: name + email (mobile comes from the texted-code sign-in) ----- */
+  if (a === "profile") {
+    if (!token) return json(req, { error: "Please sign in again." }, 401);
+    const name = clean(b.name, 60), email = clean(b.email, 120).toLowerCase();
+    if (name.length < 2) return json(req, { error: "Please type your full name." }, 422);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json(req, { error: "That email doesn’t look right." }, 422);
+    const { data: cur } = await (db as any).from("customers").select("id, email").eq("member_token", token).maybeSingle();
+    if (!cur) return json(req, { error: "Please sign in again." }, 401);
+    const upd: Record<string, unknown> = { name, email };
+    if ((cur.email || "").toLowerCase() !== email) upd.email_verified_at = null; // a new email is not verified yet
+    const { error } = await (db as any).from("customers").update(upd).eq("id", cur.id);
+    if (error) return json(req, { error: /duplicate|unique/i.test(error.message) ? "That email is already on another Brew Box account." : "We couldn’t save that just now. Please try again." }, 409);
+    return json(req, { ok: true });
   }
   if (a === "otp_status") {
     if (!token) return reply(req, { error: "not_found" });

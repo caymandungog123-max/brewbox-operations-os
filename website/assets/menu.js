@@ -330,13 +330,15 @@
   /* ---------- anti-fraud: verified account for take-out, delivery and online payments (when the owner turns it on) ---------- */
   var ACCT = null, gateFor = '';
   function memberTok() { try { return localStorage.getItem('tbb_member'); } catch (e) { return null; } }
-  function acctNeeded() { var pe = document.querySelector('input[name="pay"]:checked'), pv = pe ? pe.value : ''; return !!S.require_account && (otype === 'delivery' || otype === 'take_out' || ['online', 'gcash', 'qr', 'hitpay'].indexOf(pv) > -1); }
-  function acctOk() { return !!(ACCT && !ACCT.error && (S.require_email_verified ? ACCT.email_verified : (ACCT.phone_verified || ACCT.email_verified))); } /* texted code or Google-verified email */
+  function acctNeeded() { return !!S.require_account; } /* owner switch: every order needs a complete, verified account */
+  function acctDone() { return !!(ACCT && !ACCT.error && String(ACCT.name || '').trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ACCT.email || '') && /^09\d{9}$/.test(ACCT.phone || '')); } /* name + email + mobile on file */
+  function acctVerified() { return !!(ACCT && !ACCT.error && (S.require_email_verified ? ACCT.email_verified : (ACCT.phone_verified || ACCT.email_verified))); } /* texted code or Google-verified email */
+  function acctOk() { return acctDone() && acctVerified(); }
   function loadAcct() {
     var t = memberTok(); if (!t || !S.require_account) { ACCT = null; return gate(); }
     T.post('member', { action: 'otp_status', token: t }).then(function (r) {
       ACCT = r && !r.error ? r : null;
-      if (ACCT && acctNeeded()) { if (!$('co-name').value) $('co-name').value = ACCT.name || ''; $('co-phone').value = ACCT.phone || ''; }
+      if (ACCT && acctNeeded()) { if (ACCT.name) $('co-name').value = ACCT.name; $('co-phone').value = ACCT.phone || ''; }
       gate();
     }).catch(function () { gate(); });
   }
@@ -344,13 +346,37 @@
     var need = acctNeeded() && !acctOk(), g = $('acct-gate');
     g.hidden = !need; $('co-phone').readOnly = !!(acctNeeded() && acctOk());
     if (!need) { gateFor = ''; return; }
-    var t = memberTok(), mode = !ACCT ? 'signin' : (S.require_email_verified ? 'email' : 'sms');
+    var t = memberTok(), mode = !ACCT ? 'signin' : !acctDone() ? 'profile' : (S.require_email_verified ? 'email' : 'sms');
     if (gateFor === mode) return; gateFor = mode;
-    $('ag-title').textContent = mode === 'signin' ? '🔒 Sign in to order' : mode === 'sms' ? '📱 Verify your mobile to continue' : '✉️ Verify your email to continue';
+    $('ag-title').textContent = mode === 'signin' ? '🔒 Sign in to order' : mode === 'profile' ? '📝 Add your name and email to continue' : mode === 'sms' ? '📱 Verify your mobile to continue' : '✉️ Verify your email to continue';
+    if (mode === 'profile') { $('ag-join').hidden = true; var gp = $('ag-g'); if (gp) gp.innerHTML = ''; profileForm($('ag-box'), t); return; }
     $('ag-join').hidden = mode !== 'signin';
     var gb = $('ag-g'); if (gb) { gb.innerHTML = ''; if (mode === 'signin' && window.TBBGoogle) TBBGoogle.enabled().then(function (ok) { if (!ok) return; var b = TBBGoogle.button('Continue with Google — fastest'); b.addEventListener('click', function () { TBBGoogle.start('menu.html'); }); gb.appendChild(b); }); }
     TBBVerify.mount($('ag-box'), mode === 'signin' ? { mode: 'signin', channel: 'sms', phone: $('co-phone').value, onDone: function () { gateFor = ''; loadAcct(); } }
       : { mode: 'verify', channel: mode, token: t, onDone: function () { gateFor = ''; loadAcct(); } });
+  }
+  function profileForm(el, t) {
+    var I = 'min-height:48px;border:1px solid #CDBF9F;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#fff;color:#182D09;width:100%;box-sizing:border-box;margin-top:4px';
+    el.innerHTML = '<form style="display:flex;flex-direction:column;gap:10px" novalidate>' +
+      '<label style="font-size:13px;font-weight:700">Full name<input name="name" autocomplete="name" maxlength="60" required style="' + I + '"></label>' +
+      '<label style="font-size:13px;font-weight:700">Email<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" required style="' + I + '"></label>' +
+      '<span style="font-size:13px;color:#4A3B2C">Mobile: <strong>' + esc((ACCT && ACCT.phone) || '') + '</strong></span>' +
+      '<button type="submit" style="min-height:48px;border:0;border-radius:999px;background:#182D09;color:#F5EEDF;font:800 13px Manrope,system-ui,sans-serif;letter-spacing:.1em;cursor:pointer">SAVE AND CONTINUE</button>' +
+      '<span data-e role="alert" hidden style="font-size:13.5px;color:#A12B1F;font-weight:700"></span></form>';
+    var f = el.querySelector('form'), e = el.querySelector('[data-e]');
+    f.name.value = (ACCT && ACCT.name) || $('co-name').value || ''; f.email.value = (ACCT && ACCT.email) || '';
+    f.addEventListener('submit', function (ev) {
+      ev.preventDefault(); e.hidden = true;
+      var nm = f.name.value.trim(), em = f.email.value.trim().toLowerCase();
+      if (nm.length < 2) { e.textContent = 'Please type your full name.'; e.hidden = false; return; }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { e.textContent = 'That email doesn’t look right.'; e.hidden = false; return; }
+      var b = f.querySelector('button'); b.disabled = true;
+      T.post('member', { action: 'profile', token: t, name: nm, email: em }).then(function (r) {
+        b.disabled = false;
+        if (r.error) { e.textContent = r.error; e.hidden = false; return; }
+        $('co-name').value = nm; gateFor = ''; loadAcct();
+      }).catch(function () { b.disabled = false; e.textContent = 'No connection. Please try again.'; e.hidden = false; });
+    });
   }
   $('ag-join').addEventListener('click', function () { if (window.TBBClub) { window.TBBClub.join(); var w = setInterval(function () { if (memberTok()) { clearInterval(w); gateFor = ''; loadAcct(); } }, 1500); setTimeout(function () { clearInterval(w); }, 300000); } });
   document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') gate(); });
@@ -621,7 +647,7 @@
     if (acctNeeded() && !acctOk()) { gate(); $('acct-gate').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (payEl && payEl.value === 'cash' && otype !== 'dine_in' && cashFor && cashFor < drawCart().total + fee() + cfee()) { err('payment', 'The cash you’ll pay with is less than your total.'); ok = false; }
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
-    if (payEl && payEl.value === 'qr') { var rOk = /^[A-Za-z0-9-]{6,30}$/.test(payRef) || !!qrShot; err('pay_ref', rOk ? '' : 'Upload your receipt screenshot, or type the reference number.'); if (!rOk) ok = false; } else err('pay_ref', ''); /* either one is enough */
+    if (payEl && payEl.value === 'qr') { var rOk = !!qrShot; err('pay_ref', rOk ? '' : 'Upload the screenshot of your Maya / InstaPay receipt so our team can check your payment.'); if (!rOk) { ok = false; $('qr-shot-btn').scrollIntoView({ behavior: 'smooth', block: 'center' }); } } else err('pay_ref', ''); /* the receipt screenshot is required; the reference number is read from it */
     var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr' || payEl.value === 'hitpay');
     if (needTerms && !$('co-terms').checked) { err('pay_terms', 'Tick “I agree” to pay this way.'); ok = false; } else if (otype !== 'delivery' || $('co-terms').checked) err('pay_terms', '');
     if (!ok) { firstErr(); return; }
