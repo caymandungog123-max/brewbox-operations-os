@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your event · The Brew Box catering</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#182D09">
+<link rel="icon" href="assets/img/favicon.svg?v=3" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest?v=3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="The Brew Box Coffee">
+<meta name="application-name" content="The Brew Box Coffee">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png?v=3">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF8F2}
+a{color:#3F6421}a:hover{color:#182D09}
+.tbb *{box-sizing:border-box}
+.tbb h1,.tbb h2,.tbb h3{font-family:'Fraunces',Georgia,serif;font-weight:500;letter-spacing:-0.015em;margin:0}
+.tbb p{margin:0}
+.navlink{color:#F5EEDF;text-decoration:none;font-size:15px;padding:12px 2px;opacity:.82;transition:opacity .3s ease}
+.navlink:hover{opacity:1;color:#FFFFFF}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 28px;border-radius:999px;border:0;font-family:inherit;cursor:pointer;font-weight:700;font-size:13px;letter-spacing:.12em;text-decoration:none;transition:transform .4s ease}
+.btn:hover{transform:translateY(-2px)}
+.weave{background-color:#D9BF8F;background-image:url(assets/img/weave.jpg);background-size:360px 360px;background-repeat:repeat;background-position:center}
+.weave-dark{background-color:#1F3810;background-image:linear-gradient(rgba(24,45,9,.78),rgba(24,45,9,.78)),url(assets/img/weave.jpg);background-size:auto,360px 360px;background-repeat:repeat;background-position:center}
+.native{background-image:url(assets/img/native-strip.jpg);background-repeat:repeat-x;background-size:auto 100%;background-position:center}
+.photo{position:relative;overflow:hidden}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cutimg{display:block;width:100%;height:auto;filter:drop-shadow(0 28px 26px rgba(0,0,0,.45))}
+.ph{position:relative;overflow:hidden}
+.ph-tag{position:absolute;left:14px;bottom:14px;padding:7px 12px;border-radius:999px;background:rgba(251,248,242,.94);color:#182D09;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;font-weight:700}
+.field input,.field textarea{font:inherit;font-size:16px;min-height:50px;padding:12px 16px;border-radius:14px;border:1px solid #CDBF9F;background:#FFFFFF;color:#182D09}
+.err{font-size:13px;color:#A3341C;font-weight:600}
+.row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid #E6D7BC;font-size:15px}
+@media (prefers-reduced-motion: reduce){.tbb *{animation:none !important;transition:none !important}}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 16px;border-radius:999px;border:1px solid #CDBF9F;background:#FFFFFF;color:#182D09;font:600 14px Manrope,system-ui,sans-serif;cursor:pointer;transition:background .2s,border-color .2s}
+.chip[aria-pressed="true"]{background:#182D09;border-color:#182D09;color:#F5EEDF}
+.chip:focus-visible,.btn:focus-visible{outline:3px solid #C9A24A;outline-offset:2px}
+.field select{font:inherit;font-size:16px;min-height:50px;padding:12px 16px;border-radius:14px;border:1px solid #CDBF9F;background:#FFFFFF;color:#182D09}
+.field .hint{font-size:12.5px;color:#6B5A45;font-weight:500}
+.step{background:#FFFFFF;border:1px solid #EADFC9;border-radius:26px;padding:clamp(20px,3vw,32px);display:flex;flex-direction:column;gap:18px}
+.step-h{display:flex;align-items:center;gap:14px}
+.step-n{width:38px;height:38px;border-radius:50%;background:#182D09;color:#F5EEDF;display:grid;place-items:center;font-weight:800;flex:0 0 auto}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.hl{display:flex;gap:14px;align-items:flex-start;padding:18px 0;border-top:1px solid rgba(245,238,223,.18)}
+.hl b{color:#C9A24A;font-family:'Fraunces',Georgia,serif;font-size:22px;line-height:1}
+.pk{background:#FBF8F2;border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:8px;border:1px solid #EADFC9}
+/* premium photo frame: gold hairline, soft vignette */
+.photo.prem{box-shadow:0 30px 60px rgba(0,0,0,.35),0 0 0 1px rgba(217,191,143,.55),0 0 0 8px rgba(217,191,143,.08) !important}
+.photo.prem::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 30%,rgba(0,0,0,0) 55%,rgba(10,20,4,.35) 100%),linear-gradient(180deg,rgba(0,0,0,0) 60%,rgba(10,20,4,.45));border-radius:inherit}
+.photo.prem img{filter:saturate(1.06) contrast(1.04)}
+.photo.prem .ph-tag{z-index:1;background:rgba(24,45,9,.82);color:#F2D9A6;border:1px solid rgba(217,191,143,.5);backdrop-filter:blur(6px)}
+/* phones: tighter, smaller controls */
+@media (max-width:560px){
+#ct-headline{font-size:40px !important}
+#ct-intro{font-size:15.5px !important}
+.photo.prem{aspect-ratio:4 / 3 !important;border-radius:22px !important}
+.step{padding:16px !important;gap:12px !important;border-radius:20px !important}
+.step-n{width:30px;height:30px;font-size:13px}
+.step-h h3{font-size:20px !important}
+.field input,.field textarea,.field select{font-size:16px;min-height:44px;padding:9px 12px;border-radius:12px}
+.chip{min-height:36px;padding:0 12px;font-size:13px}
+.chips{gap:6px}
+.g2{grid-template-columns:minmax(0,1fr);gap:10px}
+.field{min-width:0}
+.field input,.field textarea,.field select{width:100%;max-width:100%;box-sizing:border-box;min-width:0}
+.field input[type=date],.field input[type=time]{-webkit-appearance:none;appearance:none;display:block}
+#ct-form .chip{font-size:12.5px}
+section>div{grid-template-columns:minmax(0,1fr) !important}
+#ct-intro{max-width:none !important}
+.pk{padding:16px;border-radius:18px}
+.hl{padding:12px 0}
+.hl span{font-size:15px !important}
+.btn{min-height:44px;padding:0 20px;font-size:12px}
+section{padding-left:14px !important;padding-right:14px !important}
+}
+html,body{overflow-x:hidden;max-width:100%}
+.tbb{overflow-x:clip}
+[hidden]{display:none !important}
+.est{background:#FBF8F2;border:1px solid #EADFC9;border-radius:20px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.est table{width:100%;border-collapse:collapse;font-size:14.5px}.est td{padding:4px 0;vertical-align:top}.est td+td{text-align:right;white-space:nowrap;padding-left:12px}
+.est .tot td{border-top:1px solid #E6D7BC;padding-top:8px;font-weight:800;font-size:17px}
+.est .fit{font-weight:700;border-radius:12px;padding:8px 12px}.est .fit.ok{background:#E4ECD5;color:#2F4D18}.est .fit.over{background:#F4E2C4;color:#7A4A12}
+.pk .pp{font-family:'Fraunces',Georgia,serif;font-size:26px;color:#182D09}.pk .pp small{font-family:Manrope,system-ui,sans-serif;font-size:13px;color:#6B5A45;font-weight:600}
+</style>
+
+<link rel="stylesheet" href="/assets/mfit.css?v=2">
+</head>
+<body>
+
+
+<div class="tbb" style="min-height: 100vh; background: #FBF8F2; color: #182D09; font-family: 'Manrope', system-ui, sans-serif; font-size: 16px; line-height: 1.6">
+
+  <style>
+.tbbhead{position:sticky;top:0;z-index:60;transition:box-shadow .3s ease,background-color .3s ease}
+.tbbhead>div{transition:min-height .3s ease,padding .3s ease}
+.tbbhead.scrolled{background:#182D09 !important;box-shadow:0 1px 0 rgba(217,191,143,.22)}
+.tbbhead.scrolled>div{min-height:64px !important;padding:8px 0 !important}
+html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
+@media (max-width:820px){
+.tbbhead>div{gap:8px 16px !important}
+.tbbhead .mainnav{order:3;width:100%;flex-wrap:nowrap !important;overflow-x:auto;gap:4px 22px !important;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tbbhead .mainnav::-webkit-scrollbar{display:none}
+.tbbhead .mainnav a{white-space:nowrap;flex:0 0 auto}
+.tbbhead .btn{padding:9px 14px !important;font-size:11px !important;letter-spacing:.08em !important}
+.tbbhead>div>a:first-child span{font-size:17px !important}
+.tbbhead>div>a:first-child svg,.tbbhead>div>a:first-child img{width:46px !important;height:46px !important}
+.tbbhead>div>a:first-child{gap:9px !important}
+}
+</style>
+<header class="tbbhead" style="background: #182D09; padding: 0 clamp(16px, 5vw, 72px)">
+    <div style="max-width: 1296px; margin: 0 auto; min-height: 84px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; padding: 12px 0">
+      <a href="index.html" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #F5EEDF">
+        <img src="assets/img/logo-mark.svg" width="60" height="60" alt="The Brew Box logo" style="display:block;width:60px;height:60px">
+        <span style="font-family: 'Fraunces', Georgia, serif; font-size: 22px; letter-spacing: .06em; font-weight: 500">THE BREW BOX</span>
+      </a>
+      <nav class="mainnav" aria-label="Main" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px">
+        <a class="navlink" href="index.html">Home</a>
+        <a class="navlink" href="story.html">Our Story</a>
+        <a class="navlink" href="menu.html">Our Menu</a>
+        <a class="navlink" href="roots.html">Our Roots</a>
+        <a class="navlink" href="store.html">Our Store</a>
+        <a class="navlink" href="catering.html" style="opacity: 1; border-bottom: 1px solid #F5EEDF">Catering</a>
+        <a class="navlink" href="store.html#contact">Contact Us</a>
+      </nav>
+      <a class="btn" href="menu.html" style="background: #F5EEDF; color: #182D09">ORDER NOW</a>
+    </div>
+  </header>
+  <script>(function(){var h=document.querySelector('.tbbhead');if(!h)return;var r=document.documentElement;function fit(){r.style.setProperty('--hh',h.offsetHeight+'px')}function on(){var s=(window.scrollY||r.scrollTop)>24;if(s!==h.classList.contains('scrolled')){h.classList.toggle('scrolled',s);setTimeout(fit,320)}}window.addEventListener('scroll',on,{passive:true});window.addEventListener('resize',fit);fit();on();})();</script>
+
+
+  
+  <div class="native" style="height: 22px" role="presentation"></div>
+
+  <section style="padding: clamp(28px, 5vw, 64px) clamp(16px, 5vw, 72px)">
+    <div style="max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px">
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="font-size: 12px; font-weight: 700; letter-spacing: .22em; color: #5B3A24">MOMENTS WITH TBB · YOUR EVENT</div>
+        <h1 id="ev-title" style="font-size: clamp(32px, 4.4vw, 52px); line-height: 1.04">Loading your event…</h1>
+        <p id="ev-sub" style="color:#4A3B2C;font-size:16px"></p>
+      </div>
+      <div id="ev-missing" hidden class="card" role="alert"><h2 style="font-size:24px">We couldn’t open this event</h2><p>Open the link from your inquiry again, or call or text <a href="tel:+639262886064">0926 288 6064</a>.</p><div id="ev-saved"></div></div>
+      <div id="ev-main" hidden class="ev-grid">
+        <div style="display:flex;flex-direction:column;gap:18px">
+          <section class="card" id="ev-bill-card" aria-labelledby="ev-bill-h">
+            <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2 id="ev-bill-h" style="font-size:24px">Your bill</h2><span id="ev-status" class="pill"></span></div>
+            <div id="ev-nobill" hidden><p style="color:#4A3B2C">Our team is preparing your bill. It shows here — and in the chat — as soon as it’s ready.</p><div id="ev-estimate"></div></div>
+            <div id="ev-bill" hidden style="display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end"><div><div class="hint" style="font-size:13px;color:#6B5A45;font-weight:700">BALANCE TO PAY</div><div class="big" id="ev-balance"></div></div><div style="text-align:right;font-size:14px;color:#4A3B2C" id="ev-paidof"></div></div>
+              <div class="bar" aria-hidden="true"><i id="ev-bar" style="width:0"></i></div>
+              <dl class="kv" id="ev-billkv"></dl>
+              <p id="ev-billnote" hidden style="background:#FBF8F2;border-radius:14px;padding:10px 14px;font-size:14.5px"></p>
+              <div id="ev-paid-all" hidden class="pill ok" style="align-self:flex-start;font-size:13px">✓ FULLY PAID — THANK YOU!</div>
+              <div id="ev-pay" class="paybtns" hidden>
+                <h3 style="font-size:19px">Pay online</h3>
+                <p class="hint" style="font-size:13px;color:#6B5A45;margin:0">GCash, Maya, cards or QR Ph through HitPay’s secure page. Your payment shows here once HitPay confirms it.</p>
+                <button type="button" class="btn" id="ev-pay-down" hidden style="background:#182D09;color:#F5EEDF"></button>
+                <button type="button" class="btn" id="ev-pay-bal" style="background:#3F6421;color:#FFFFFF"></button>
+                <details id="ev-pay-part"><summary style="cursor:pointer;font-weight:700;font-size:14.5px">Pay a different amount</summary>
+                  <form id="ev-part-form" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 160px"><label for="ev-part-amt">Amount (₱)</label><input id="ev-part-amt" type="number" min="100" step="1" inputmode="numeric"></div><button type="submit" class="btn" style="background:#182D09;color:#F5EEDF;align-self:flex-end">PAY THIS</button></form>
+                </details>
+              </div>
+              <div id="ev-bankbox" hidden style="display:flex;flex-direction:column;gap:10px">
+                <h3 style="font-size:19px">Or pay by bank transfer</h3>
+                <div class="bank" id="ev-bankinfo"></div>
+                <details id="ev-bank-sent"><summary style="cursor:pointer;font-weight:700;font-size:14.5px">I’ve sent a bank transfer</summary>
+                  <form id="ev-bank-form" style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+                    <div class="g2"><div class="field"><label for="ev-bank-amt">Amount sent (₱)</label><input id="ev-bank-amt" type="number" min="1" step="1" inputmode="numeric"></div><div class="field"><label for="ev-bank-ref">Reference number from your bank or app</label><input id="ev-bank-ref" maxlength="60" autocomplete="off"></div></div>
+                    <button type="submit" class="btn" style="background:#182D09;color:#F5EEDF;align-self:flex-start">TELL THE TEAM</button>
+                    <p class="hint" style="font-size:13px;color:#6B5A45;margin:0">Our team checks the account and confirms it here. It isn’t counted until then.</p>
+                  </form>
+                </details>
+              </div>
+              <p id="ev-pay-err" role="alert" hidden style="color:#A3341C;font-weight:700"></p>
+              <div id="ev-pays"></div>
+            </div>
+          </section>
+          <section class="card" aria-labelledby="ev-det-h"><h2 id="ev-det-h" style="font-size:22px">Event details</h2><dl class="kv" id="ev-details"></dl><p class="hint" style="font-size:13px;color:#6B5A45;margin:0">Need a change? Message us in the chat.</p></section>
+        </div>
+        <section class="card" aria-labelledby="ev-chat-h" id="chat" style="position:sticky;top:calc(var(--hh,84px) + 12px)">
+          <h2 id="ev-chat-h" style="font-size:22px">Chat with our team</h2>
+          <div class="msgs" id="ev-msgs" aria-live="polite"></div>
+          <form id="ev-msg-form" style="display:flex;gap:8px"><label for="ev-msg" class="sr" style="position:absolute;left:-9999px">Message</label><textarea id="ev-msg" rows="2" maxlength="1000" placeholder="Write a message…" style="flex:1;font:inherit;font-size:16px;border:1px solid #CDBF9F;border-radius:16px;padding:10px 14px;resize:vertical;min-height:48px"></textarea><button type="submit" class="btn" style="background:#182D09;color:#F5EEDF;align-self:flex-end">SEND</button></form>
+          <p id="ev-msg-err" role="alert" hidden style="color:#A3341C;font-weight:700;margin:0"></p>
+        </section>
+      </div>
+    </div>
+  </section>
+  <div id="ev-toast" class="toast" hidden role="status"></div>
+
+  <footer style="background: #10200A; color: #C9BFA8; padding: 32px clamp(16px, 5vw, 72px); font-size: 13px">
+    <div style="max-width: 1296px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px">
+      <span>© 2026 The Brew Box · Rooted in Mindanao. Made to Be Shared.</span>
+      <span style="display: flex; gap: 18px; align-items: center; flex-wrap: wrap"><span style="font-style: italic">Only God. Always with purpose.</span><a href="catering.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Catering</a><a href="account.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Brew Box Club</a><a href="app.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Get the app</a><a href="payments.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Payment Terms</a><a href="help.html" style="color: #C9D9A8; font-size: 12px; text-decoration: none">Help &amp; Support</a></span>
+    </div>
+  </footer>
+</div>
+
+<script src="assets/site.js?v=202612171900"></script>
+<script src="assets/config.js?v=202612081600"></script>
+<script src="assets/event.js?v=202612191500"></script>
+<script src="assets/app.js?v=202612091700"></script>
+<script src="assets/appnav.js?v=202612151300"></script>
+</body>
+</html>

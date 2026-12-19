@@ -447,9 +447,30 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         </div>
         <div id="cat-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px">Loading…</div>
       </div>
+      <div class="card" id="cat-prices" hidden style="display:flex;flex-direction:column;gap:14px">
+        <div><h2 style="font-size:24px">Catering prices</h2><p style="font-size:13px;color:#6B5A45">Every price you run on catering. Customers pick a package, guests, hours and add-ons on the Catering page and see the total — and how many guests their budget covers — right away. The same prices fill each inquiry’s bill.</p></div>
+        <div class="grid2" style="align-items:start">
+          <div style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="font-size:18px">Packages</h3><button type="button" class="abtn" id="cpr-addpkg">+ PACKAGE</button></div><div id="cpr-packages" style="display:flex;flex-direction:column;gap:10px"></div></div>
+          <div style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="font-size:18px">Add-ons</h3><button type="button" class="abtn" id="cpr-addon">+ ADD-ON</button></div><div id="cpr-addons" style="display:flex;flex-direction:column;gap:10px"></div></div>
+        </div>
+        <p id="cpr-err" style="color:#8A2A14;font-size:13px;margin:0"></p>
+        <div style="background:#FBF8F2;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px"><h3 style="font-size:18px">Try a price</h3><p style="font-size:13px;color:#6B5A45;margin:0">Exactly what a customer sees for these choices.</p>
+          <div class="grid2" style="gap:10px"><div class="field"><label for="cpr-c-pkg">Package</label><select id="cpr-c-pkg"></select></div><div class="field"><label for="cpr-c-pax">Guests</label><input id="cpr-c-pax" type="number" min="1" value="100" inputmode="numeric"></div>
+          <div class="field"><label for="cpr-c-hrs">Service hours</label><input id="cpr-c-hrs" type="number" min="0.5" max="24" step="0.5" placeholder="as in the package" inputmode="decimal"></div><div class="field"><label for="cpr-c-budget">Customer budget (₱, optional)</label><input id="cpr-c-budget" type="number" min="1" inputmode="numeric"></div></div>
+          <div id="cpr-c-adds" style="display:flex;flex-wrap:wrap"></div><div id="cpr-c-out" aria-live="polite"></div></div>
+        <form id="cpr-pay" style="display:flex;flex-direction:column;gap:10px;border-top:1px solid #EFE6D3;padding-top:12px"><h3 style="font-size:18px">Payment settings</h3><p id="cpr-pay-who" style="font-size:13px;color:#8A2A14;margin:0"></p>
+          <div class="grid2" style="gap:10px"><div class="field"><label for="cpr-down">Down payment (% of the total)</label><input id="cpr-down" type="number" min="0" max="100" inputmode="numeric"></div><div class="field"><label for="cpr-days">Balance due … days before the event</label><input id="cpr-days" type="number" min="0" max="60" inputmode="numeric"></div></div>
+          <div class="grid2" style="gap:10px"><div class="field"><label for="cpr-bank">Bank for transfers</label><input id="cpr-bank" maxlength="60" placeholder="e.g. BDO"></div><div class="field"><label for="cpr-bname">Account name</label><input id="cpr-bname" maxlength="80"></div>
+          <div class="field"><label for="cpr-bno">Account number</label><input id="cpr-bno" maxlength="40" inputmode="numeric"></div><div class="field"><label for="cpr-bnote">Transfer note (optional)</label><input id="cpr-bnote" maxlength="200" placeholder="e.g. Put your CAT reference in the remarks"></div></div>
+          <label class="toggle"><input type="checkbox" id="cpr-online"><span><strong>Customers can pay their catering bill online (HitPay)</strong><small>GCash, Maya, cards and QR Ph on their event page. Down payment, part payment or the full balance. Starts off.</small></span></label>
+          <label class="toggle"><input type="checkbox" id="cpr-show"><span><strong>Show prices and the live total on the Catering page</strong><small>Off = customers send their details and you quote by hand.</small></span></label>
+          <div class="field"><label for="cpr-pnote">Line under the total (optional)</label><input id="cpr-pnote" maxlength="300" placeholder="e.g. Estimate only — we confirm the final price with you."></div>
+          <div style="display:flex;gap:10px;align-items:center"><button class="btn" type="submit">SAVE PAYMENT SETTINGS</button><span id="cpr-pay-out" style="font-size:14px;font-weight:600" aria-live="polite"></span></div>
+        </form>
+      </div>
       <div class="card" id="cat-page" style="display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:24px">Catering page content</h2><label class="toggle" style="margin:0"><input type="checkbox" id="cp-accepting"><span><strong>Accepting inquiries</strong><small>Off = the form is replaced by “call us”.</small></span></label></div>
-        <p style="font-size:13px;color:#6B5A45">What customers see on the Catering page. Leave packages empty to quote every event individually — only publish prices you’ve confirmed.</p>
+        <p style="font-size:13px;color:#6B5A45">What customers see on the Catering page. Prices and packages are set in “Catering prices” above.</p>
         <form id="cp-form" style="display:flex;flex-direction:column;gap:14px">
           <div class="grid2">
             <div class="field"><label for="cp-headline">Headline</label><input id="cp-headline" maxlength="80"></div>
@@ -471,7 +492,6 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
               <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img id="cp-p2-img" alt="Second catering photo" style="width:130px;height:130px;object-fit:cover;border-radius:12px;background:#EFE6D3"><label class="abtn ghost" style="cursor:pointer">CHANGE SECOND PHOTO<input type="file" id="cp-p2-in" accept="image/jpeg,image/png,image/webp" hidden></label></div>
             </div><small style="color:#6B5A45">Use your best event photos. Big photos are resized automatically.</small></div>
           <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Drinks we offer for catering</span><small style="color:#6B5A45">Tick the drinks customers can pick. Leave all unticked to offer the whole drinks menu.</small><div id="cp-drinks" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
-          <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Packages (optional, up to 10)</span><div id="cp-packages" style="display:flex;flex-direction:column;gap:10px"></div><button type="button" class="abtn ghost" id="cp-addpkg" style="align-self:flex-start">+ ADD PACKAGE</button></div>
           <div style="display:flex;gap:10px;align-items:center"><button class="btn" type="submit">SAVE PAGE</button><span id="cp-result" style="font-size:14px;font-weight:600" aria-live="polite"></span></div>
         </form>
       </div>
@@ -750,7 +770,8 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/admin.js?v=202612192000"></script>
+<script src="assets/catering-admin.js?v=202612201600"></script>
+<script src="assets/admin.js?v=202612201600"></script>
 <script src="assets/rider-kpi.js?v=202612172045"></script>
 </body>
 </html>
