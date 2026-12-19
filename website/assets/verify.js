@@ -28,9 +28,22 @@
       T.post('member', body).then(function (r) {
         if (r.error || !r.id) { b.disabled = false; b.textContent = ch === 'sms' ? 'TEXT ME A CODE' : 'EMAIL ME A CODE'; return err(r.error || 'We couldn’t send the code.'); }
         id = r.id; q('step2').hidden = false; q('sent').textContent = 'Code sent to ' + r.sent_to + '. It expires in 10 minutes.'; q('code').focus(); cool(45);
+        if (ch === 'sms') autoFill();
       }).catch(function () { b.disabled = false; b.textContent = 'TRY AGAIN'; err('No connection. Please try again.'); });
     };
+    // Android Chrome: read the code from the text by itself (the text ends with "@site #code"). iPhone: the keyboard offers it (autocomplete="one-time-code").
+    var ac = null;
+    function autoFill() {
+      if (!('OTPCredential' in window) || !navigator.credentials) return;
+      try { if (ac) ac.abort(); } catch (e) {}
+      ac = new AbortController(); var mine = ac; setTimeout(function () { try { mine.abort(); } catch (e) {} }, 600000);
+      navigator.credentials.get({ otp: { transport: ['sms'] }, signal: ac.signal }).then(function (c) {
+        if (!c || !c.code || !document.body.contains(el)) return;
+        q('code').value = String(c.code).replace(/\D/g, '').slice(0, 6); check();
+      }).catch(function () {});
+    }
     function check() {
+      try { if (ac) ac.abort(); } catch (e) {}
       err(''); var c = q('code').value.replace(/\D/g, ''); if (c.length !== 6) return err('Type the 6-digit code.');
       q('check').disabled = true;
       T.post('member', { action: 'otp_check', id: id, code: c }).then(function (r) {
