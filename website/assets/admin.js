@@ -622,6 +622,7 @@
   }
   // shared with assets/rider-kpi.js (Rider performance)
   window.TBBAdmin = { sb: sb, api: api, esc: esc, toast: toast, can: can, isOwner: isOwner, riders: function () { return riders; }, reloadRiders: function () { return loadRiders(true) || Promise.resolve(); } };
+  window.TBBAdmin.ring = function () { ringMessage(); }; window.TBBAdmin.note = function (t, b, g) { sysNote(t, b, g); }; // used by assets/catering-admin.js
   function drawPayment(d) {
     if (d.error) return toast(d.error, true);
     var prod = d.env === 'production';
@@ -1455,9 +1456,11 @@
     $('cat-inbox').hidden = !can('customers'); $('cat-page').hidden = !can('store');
     if (can('store') && !catSet) cpLoad();
     if (!can('customers')) return;
+    if (window.TBBCateringAdmin) TBBCateringAdmin.init(catLoad);
     sb.from('catering_inquiries').select('*').order('created_at', { ascending: false }).limit(500).then(function (r) {
       if (r.error) { $('cat-list').textContent = 'Could not load: ' + r.error.message; return; }
-      cats = r.data; catDraw(); catBadge();
+      cats = r.data; catBadge();
+      (window.TBBCateringAdmin ? TBBCateringAdmin.loadFor(cats) : Promise.resolve()).then(catDraw, catDraw);
     });
   }
   function catBadge() { var n = cats.filter(function (c) { return c.status === 'new' && !c.archived_at; }).length; $('cat-badge').textContent = n; $('cat-badge').hidden = !n; }
@@ -1506,6 +1509,7 @@
       };
       var ab = el.querySelector('[data-a="archive"],[data-a="unarchive"]');
       ab.onclick = function () { catUpd(c, { archived_at: c.archived_at ? null : new Date().toISOString() }, c.archived_at ? 'Restored.' : 'Archived.'); };
+      if (window.TBBCateringAdmin) TBBCateringAdmin.card(el, c); // estimate, chat, bill and payments (assets/catering-admin.js)
       box.appendChild(el);
     });
   }
@@ -1521,6 +1525,7 @@
   $('cat-q').addEventListener('input', catDraw);
   function catWatch() {
     if (catWatching) return; catWatching = true;
+    if (window.TBBCateringAdmin) TBBCateringAdmin.init(catLoad); // rings for catering chat messages and reported bank transfers
     sb.from('catering_inquiries').select('*').order('created_at', { ascending: false }).limit(500).then(function (r) { if (!r.error) { cats = r.data; catBadge(); } });
     sb.channel('catering-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'catering_inquiries' }, function (p) {
       var c = p.new || {};
@@ -1530,15 +1535,6 @@
     }).subscribe();
   }
   /* page content editor */
-  function cpPkgRow(p) {
-    var row = document.createElement('div'); row.className = 'grid2'; row.style.cssText = 'background:#FBF8F2;border-radius:14px;padding:12px;gap:10px;align-items:end';
-    row.innerHTML = '<div class="field"><label>Package name</label><input data-p="name" maxlength="80" value="' + esc(p.name || '') + '"></div>' +
-      '<div class="field"><label>Price note (e.g. ₱X for 50 cups)</label><input data-p="price_note" maxlength="80" value="' + esc(p.price_note || '') + '"></div>' +
-      '<div class="field" style="grid-column:1/-1"><label>What’s included</label><input data-p="description" maxlength="300" value="' + esc(p.description || '') + '"></div>' +
-      '<button type="button" class="abtn ghost" style="justify-self:start">REMOVE</button>';
-    row.querySelector('button').onclick = function () { row.remove(); };
-    $('cp-packages').appendChild(row);
-  }
   function cpLoad() {
     sb.from('catering_settings').select('*').eq('id', 1).single().then(function (r) {
       if (r.error) { $('cp-result').textContent = r.error.message; return; }
@@ -1546,7 +1542,6 @@
       $('cp-accepting').checked = c.accepting !== false; $('cp-headline').value = c.headline || ''; $('cp-tagline').value = c.tagline || ''; $('cp-intro').value = c.intro || '';
       $('cp-highlights').value = (c.highlights || []).join('\n'); $('cp-types').value = (c.event_types || []).join('\n');
       $('cp-minpax').value = c.min_pax || ''; $('cp-lead').value = c.lead_days == null ? '' : c.lead_days; $('cp-note').value = c.note || '';
-      $('cp-packages').innerHTML = ''; (c.packages || []).forEach(cpPkgRow);
       cpPhotos(c); cpDrinks(c.drinks || []);
     });
   }
@@ -1697,16 +1692,14 @@
     });
   });
 
-  $('cp-addpkg').addEventListener('click', function () { if ($('cp-packages').children.length < 10) cpPkgRow({}); });
   $('cp-form').addEventListener('submit', function (e) {
     e.preventDefault(); var out = $('cp-result');
     var lines = function (id, max, len) { return $(id).value.split('\n').map(function (x) { return x.trim().slice(0, len); }).filter(Boolean).slice(0, max); };
-    var pk = Array.prototype.map.call($('cp-packages').children, function (row) { var g = function (k) { return row.querySelector('[data-p="' + k + '"]').value.trim(); }; return { name: g('name'), price_note: g('price_note'), description: g('description') }; }).filter(function (p) { return p.name; });
     var types = lines('cp-types', 20, 60), mp = $('cp-minpax').value, ld = $('cp-lead').value;
     if (!$('cp-headline').value.trim()) { out.style.color = '#8A2A14'; out.textContent = 'Add a headline.'; return; }
     if (!types.length) { out.style.color = '#8A2A14'; out.textContent = 'Add at least one event type.'; return; }
     var patch = { accepting: $('cp-accepting').checked, headline: $('cp-headline').value.trim().slice(0, 80), tagline: $('cp-tagline').value.trim() || null, intro: $('cp-intro').value.trim() || null,
-      highlights: lines('cp-highlights', 12, 160), event_types: types, packages: pk, drinks: (function () { var d = Array.prototype.map.call($('cp-drinks').querySelectorAll('input:checked'), function (x) { return x.dataset.drink; }); return d.length ? d : null; })(), min_pax: mp === '' ? null : Number(mp), lead_days: ld === '' ? null : Number(ld), note: $('cp-note').value.trim() || null, updated_at: new Date().toISOString(), updated_by: me.id };
+      highlights: lines('cp-highlights', 12, 160), event_types: types, drinks: (function () { var d = Array.prototype.map.call($('cp-drinks').querySelectorAll('input:checked'), function (x) { return x.dataset.drink; }); return d.length ? d : null; })(), min_pax: mp === '' ? null : Number(mp), lead_days: ld === '' ? null : Number(ld), note: $('cp-note').value.trim() || null, updated_at: new Date().toISOString(), updated_by: me.id };
     sb.from('catering_settings').update(patch).eq('id', 1).select().single().then(function (r) {
       if (r.error) { out.style.color = '#8A2A14'; out.textContent = 'Could not save: ' + r.error.message; return; }
       catSet = r.data; out.style.color = '#3F6421'; out.textContent = 'Saved — the Catering page shows it now.';
