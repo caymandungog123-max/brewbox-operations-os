@@ -12,12 +12,13 @@ const MEDIA = Deno.env.get("SUPABASE_URL") + "/storage/v1/object/public/site-med
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
   try {
-    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    let db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(jwt);
     if (!u?.user) return json(req, { error: "Please sign in again." }, 401);
     const { data: me } = await db.from("admins").select("role, perms, active").eq("user_id", u.user.id).maybeSingle();
     if (!me || me.active === false || !(me.role === "owner" || (Array.isArray(me.perms) && me.perms.includes("customers")))) return json(req, { error: "You don’t have access to marketing." }, 403);
+    db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, global: { headers: { "x-tbb-actor": u.user.id, "x-tbb-via": "Back office" } } }); // activity log credit
 
     const b = await req.json().catch(() => ({}));
     const { data: promo } = await db.from("promos").select("*").eq("id", String(b.promo_id || "")).maybeSingle();

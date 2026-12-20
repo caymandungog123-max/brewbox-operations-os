@@ -201,6 +201,8 @@ export async function handle(req: Request, db: SupabaseClient): Promise<Response
   // ---- staff ----
   const me = await staff(db, req);
   if (!me) return json(req, { error: "Please sign in again." }, 401);
+  // From here on, changes are credited to this person in the activity log (live server only; tests pass their own db).
+  if (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, global: { headers: { "x-tbb-actor": me.id, "x-tbb-via": "Back office" } } });
 
   if (a === "test_sms") {
     if (!can(me, "sms")) return json(req, { error: "You don’t have access to texts." }, 403);

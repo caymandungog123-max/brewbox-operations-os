@@ -24,3 +24,11 @@ Tests (local Postgres 16 on /tmp:55432, Deno, no live project touched):
 - `test/run_sql.sh` — schema, rules and permissions (40 checks)
 - `test/run_member.sh` — the member function incl. real passkey crypto (23 checks)
 - `deno run -A test/devserver.ts` + `node test/browser_flow.js` — the pages in Chrome with a virtual fingerprint authenticator
+
+## Activity log (migration `20261220_activity_log.sql`)
+`activity_log`: every change a team member makes (added / edited with before-after / deleted with the full record / signed in), written by
+database triggers (`private.audit_row` on the staff-facing tables, `private.audit_signin` on `auth.sessions`). Owner-only read (RLS); no write
+grants; guard triggers block update/delete/truncate for everyone. Secret columns are stored as "(hidden)". Server functions acting for staff
+(`admin-api`, `crm`, `campaigns`, `rider-api`) send `x-tbb-actor` so their changes are credited to that person; the header is only trusted
+from the service role. Customer and system changes are not logged. Back office: Activity log tab (`website/assets/activity.js`).
+Tests: `test/run_activity.sh` (22 checks).

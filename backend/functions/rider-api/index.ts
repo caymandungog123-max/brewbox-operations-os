@@ -11,12 +11,13 @@ const photoUrl = (p: string | null) => (p ? `${Deno.env.get("SUPABASE_URL")}/sto
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
   try {
-    const db = admin();
+    let db = admin();
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(jwt);
     if (!u?.user) return json(req, { error: "Please sign in again." }, 401);
     const { data: me } = await db.from("admins").select("user_id, name, phone, vehicle, role, active, must_change_password, on_duty, duty_at, call_key, vehicle_model, vehicle_color, plate_no, photo_path").eq("user_id", u.user.id).maybeSingle();
     if (!me || me.role !== "rider" || me.active === false) return json(req, { error: "This account isn’t an active rider account." }, 403);
+    db = admin(u.user.id, "Rider app"); // changes are credited to this rider in the activity log
     const b = await req.json().catch(() => ({}));
     const a = String(b.action || "");
     const log = (order_id: string, kind: string, meta?: unknown) => db.from("delivery_events").insert({ order_id, rider_id: me.user_id, actor: "rider", actor_id: me.user_id, kind, meta: meta ?? null });
