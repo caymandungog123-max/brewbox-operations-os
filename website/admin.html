@@ -192,6 +192,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="settle" type="button">Settlement <span id="st-badge" class="pill bad" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="payments" type="button">Payments (HitPay · Maya · GCash)</button>
       <button class="tabbtn" data-tab="team" type="button">Team</button>
+      <button class="tabbtn" data-tab="activity" type="button">Activity log</button>
       <button class="tabbtn" data-tab="account" type="button">Account</button>
     </nav></div>
   </header>
@@ -765,6 +766,32 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
     </section>
 
+    <!-- Activity log (Owner only) -->
+    <section id="t-activity" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
+      <div class="card" id="al-box" style="display:flex;flex-direction:column;gap:14px">
+        <h2 style="font-size:28px">Activity log</h2>
+        <p style="color:#4A3B2C">Every change made in the back office, by anyone on the team, yours included: who did it, when, and what it was before and after. Deleted records are kept here in full. Only you, the owner, can see this page, and nobody can edit or delete a line. Changes made by customers and by the system itself are not listed.</p>
+        <div class="grid2">
+          <div class="field"><label for="al-who">Person</label><select id="al-who"><option value="">Everyone</option></select></div>
+          <div class="field"><label for="al-area">Area</label><select id="al-area"></select></div>
+          <div class="field"><label for="al-action">Action</label><select id="al-action"><option value="">Everything</option><option value="added">Added</option><option value="edited">Edited</option><option value="deleted">Deleted</option><option value="signed_in">Signed in</option></select></div>
+          <div class="field"><label for="al-q">Search</label><input id="al-q" type="search" autocomplete="off" placeholder="Order no., item, customer, word…"></div>
+          <div class="field"><label for="al-from">From</label><input id="al-from" type="date"></div>
+          <div class="field"><label for="al-to">To</label><input id="al-to" type="date"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="abtn ghost" type="button" data-al-range="1">TODAY</button>
+          <button class="abtn ghost" type="button" data-al-range="7">7 DAYS</button>
+          <button class="abtn ghost" type="button" data-al-range="30">30 DAYS</button>
+          <label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-left:6px"><input type="checkbox" id="al-auto" checked> Show automatic changes</label>
+          <button class="abtn" type="button" id="al-csv" style="margin-left:auto">DOWNLOAD CSV</button>
+        </div>
+        <div id="al-sum" style="font-size:14px;color:#4A3B2C"></div>
+        <div id="al-list"><p style="color:#6B5A45">Loading…</p></div>
+        <div><button class="abtn" type="button" id="al-more" hidden>SHOW MORE</button></div>
+      </div>
+    </section>
+
     <!-- Account -->
     <section id="t-account" class="tabpanel" hidden>
       <div class="card" style="max-width:520px;display:flex;flex-direction:column;gap:14px">
@@ -794,9 +821,10 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612201600"></script>
-<script src="assets/admin.js?v=202612202230"></script>
+<script src="assets/admin.js?v=202612202330"></script>
 <script src="assets/rider-kpi.js?v=202612172045"></script>
 <script src="assets/crm.js?v=202612201730"></script>
+<script src="assets/activity.js?v=202612202330"></script>
 <div id="bo-bar" hidden role="region" aria-label="Install the back office app" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#F5EEDF;border-top:1px solid #CDBF9F;box-shadow:0 -6px 24px rgba(24,45,9,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom))">
   <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
     <img src="assets/img/bo-icon-192.png?v=2" alt="" width="44" height="44" style="border-radius:12px;flex:none">

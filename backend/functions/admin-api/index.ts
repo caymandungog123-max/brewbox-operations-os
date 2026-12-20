@@ -11,12 +11,13 @@ const mask = (k: string | null) => (k ? k.slice(0, 3) + "•••••••�
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
   try {
-    const db = admin();
+    let db = admin();
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(jwt);
     if (!u?.user) return json(req, { error: "Please sign in again." }, 401);
     const { data: meRow } = await db.from("admins").select("*").eq("user_id", u.user.id).maybeSingle();
     if (!meRow || meRow.active === false) return json(req, { error: "This account has no back-office access." }, 403);
+    db = admin(u.user.id); // from here on, every change is credited to this person in the activity log
     const isOwner = meRow.role === "owner";
 
     const b = await req.json().catch(() => ({}));
