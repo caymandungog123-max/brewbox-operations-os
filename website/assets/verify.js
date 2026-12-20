@@ -25,7 +25,7 @@
       err(''); var b = this, body = { action: 'otp_send', channel: ch, purpose: o.mode === 'signin' ? 'signin' : 'verify' };
       if (o.mode === 'signin') body.phone = q('phone').value; else body.token = o.token;
       b.disabled = true; b.textContent = 'SENDING…';
-      T.post('member', body).then(function (r) {
+      T.post('otp', body).then(function (r) {
         if (r.error || !r.id) { b.disabled = false; b.textContent = ch === 'sms' ? 'TEXT ME A CODE' : 'EMAIL ME A CODE'; return err(r.error || 'We couldn’t send the code.'); }
         id = r.id; q('step2').hidden = false; q('sent').textContent = 'Code sent to ' + r.sent_to + '. It expires in 10 minutes.'; q('code').focus(); cool(45);
         if (ch === 'sms') autoFill();

@@ -371,7 +371,7 @@
       if (nm.length < 2) { e.textContent = 'Please type your full name.'; e.hidden = false; return; }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { e.textContent = 'That email doesn’t look right.'; e.hidden = false; return; }
       var b = f.querySelector('button'); b.disabled = true;
-      T.post('member', { action: 'profile', token: t, name: nm, email: em }).then(function (r) {
+      T.post('otp', { action: 'profile', token: t, name: nm, email: em }).then(function (r) {
         b.disabled = false;
         if (r.error) { e.textContent = r.error; e.hidden = false; return; }
         $('co-name').value = nm; gateFor = ''; loadAcct();
