@@ -1,5 +1,5 @@
 /* The Brew Box — one-time codes by text (or email): sign in on a new phone, or verify the mobile/email on an account.
-   TBBVerify.mount(el, { mode: 'signin' | 'verify', channel: 'sms' | 'email', token, phone, onDone(result) }) */
+   TBBVerify.mount(el, { mode: 'signin' | 'verify', channel: 'sms' | 'email', token, phone, onDone(result), onNotFound(phone), autoSend }) */
 (function () {
   var T = window.TBB;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -26,7 +26,12 @@
       if (o.mode === 'signin') body.phone = q('phone').value; else body.token = o.token;
       b.disabled = true; b.textContent = 'SENDING…';
       T.post('otp', body).then(function (r) {
-        if (r.error || !r.id) { b.disabled = false; b.textContent = ch === 'sms' ? 'TEXT ME A CODE' : 'EMAIL ME A CODE'; return err(r.error || 'We couldn’t send the code.'); }
+        if (r.error || !r.id) {
+          b.disabled = false; b.textContent = ch === 'sms' ? 'TEXT ME A CODE' : 'EMAIL ME A CODE';
+          // a new mobile number: go straight to the short sign-up instead of a dead end
+          if (o.mode === 'signin' && r.code === 'not_found' && o.onNotFound) return o.onNotFound(q('phone').value);
+          return err(r.error || 'We couldn’t send the code.');
+        }
         id = r.id; q('step2').hidden = false; q('sent').textContent = 'Code sent to ' + r.sent_to + '. It expires in 10 minutes.'; q('code').focus(); cool(45);
         if (ch === 'sms') autoFill();
       }).catch(function () { b.disabled = false; b.textContent = 'TRY AGAIN'; err('No connection. Please try again.'); });
@@ -54,6 +59,7 @@
       }).catch(function () { q('check').disabled = false; err('No connection. Please try again.'); });
     }
     q('check').onclick = check;
+    if (o.autoSend && o.mode !== 'signin') setTimeout(function () { q('send').click(); }, 0); // just joined: text the code right away
     q('code').addEventListener('input', function () { if (this.value.replace(/\D/g, '').length === 6) check(); });
   }
   window.TBBVerify = { mount: mount };

@@ -328,7 +328,7 @@
   function syncAll() {}
   function dxSum() {}
   /* ---------- anti-fraud: verified account for take-out, delivery and online payments (when the owner turns it on) ---------- */
-  var ACCT = null, gateFor = '';
+  var ACCT = null, gateFor = '', justJoined = false;
   function memberTok() { try { return localStorage.getItem('tbb_member'); } catch (e) { return null; } }
   function acctNeeded() { return !!S.require_account; } /* owner switch: every order needs a complete, verified account */
   function acctDone() { return !!(ACCT && !ACCT.error && String(ACCT.name || '').trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ACCT.email || '') && /^09\d{9}$/.test(ACCT.phone || '')); } /* name + email + mobile on file */
@@ -346,14 +346,18 @@
     var need = acctNeeded() && !acctOk(), g = $('acct-gate');
     g.hidden = !need; $('co-phone').readOnly = !!(acctNeeded() && acctOk());
     if (!need) { gateFor = ''; return; }
+    var pv = $('ag-priv'); if (pv && !pv.innerHTML) pv.innerHTML = window.TBB_PRIVACY || '';
     var t = memberTok(), mode = !ACCT ? 'signin' : !acctDone() ? 'profile' : (S.require_email_verified ? 'email' : 'sms');
     if (gateFor === mode) return; gateFor = mode;
     $('ag-title').textContent = mode === 'signin' ? '🔒 Sign in to order' : mode === 'profile' ? '📝 Add your name and email to continue' : mode === 'sms' ? '📱 Verify your mobile to continue' : '✉️ Verify your email to continue';
+    $('ag-sub').textContent = mode === 'signin' ? 'Every order needs a verified Brew Box account. It protects you and our team from fake orders. Already a member? Type your mobile and we text you a code.'
+      : mode === 'profile' ? 'One last detail, then you can order.' : mode === 'sms' ? 'Type the 6-digit code we text to your mobile. You only do this once on this phone.' : 'Type the 6-digit code we email you.';
     if (mode === 'profile') { $('ag-join').hidden = true; var gp = $('ag-g'); if (gp) gp.innerHTML = ''; profileForm($('ag-box'), t); return; }
     $('ag-join').hidden = mode !== 'signin';
     var gb = $('ag-g'); if (gb) { gb.innerHTML = ''; if (mode === 'signin' && window.TBBGoogle) TBBGoogle.enabled().then(function (ok) { if (!ok) return; var b = TBBGoogle.button('Continue with Google — fastest'); b.addEventListener('click', function () { TBBGoogle.start('menu.html'); }); gb.appendChild(b); }); }
-    TBBVerify.mount($('ag-box'), mode === 'signin' ? { mode: 'signin', channel: 'sms', phone: $('co-phone').value, onDone: function () { gateFor = ''; loadAcct(); } }
-      : { mode: 'verify', channel: mode, token: t, onDone: function () { gateFor = ''; loadAcct(); } });
+    var auto = justJoined; justJoined = false;
+    TBBVerify.mount($('ag-box'), mode === 'signin' ? { mode: 'signin', channel: 'sms', phone: $('co-phone').value, onDone: function () { gateFor = ''; loadAcct(); }, onNotFound: joinClub }
+      : { mode: 'verify', channel: mode, token: t, autoSend: auto, onDone: function () { gateFor = ''; loadAcct(); } });
   }
   function profileForm(el, t) {
     var I = 'min-height:48px;border:1px solid #CDBF9F;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#fff;color:#182D09;width:100%;box-sizing:border-box;margin-top:4px';
@@ -378,7 +382,12 @@
       }).catch(function () { b.disabled = false; e.textContent = 'No connection. Please try again.'; e.hidden = false; });
     });
   }
-  $('ag-join').addEventListener('click', function () { if (window.TBBClub) { window.TBBClub.join(); var w = setInterval(function () { if (memberTok()) { clearInterval(w); gateFor = ''; loadAcct(); } }, 1500); setTimeout(function () { clearInterval(w); }, 300000); } });
+  // New customer: short sign-up (name, mobile, email, privacy notice) → the code is texted right away → order. 3 steps.
+  function joinClub(phone) {
+    if (!window.TBBClub) return;
+    window.TBBClub.join({ phone: typeof phone === 'string' ? phone : $('co-phone').value, requireEmail: true, onJoined: function () { justJoined = true; gateFor = ''; loadAcct(); } });
+  }
+  $('ag-join').addEventListener('click', function () { joinClub(); });
   document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') gate(); });
   /* ---------- exact drop pin + distance fare (same formula as the server: place-order roadKm/fareFor) ---------- */
   var pin = null, pinMoved = false, pinMap = null, pinMk = null, pinCirc = null, gpsWatch = null, gpsTimer = null, pinWarned = false;
