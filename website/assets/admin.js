@@ -15,6 +15,7 @@
   /* ---------- auth ---------- */
   $('login-form').addEventListener('submit', function (e) {
     e.preventDefault();
+    unlockAlerts(); // the login tap itself turns on order sounds, phone alerts and keep-screen-awake
     var btn = $('login-btn'); btn.disabled = true; $('login-err').hidden = true;
     sb.auth.signInWithPassword({ email: $('login-email').value.trim(), password: $('login-pass').value }).then(function (r) {
       btn.disabled = false;
@@ -166,6 +167,8 @@
   var PAYTXT = { paid: 'PAID', pending: 'AWAITING PAYMENT', pay_at_counter: 'PAY AT COUNTER', failed: 'PAYMENT FAILED', expired: 'EXPIRED', cancelled: 'PAYMENT CANCELLED', refunded: 'REFUNDED' };
   var PAYTONE = { paid: 'ok', pay_at_counter: 'wait', pending: 'wait' };
   var NEXT = { new: ['preparing', 'START PREPARING'], preparing: ['ready', 'MARK READY'], ready: ['completed', 'COMPLETE'] };
+  // A sale = paid, not cancelled, not a test. Cancelled orders never count in Paid today or sales, archived or not.
+  function isSale(o) { return o.payment_status === 'paid' && o.status !== 'cancelled' && !o.is_test; }
   function startOfToday() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); }
   function loadOrders() {
     var q = sb.from('orders').select('*').order('created_at', { ascending: false }).limit(200);
@@ -207,7 +210,7 @@
     $('o-archive-all').textContent = '🗄 ARCHIVE ALL ' + arch.length + (filter === 'unpaid' ? ' UNPAID' : ' CANCELLED');
     $('o-archive-all').onclick = function () { if (confirmBox('Archive ' + arch.length + ' order' + (arch.length > 1 ? 's' : '') + '? They leave this list but stay saved under Archived, in exports and in customer history.')) archive(arch, true); };
     $('orders-hint').textContent = filter === 'unpaid' ? 'Orders not paid yet. Today’s open orders can’t be archived until they’re finished or cancelled.' : filter === 'archived' ? 'Archived orders are kept for records and customer insights. Unarchive to bring one back.' : filter === 'today' ? 'Open orders today. Completed and cancelled orders move off this list — find them under All, Cancelled orders, or pick a day.' : filter === 'cancelled' ? 'Cancelled orders, newest first, with who cancelled and why.' : '';
-    var paid = orders.filter(function (o) { return o.payment_status === 'paid' && !o.is_test && o.created_at >= startOfToday(); });
+    var paid = orders.filter(function (o) { return isSale(o) && o.created_at >= startOfToday(); });
     $('k-today').textContent = orders.filter(function (o) { return o.created_at >= startOfToday() && !o.is_test; }).length;
     $('k-sales').textContent = T.peso(paid.reduce(function (t, o) { return t + o.total; }, 0));
     $('k-active').textContent = orders.filter(function (o) { return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1; }).length;
@@ -215,19 +218,20 @@
     $('orders-empty').hidden = list.length > 0;
     list.forEach(function (o) {
       var d = new Date(o.created_at), time = d.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + (filter !== 'today' ? ' · ' + d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : '');
-      var tone = PAYTONE[o.payment_status] || 'bad';
+      var tone = o.status === 'cancelled' ? 'bad' : PAYTONE[o.payment_status] || 'bad';
       var nx = NEXT[o.status];
       var canWork = ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1;
       var card = document.createElement('article'); card.className = 'ocard' + (o.status === 'new' && canWork ? ' isnew' : '');
       card.innerHTML =
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong style="font-size:18px;letter-spacing:.03em">' + esc(o.ref) + '</strong><span class="otype ' + (o.order_type === 'dine_in' ? 'dine">🍽 DINE-IN' + (o.table_no ? ' · TABLE ' + esc(o.table_no) : '') : o.order_type === 'delivery' ? 'deliv">🛵 DELIVERY' : 'take">🥡 TAKE-OUT') + '</span></span><span style="color:#6B5A45;font-size:13px">' + time + '</span></div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (o.pay_ref && o.payment_status === 'pay_at_counter' ? 'CHECK QR PAYMENT' : PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + (o.parent_ref ? '<span class="pill batch">BATCH ' + esc(o.batch_no || 2) + ' OF ' + esc(o.parent_ref) + '</span>' : '') + batchKids(o) + (o.archived_at ? '<span class="pill">ARCHIVED</span>' : '') + '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (o.status === 'cancelled' && o.payment_status === 'paid' ? 'PAID, THEN CANCELLED' : (o.pay_ref || o.paid_with === 'qrph') && o.payment_status === 'pay_at_counter' ? 'CHECK QR PAYMENT' : PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + (o.parent_ref ? '<span class="pill batch">BATCH ' + esc(o.batch_no || 2) + ' OF ' + esc(o.parent_ref) + '</span>' : '') + batchKids(o) + (o.archived_at ? '<span class="pill">ARCHIVED</span>' : '') + '</div>' +
         '<div style="font-size:15px"><strong>' + esc(o.customer_name) + '</strong> · <a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + '</a></div>' +
         '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:8px">' + (o.items || []).map(function (l) { var m = l.kind === 'container' ? (l.source === 'team' ? 'added by ' + (l.by || 'team') : 'take-out container') : [l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); if (l.kind === 'container') l = Object.assign({}, l, { name: '📦 ' + l.name }); return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span>' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
         (o.maya_error && o.payment_status !== 'paid' ? '<div style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px">' + (o.gateway === 'xendit' ? '' : 'Maya: ') + esc(o.maya_error) + '</div>' : '') +
         (o.cash_tendered && o.payment_status === 'pay_at_counter' && !o.pay_ref ? '<div style="font-size:14px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px;font-weight:700">💵 Customer pays with ' + T.peso(o.cash_tendered) + (o.cash_tendered > o.total ? ' — prepare ' + T.peso(o.cash_tendered - o.total) + ' change' + (o.order_type === 'delivery' ? ' for the rider' : '') : ' (exact amount)') + '</div>' : '') +
         (o.pay_ref ? '<div style="font-size:14px;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px">QR payment ref: <strong>' + esc(o.pay_ref) + '</strong>' + (o.payment_status === 'pay_at_counter' ? ' · check it in your Maya app, then MARK PAID' : '') + '</div>' : '') +
-        (o.status === 'cancelled' ? '<div class="cxl"><strong>Cancelled by ' + (o.cancelled_by === 'customer' ? 'the customer' : 'the store') + '</strong>' + (o.cancelled_at ? ' · ' + new Date(o.cancelled_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + (o.cancel_reason ? '<br>Reason: ' + esc(o.cancel_reason) : '') + '</div>' : '') +
+        (o.status === 'cancelled' ? '<div class="cxl"><strong>Cancelled by ' + (o.cancelled_by === 'customer' ? 'the customer' : 'the store') + '</strong>' + (o.cancelled_at ? ' · ' + new Date(o.cancelled_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + (o.cancel_reason ? '<br>Reason: ' + esc(o.cancel_reason) : '') + '<br>Not counted in Paid today or sales.' + (o.payment_status === 'paid' && !o.is_test ? ' Money was received for this order, so refund the customer' + (o.payment_method === 'online' ? ' in ' + gwName(o) : '') + ' if you haven’t yet.' : '') + '</div>' : '') +
+        (o.receipt_path ? '<button type="button" class="orcpt" data-rcpt="' + esc(o.ref) + '" style="all:unset;cursor:pointer;display:flex;gap:10px;align-items:center;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px;font-size:13.5px"><img alt="Customer payment receipt" data-rp="' + esc(o.receipt_path) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="width:56px;height:72px;object-fit:cover;border-radius:8px;background:#C9D9F2;flex:none"><span><strong>🧾 Customer receipt</strong><br>' + (o.receipt_uploaded_at ? 'Sent ' + new Date(o.receipt_uploaded_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ' : '') + 'tap to view' + (o.payment_status === 'pay_at_counter' ? ', check it matches your Maya app, then MARK PAID' : '') + '</span></button>' : '') +
         (o.order_type === 'delivery' ? dBox(o) : '') +
         (o.notes ? '<div style="font-size:13px;background:#F5EEDF;border-radius:10px;padding:8px 10px">Note: ' + esc(o.notes) + '</div>' : '') +
         '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:17px"><span>Total</span><span>' + T.peso(o.total) + '</span></div>' +
@@ -250,21 +254,57 @@
       if (un) { var badge = document.createElement('span'); badge.className = 'unread'; badge.textContent = un + ' new'; acts.lastChild.appendChild(badge); }
       if (can('orders') && o.order_type === 'dine_in' && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('🥡 MAKE IT TAKE-OUT', function () { toTakeout(o, this); }, 'ghost');
       if (can('orders') && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('📦 + CONTAINERS', function () { ocOpen(o); }, 'ghost');
-      if (o.receipt_path) btn('🧾 RECEIPT', function () { sb.storage.from('receipts').createSignedUrl(o.receipt_path, 600).then(function (r) { if (r.error) toast('Could not open the receipt: ' + r.error.message, true); else window.open(r.data.signedUrl, '_blank', 'noopener'); }); });
+      if (o.receipt_path) btn('🧾 RECEIPTS', function () { openReceipts(o.ref, o.receipt_path); });
+      var rc = card.querySelector('.orcpt'); if (rc) { rc.addEventListener('click', function (ev) { ev.stopPropagation(); openReceipts(o.ref, o.receipt_path); }); rcptThumb(rc.querySelector('img')); }
       if (can('orders') && o.archived_at) btn('↩ UNARCHIVE', function () { archive([o], false); }, 'ghost');
       else if (can('orders') && archivable(o)) btn('🗄 ARCHIVE', function () { archive([o], true); }, 'ghost');
       btn('EXPORT', function () { exportOrder(o); }, 'ghost');
-      if (o.status !== 'cancelled' && o.status !== 'completed') btn('CANCEL', function () { if (confirmBox('Cancel order ' + o.ref + '?' + (o.payment_status === 'paid' && o.payment_method === 'online' ? ' It was paid online — refund it in Maya Business Manager.' : ''))) upd(o, { status: 'cancelled', cancelled_by: 'store' }); }, 'ghost');
+      if (o.status !== 'cancelled' && o.status !== 'completed') btn('CANCEL', function () { if (confirmBox('Cancel order ' + o.ref + '?' + (o.payment_status === 'paid' && o.payment_method === 'online' ? ' It was paid online — refund it in ' + gwName(o) + '.' : ''))) upd(o, { status: 'cancelled', cancelled_by: 'store' }); }, 'ghost');
       box.appendChild(card);
       if (openChats[o.id]) toggleChat(card, o, true);
     });
     tick();
   }
   function confirmBox(msg) { return window.confirm(msg); }
+  /* ---------- customer payment receipts (Maya / InstaPay QR): kept for good in the private "receipts" folder, one folder per order ---------- */
+  var rcptUrl = {};
+  function signed(path) {
+    var hit = rcptUrl[path]; if (hit && hit.exp > Date.now()) return Promise.resolve(hit.url);
+    return sb.storage.from('receipts').createSignedUrl(path, 3600).then(function (r) { if (r.error) throw r.error; rcptUrl[path] = { url: r.data.signedUrl, exp: Date.now() + 3300000 }; return r.data.signedUrl; });
+  }
+  function rcptThumb(img) { if (img && img.dataset.rp) signed(img.dataset.rp).then(function (u) { img.src = u; }).catch(function () {}); }
+  function openReceipts(ref, latest) {
+    var ov = document.createElement('div');
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Receipts for ' + ref);
+    ov.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(20,16,10,.82);display:flex;flex-direction:column;align-items:center;padding:16px;overflow:auto;gap:12px';
+    ov.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;width:100%;max-width:560px;color:#FFFFFF"><strong style="font-size:17px">🧾 Receipts for ' + esc(ref) + '</strong><button type="button" class="abtn" data-x style="background:#FFFFFF;color:#182D09;border:0">CLOSE</button></div><div data-list style="display:flex;flex-direction:column;gap:12px;width:100%;max-width:560px;color:#FFFFFF">Loading…</div>';
+    document.body.appendChild(ov);
+    function close() { ov.remove(); document.removeEventListener('keydown', esc1); }
+    function esc1(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', esc1);
+    ov.querySelector('[data-x]').addEventListener('click', close);
+    ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    sb.storage.from('receipts').list(ref, { limit: 50, sortBy: { column: 'created_at', order: 'desc' } }).then(function (r) {
+      var paths = (r.data || []).filter(function (f) { return f.name && f.id; }).map(function (f) { return ref + '/' + f.name; });
+      if (latest && paths.indexOf(latest) < 0) paths.unshift(latest);
+      if (!paths.length) { ov.querySelector('[data-list]').textContent = 'No receipt found for this order.'; return; }
+      return Promise.all(paths.map(function (p) { return signed(p).then(function (u) { return [p, u]; }, function () { return [p, null]; }); })).then(function (rows) {
+        ov.querySelector('[data-list]').innerHTML = rows.map(function (x, i) {
+          var ts = Number((x[0].split('/').pop() || '').split('.')[0]);
+          var when = ts > 1e12 ? new Date(ts).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+          return '<div style="background:#FFFDF8;color:#182D09;border-radius:14px;padding:10px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:6px"><strong>' + (i === 0 ? 'Latest' : 'Earlier') + (when ? ' · ' + esc(when) : '') + '</strong>' + (x[1] ? '<a href="' + esc(x[1]) + '" target="_blank" rel="noopener" style="color:#0A4DB8;font-weight:700">OPEN FULL SIZE</a>' : '') + '</div>' +
+            (x[1] ? '<img alt="Customer payment receipt" src="' + esc(x[1]) + '" style="width:100%;border-radius:10px;display:block">' : '<span class="err">Could not open this receipt.</span>') + '</div>';
+        }).join('');
+      });
+    }).catch(function (e) { ov.querySelector('[data-list]').textContent = 'Could not load receipts: ' + (e && e.message || 'try again'); });
+  }
+  function gwName(o) { return o.gateway === 'hitpay' ? 'your HitPay dashboard' : o.gateway === 'xendit' ? 'your Xendit dashboard' : 'Maya Business Manager'; }
   // Unpaid or cancelled orders can be archived; open orders from today stay until finished or cancelled.
   function archivable(o) {
-    if (o.archived_at || o.payment_status === 'paid' || o.payment_status === 'refunded') return false;
-    if (o.status === 'cancelled' || o.status === 'completed') return true;
+    if (o.archived_at) return false;
+    if (o.status === 'cancelled') return true;
+    if (o.payment_status === 'paid' || o.payment_status === 'refunded') return false;
+    if (o.status === 'completed') return true;
     return o.created_at < startOfToday() || ['failed', 'expired', 'cancelled'].indexOf(o.payment_status) > -1;
   }
   function archive(list, on) {
@@ -624,6 +664,7 @@
   }
   // shared with assets/rider-kpi.js (Rider performance)
   window.TBBAdmin = { sb: sb, api: api, esc: esc, toast: toast, can: can, isOwner: isOwner, riders: function () { return riders; }, reloadRiders: function () { return loadRiders(true) || Promise.resolve(); } };
+  window.TBBAdmin.ring = function () { ringMessage(); }; window.TBBAdmin.note = function (t, b, g) { sysNote(t, b, g); }; // used by assets/catering-admin.js
   function drawPayment(d) {
     if (d.error) return toast(d.error, true);
     var prod = d.env === 'production';
@@ -736,7 +777,7 @@
   function eventsFor(id) {
     var ev = [];
     mOrders.forEach(function (o) {
-      if (o.customer_id !== id || o.is_test || o.payment_status !== 'paid') return;
+      if (o.customer_id !== id || !isSale(o)) return;
       var past = o.entry_source === 'backdated';
       ev.push({ at: past ? o.created_at : (o.paid_at || o.created_at), amount: o.total, channel: past || o.payment_method === 'cash' ? 'In store' : 'Online',
         pay: o.paid_with ? PWL[o.paid_with] || o.paid_with : onlinePay(o), type: o.order_type, notes: o.notes,
@@ -1238,6 +1279,7 @@
     no_gateway_reference: ['No reference', 'Marked paid online but there is no Maya/GCash transaction ID.'],
     duplicate_reference: ['Duplicate reference', 'The same InstaPay reference was used on more than one order.'],
     qr_not_verified: ['QR not verified', 'Customer sent an InstaPay reference over 2 hours ago and nobody marked it paid. Check your Maya app.'],
+    paid_then_cancelled: ['Paid, then cancelled', 'Money came in, then the order was cancelled. It is not counted as sales. Refund the customer if you haven’t yet.'],
     test: ['Test', 'Test-mode payment, no real money.']
   };
   function method(r) {
@@ -1265,7 +1307,13 @@
     $('st-rows').innerHTML = '<tr><td colspan="11" style="color:#6B5A45">Loading…</td></tr>';
     api('settlement_list', { from: from.toISOString(), to: to.toISOString() }).then(function (d) {
       if (d.error) { $('st-rows').innerHTML = '<tr><td colspan="11" class="err">' + esc(d.error) + '</td></tr>'; return; }
-      stRows = d.rows || []; stDraw();
+      stRows = d.rows || [];
+      stRows.forEach(function (r) { if (r.status === 'cancelled' && r.payment_status === 'paid' && !r.is_test && r.flags.indexOf('paid_then_cancelled') < 0) r.flags.push('paid_then_cancelled'); });
+      stDraw();
+      var ids = stRows.map(function (r) { return r.id; });
+      for (var i = 0; i < ids.length; i += 150) sb.from('orders').select('id,receipt_path').in('id', ids.slice(i, i + 150)).not('receipt_path', 'is', null).then(function (x) {
+        if (x.error || !x.data.length) return; var m = {}; x.data.forEach(function (o) { m[o.id] = o.receipt_path; }); stRows.forEach(function (r) { if (m[r.id]) r.receipt_path = m[r.id]; }); stDraw();
+      });
     }).catch(function () { $('st-rows').innerHTML = '<tr><td colspan="11" class="err">Could not reach the server.</td></tr>'; });
   }
   function real(r) { return r.flags.filter(function (x) { return x !== 'test'; }); }
@@ -1299,7 +1347,7 @@
         '<td><span class="pill ' + st + '">' + esc(String(r.payment_status).replace(/_/g, ' ').toUpperCase()) + '</span>' + (r.last_webhook ? '<br><span style="color:#6B5A45;font-size:12px">Maya/GCash said: ' + esc(r.last_webhook) + '</span>' : '') + '</td>' +
         '<td>' + esc(stamp(r.paid_at)) + (dur ? '<br><span style="color:#6B5A45;font-size:12px">' + dur + ' to pay</span>' : '') + '</td>' +
         '<td>' + (fl || '<span class="pill ok">OK</span>') + (r.recheck_at ? '<br><span style="color:#6B5A45;font-size:11px">Checked ' + esc(stamp(r.recheck_at)) + '</span>' : '') + '</td>' +
-        '<td>' + (r.payment_method === 'online' ? '<button class="abtn" data-recheck="' + esc(r.ref) + '" type="button">RECHECK</button>' : '') + '</td></tr>';
+        '<td>' + (r.payment_method === 'online' ? '<button class="abtn" data-recheck="' + esc(r.ref) + '" type="button">RECHECK</button>' : '') + (r.receipt_path ? '<button class="abtn" data-strcpt="' + esc(r.ref) + '" type="button">🧾 RECEIPT</button>' : '') + '</td></tr>';
     }).join('') || '<tr><td colspan="11" style="color:#6B5A45">No payments match.</td></tr>';
   }
   if ($('t-settle')) {
@@ -1308,6 +1356,7 @@
     $('st-filters').addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (!b) return; stFilter = b.dataset.f; Array.prototype.forEach.call(document.querySelectorAll('#st-filters [data-f]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); stDraw(); });
     $('st-search').addEventListener('input', stDraw);
     $('st-rows').addEventListener('click', function (e) {
+      var rb = e.target.closest('[data-strcpt]'); if (rb) { var sr = stRows.filter(function (x) { return x.ref === rb.dataset.strcpt; })[0]; openReceipts(rb.dataset.strcpt, sr && sr.receipt_path); return; }
       var b = e.target.closest('[data-recheck]'); if (!b) return;
       b.disabled = true; b.textContent = 'CHECKING…';
       api('settlement_recheck', { ref: b.dataset.recheck }).then(function (d) {
@@ -1352,14 +1401,38 @@
   function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; alarmRefs = []; $('alarm').hidden = true; document.title = 'The Brew Box — Back office'; }
   function silenceIfDone() { if (!alarmRefs.length) return; alarmRefs = alarmRefs.filter(function (r) { return orders.some(function (o) { return o.ref === r && o.status === 'new'; }); }); if (!alarmRefs.length) stopAlarm(); }
   $('alarm-stop').addEventListener('click', stopAlarm);
-  function soundCheck() { try { var c = ctx(); soundOk = c.state === 'running'; } catch (e) { soundOk = false; } $('sound-off').hidden = soundOk; }
+  /* Browsers only allow sound after one tap. The login tap (or the first tap after a reload) unlocks it,
+     asks for phone alerts once, and keeps the screen awake while order alerts are on. */
+  var wakeLock = null;
+  function keepAwake() {
+    try { if (!navigator.wakeLock || wakeLock || document.visibilityState !== 'visible') return; navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; l.addEventListener('release', function () { wakeLock = null; }); }).catch(function () {}); } catch (e) {}
+  }
+  function alertsWanted() { return !me || can('orders'); }
+  function unlockAlerts() {
+    if (!alertsWanted()) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} // iPhone: play even on silent switch
+    try { var c = ctx(); if (c.state !== 'running') c.resume(); var src = c.createBufferSource(); src.buffer = c.createBuffer(1, 1, 22050); src.connect(c.destination); src.start(0); } catch (e) {}
+    try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission().then(soundCheck, soundCheck); } catch (e) {}
+    keepAwake();
+    setTimeout(soundCheck, 400);
+  }
+  function soundCheck() {
+    if (!me || !can('orders')) return;
+    try { var c = ctx(); soundOk = c.state === 'running'; } catch (e) { soundOk = false; }
+    var np = window.Notification ? Notification.permission : 'unsupported';
+    $('sound-off-txt').textContent = !soundOk ? '🔇 Order sound is off. Tap anywhere on this page (or the button) to turn it on. Keep this page open on the counter tablet or phone.'
+      : np === 'denied' ? '🔕 Sound is on, but phone alerts are blocked for this site. Allow notifications in the browser settings to get alerts when this tab is in the background.'
+      : np === 'default' ? '🔔 Sound is on. Tap the button once to also allow phone alerts.' : '';
+    $('sound-off').hidden = soundOk && np !== 'denied' && np !== 'default';
+    $('sound-on').textContent = soundOk ? 'ALLOW PHONE ALERTS' : 'TURN ON ORDER SOUNDS'; $('sound-on').hidden = soundOk && np === 'denied';
+    if (soundOk) keepAwake();
+  }
   $('sound-on').addEventListener('click', function () {
-    try { ctx().resume().then(soundCheck); } catch (e) {}
+    unlockAlerts();
     tone([[0, 784, .15], [.18, 1046, .2]], 'sine', 0.3);
-    if (window.Notification && Notification.permission === 'default') Notification.requestPermission();
-    setTimeout(soundCheck, 300);
   });
-  document.addEventListener('pointerdown', function once() { try { ctx().resume().then(soundCheck); } catch (e) {} document.removeEventListener('pointerdown', once); });
+  ['pointerdown', 'keydown'].forEach(function (ev) { document.addEventListener(ev, function () { if (me && can('orders') && (!soundOk || (navigator.wakeLock && !wakeLock))) unlockAlerts(); }, { capture: true, passive: true }); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && me && can('orders')) { keepAwake(); soundCheck(); } });
   function mmss(ms) { var s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); }
   function tick() {
     Array.prototype.forEach.call(document.querySelectorAll('.otimer'), function (el) {
@@ -1479,9 +1552,11 @@
     $('cat-inbox').hidden = !can('customers'); $('cat-page').hidden = !can('store');
     if (can('store') && !catSet) cpLoad();
     if (!can('customers')) return;
+    if (window.TBBCateringAdmin) TBBCateringAdmin.init(catLoad);
     sb.from('catering_inquiries').select('*').order('created_at', { ascending: false }).limit(500).then(function (r) {
       if (r.error) { $('cat-list').textContent = 'Could not load: ' + r.error.message; return; }
-      cats = r.data; catDraw(); catBadge();
+      cats = r.data; catBadge();
+      (window.TBBCateringAdmin ? TBBCateringAdmin.loadFor(cats) : Promise.resolve()).then(catDraw, catDraw);
     });
   }
   function catBadge() { var n = cats.filter(function (c) { return c.status === 'new' && !c.archived_at; }).length; $('cat-badge').textContent = n; $('cat-badge').hidden = !n; }
@@ -1530,6 +1605,7 @@
       };
       var ab = el.querySelector('[data-a="archive"],[data-a="unarchive"]');
       ab.onclick = function () { catUpd(c, { archived_at: c.archived_at ? null : new Date().toISOString() }, c.archived_at ? 'Restored.' : 'Archived.'); };
+      if (window.TBBCateringAdmin) TBBCateringAdmin.card(el, c); // estimate, chat, bill and payments (assets/catering-admin.js)
       box.appendChild(el);
     });
   }
@@ -1545,6 +1621,7 @@
   $('cat-q').addEventListener('input', catDraw);
   function catWatch() {
     if (catWatching) return; catWatching = true;
+    if (window.TBBCateringAdmin) TBBCateringAdmin.init(catLoad); // rings for catering chat messages and reported bank transfers
     sb.from('catering_inquiries').select('*').order('created_at', { ascending: false }).limit(500).then(function (r) { if (!r.error) { cats = r.data; catBadge(); } });
     sb.channel('catering-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'catering_inquiries' }, function (p) {
       var c = p.new || {};
@@ -1554,15 +1631,6 @@
     }).subscribe();
   }
   /* page content editor */
-  function cpPkgRow(p) {
-    var row = document.createElement('div'); row.className = 'grid2'; row.style.cssText = 'background:#FBF8F2;border-radius:14px;padding:12px;gap:10px;align-items:end';
-    row.innerHTML = '<div class="field"><label>Package name</label><input data-p="name" maxlength="80" value="' + esc(p.name || '') + '"></div>' +
-      '<div class="field"><label>Price note (e.g. ₱X for 50 cups)</label><input data-p="price_note" maxlength="80" value="' + esc(p.price_note || '') + '"></div>' +
-      '<div class="field" style="grid-column:1/-1"><label>What’s included</label><input data-p="description" maxlength="300" value="' + esc(p.description || '') + '"></div>' +
-      '<button type="button" class="abtn ghost" style="justify-self:start">REMOVE</button>';
-    row.querySelector('button').onclick = function () { row.remove(); };
-    $('cp-packages').appendChild(row);
-  }
   function cpLoad() {
     sb.from('catering_settings').select('*').eq('id', 1).single().then(function (r) {
       if (r.error) { $('cp-result').textContent = r.error.message; return; }
@@ -1570,7 +1638,6 @@
       $('cp-accepting').checked = c.accepting !== false; $('cp-headline').value = c.headline || ''; $('cp-tagline').value = c.tagline || ''; $('cp-intro').value = c.intro || '';
       $('cp-highlights').value = (c.highlights || []).join('\n'); $('cp-types').value = (c.event_types || []).join('\n');
       $('cp-minpax').value = c.min_pax || ''; $('cp-lead').value = c.lead_days == null ? '' : c.lead_days; $('cp-note').value = c.note || '';
-      $('cp-packages').innerHTML = ''; (c.packages || []).forEach(cpPkgRow);
       cpPhotos(c); cpDrinks(c.drinks || []);
     });
   }
@@ -1721,16 +1788,14 @@
     });
   });
 
-  $('cp-addpkg').addEventListener('click', function () { if ($('cp-packages').children.length < 10) cpPkgRow({}); });
   $('cp-form').addEventListener('submit', function (e) {
     e.preventDefault(); var out = $('cp-result');
     var lines = function (id, max, len) { return $(id).value.split('\n').map(function (x) { return x.trim().slice(0, len); }).filter(Boolean).slice(0, max); };
-    var pk = Array.prototype.map.call($('cp-packages').children, function (row) { var g = function (k) { return row.querySelector('[data-p="' + k + '"]').value.trim(); }; return { name: g('name'), price_note: g('price_note'), description: g('description') }; }).filter(function (p) { return p.name; });
     var types = lines('cp-types', 20, 60), mp = $('cp-minpax').value, ld = $('cp-lead').value;
     if (!$('cp-headline').value.trim()) { out.style.color = '#8A2A14'; out.textContent = 'Add a headline.'; return; }
     if (!types.length) { out.style.color = '#8A2A14'; out.textContent = 'Add at least one event type.'; return; }
     var patch = { accepting: $('cp-accepting').checked, headline: $('cp-headline').value.trim().slice(0, 80), tagline: $('cp-tagline').value.trim() || null, intro: $('cp-intro').value.trim() || null,
-      highlights: lines('cp-highlights', 12, 160), event_types: types, packages: pk, drinks: (function () { var d = Array.prototype.map.call($('cp-drinks').querySelectorAll('input:checked'), function (x) { return x.dataset.drink; }); return d.length ? d : null; })(), min_pax: mp === '' ? null : Number(mp), lead_days: ld === '' ? null : Number(ld), note: $('cp-note').value.trim() || null, updated_at: new Date().toISOString(), updated_by: me.id };
+      highlights: lines('cp-highlights', 12, 160), event_types: types, drinks: (function () { var d = Array.prototype.map.call($('cp-drinks').querySelectorAll('input:checked'), function (x) { return x.dataset.drink; }); return d.length ? d : null; })(), min_pax: mp === '' ? null : Number(mp), lead_days: ld === '' ? null : Number(ld), note: $('cp-note').value.trim() || null, updated_at: new Date().toISOString(), updated_by: me.id };
     sb.from('catering_settings').update(patch).eq('id', 1).select().single().then(function (r) {
       if (r.error) { out.style.color = '#8A2A14'; out.textContent = 'Could not save: ' + r.error.message; return; }
       catSet = r.data; out.style.color = '#3F6421'; out.textContent = 'Saved — the Catering page shows it now.';

@@ -1,4 +1,5 @@
 import { admin, paySettings, syncOrder, hitpaySignatureOk, hitpayGet, hitpayPaid } from "./shared.ts";
+import { isCateringRef, settleCateringPay } from "./catpay.ts";
 // HitPay calls this when a payment request completes (Developers > Webhook Endpoints > payment_request.completed).
 // 1) the Hitpay-Signature header must match the HMAC of the raw body with our saved webhook salt,
 // 2) we then ask HitPay itself (with the API key) before marking anything paid.
@@ -24,6 +25,14 @@ Deno.serve(async (req) => {
           await db.rpc("wallet_api", { p: { action: "topup_paid", ref: tp.ref, amount: ok.amount, paid_with: /qr/.test(t) ? "qrph" : /card/.test(t) ? "card" : t.slice(0, 20) || "hitpay" } });
         } else if (st === "expired" || st === "failed") await db.rpc("wallet_api", { p: { action: "topup_failed", ref: tp.ref, status: st } });
       }
+    }
+    return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
+  }
+  if (isCateringRef(orderRef)) { // catering bill payment: record it only after HitPay itself confirms it
+    const { data: cp } = await db.from("catering_payments").select("ref, hitpay_request_id").eq("ref", orderRef).maybeSingle();
+    if (cp?.hitpay_request_id && (!d?.id || cp.hitpay_request_id === String(d.id))) {
+      // @ts-ignore EdgeRuntime is provided by Supabase
+      EdgeRuntime.waitUntil(settleCateringPay(db, ps, cp.ref, cp.hitpay_request_id).catch((e) => console.error("catering sync", e)));
     }
     return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
   }

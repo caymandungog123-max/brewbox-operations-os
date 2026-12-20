@@ -93,6 +93,11 @@ section{padding-left:14px !important;padding-right:14px !important}
 html,body{overflow-x:hidden;max-width:100%}
 .tbb{overflow-x:clip}
 [hidden]{display:none !important}
+.est{background:#FBF8F2;border:1px solid #EADFC9;border-radius:20px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.est table{width:100%;border-collapse:collapse;font-size:14.5px}.est td{padding:4px 0;vertical-align:top}.est td+td{text-align:right;white-space:nowrap;padding-left:12px}
+.est .tot td{border-top:1px solid #E6D7BC;padding-top:8px;font-weight:800;font-size:17px}
+.est .fit{font-weight:700;border-radius:12px;padding:8px 12px}.est .fit.ok{background:#E4ECD5;color:#2F4D18}.est .fit.over{background:#F4E2C4;color:#7A4A12}
+.pk .pp{font-family:'Fraunces',Georgia,serif;font-size:26px;color:#182D09}.pk .pp small{font-family:Manrope,system-ui,sans-serif;font-size:13px;color:#6B5A45;font-weight:600}
 </style>
 
 <link rel="stylesheet" href="/assets/mfit.css?v=2">
@@ -219,6 +224,11 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
             <div class="field"><label for="ct-pax">Number of guests (pax)</label><input id="ct-pax" type="number" inputmode="numeric" min="1" max="10000"><span class="err" id="e-pax" hidden></span></div>
             <div class="field" id="ct-pkg-field" hidden><label for="ct-pkg">Package</label><select id="ct-pkg"><option value="">Help me choose</option></select></div>
           </div>
+          <div class="field" id="ct-addons-field" hidden><label id="l-addons">Add-ons <span class="hint">(optional)</span></label><div class="chips" id="ct-addons" role="group" aria-labelledby="l-addons"></div></div>
+          <div class="g2" id="ct-budget-row" hidden>
+            <div class="field"><label for="ct-budget">Your budget <span class="hint">(₱, optional)</span></label><input id="ct-budget" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 15000"><span class="err" id="e-budget" hidden></span></div>
+          </div>
+          <div id="ct-est" class="est" hidden aria-live="polite"></div>
           <div class="field"><label id="l-drinks">Drinks and flavors you’d love <span class="hint">(pick any — from our menu)</span></label><div class="chips" id="ct-drinks" role="group" aria-labelledby="l-drinks"><span class="hint">Loading our menu…</span></div></div>
           <div class="field"><label id="l-sizes">Cup sizes</label><div class="chips" id="ct-sizes" role="group" aria-labelledby="l-sizes"></div></div>
           <div class="field"><label for="ct-custom">Customizations</label><textarea id="ct-custom" rows="3" maxlength="1000" placeholder="e.g. names or monogram on cups, sugar level, non-dairy milk, signage, a signature drink named after you"></textarea></div>
@@ -244,6 +254,9 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
         <h3 style="font-size: clamp(28px, 3vw, 38px)">Thank you, <span id="ct-done-name"></span>!</h3>
         <p style="color: #DCD3BF; max-width: 520px">We’ve received your event details. Our team will call you to confirm everything and send your quote.</p>
         <div style="background: #F5EEDF; color: #182D09; border-radius: 14px; padding: 10px 18px; font-weight: 800; letter-spacing: .06em">Reference: <span id="ct-done-ref"></span></div>
+        <p id="ct-done-est" hidden style="color: #F2D9A6; font-weight: 700"></p>
+        <a id="ct-done-link" class="btn" hidden style="background: #F5EEDF; color: #182D09">OPEN MY EVENT PAGE</a>
+        <p id="ct-done-linknote" hidden style="font-size: 13.5px; color: #DCD3BF; max-width: 520px">Your event page has your estimate, a chat with our team, and your bill once it’s ready. Bookmark it — this phone also remembers it.</p>
         <p style="font-size: 14px; color: #C9D9A8">Questions in the meantime? Call or text <a href="tel:+639262886064" style="color: #F5EEDF">0926 288 6064</a>.</p>
       </div>
     </div>
@@ -259,7 +272,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 
 <script src="assets/site.js?v=202612171900"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/catering.js?v=202612141700"></script>
+<script src="assets/catering.js?v=202612191500"></script>
 <script src="assets/club.js?v=202612150010"></script>
 <script src="assets/passkey.js?v=202612071640"></script>
 <script src="assets/app.js?v=202612091700"></script>
