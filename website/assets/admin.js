@@ -109,7 +109,9 @@
         if (can('orders') || can('backdate')) { loadOrders(); subscribe(); if (can('orders')) { subscribeMsgs(); setTimeout(soundCheck, 500); } } if (can('customers')) catWatch();
         loadProducts(); loadSettings(); mtLoad(); ctLoad();
         if (isOwner()) { loadPayment(); loadTeam(); api('get_email').then(emailView).catch(function () {}); api('get_sms').then(smsView).catch(function () {}); }
-        if (can('customers') || can('exports')) { loadClub(); if (window.TBBSupport) window.TBBSupport.badge(); }
+        if (can('customers') || can('exports')) loadClub();
+        if ((can('customers') || can('support')) && window.TBBSupport) window.TBBSupport.badge();
+        if (window.TBBCRM) window.TBBCRM.init();
       });
     });
   }
@@ -124,15 +126,19 @@
     store: ['Store settings', 'Ordering on/off, dine-in, take-out, payment options'],
     exports: ['CSV exports', 'Download orders and customers'],
     purchasing: ['Commissary buying', 'Purchase requests, suppliers and items (purchasing page)'],
-    purchase_approve: ['Approve purchases', 'Approve or reject purchase requests (Operations Manager)']
+    purchase_approve: ['Approve purchases', 'Approve or reject purchase requests (Operations Manager)'],
+    sms: ['CRM texts & campaigns', 'Automatic texts, seasonal campaigns, text costs (only the Owner turns texts on or live)'],
+    insights: ['CRM customer insights', 'Sales, habits, favourites, pipeline, forecast and charts'],
+    data_feeds: ['CRM data emails', 'Schedule customer data emails for AI tools, download files'],
+    support: ['Help requests & calls', 'Answer help requests, text replies, take in-app calls']
   };
   var ROLE_NAME = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', marketing: 'Marketing', custom: 'Custom', rider: 'Rider', purchaser: 'Purchaser' };
   var PRESETS = { manager: ['orders', 'backdate', 'menu', 'store', 'customers', 'exports'], cashier: ['orders'], marketing: ['customers', 'exports'], purchaser: ['purchasing'], custom: [] };
   function isOwner() { return !!acct && acct.role === 'owner'; }
   function can(p) { return isOwner() || (!!acct && (acct.perms || []).indexOf(p) >= 0); }
-  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers'); }, delivery: function () { return can('orders'); }, catering: function () { return can('customers') || can('store'); }, promos: function () { return can('customers') || isOwner(); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
+  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers') || can('support'); }, crm: function () { return can('sms') || can('insights') || can('data_feeds'); }, delivery: function () { return can('orders'); }, catering: function () { return can('customers') || can('store'); }, promos: function () { return can('customers') || isOwner(); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, account: function () { return true; } };
   function allowed(name) { return TABNEED[name] ? TABNEED[name]() : false; }
-  function firstTab() { var order = ['orders', 'delivery', 'customers', 'catering', 'support', 'menu', 'store', 'settle', 'payments', 'team', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
+  function firstTab() { var order = ['orders', 'delivery', 'customers', 'crm', 'catering', 'support', 'menu', 'store', 'settle', 'payments', 'team', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
   function applyAccess() {
     Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.hidden = !allowed(b.dataset.tab); });
     var hide = function (id, yes) { var el = $(id); if (el) el.hidden = !!yes; };
@@ -148,6 +154,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.setAttribute('aria-current', String(b.dataset.tab === name)); });
     history.replaceState(null, '', '#' + name);
     if (name === 'support' && window.TBBSupport) window.TBBSupport.load();
+    if (name === 'crm' && window.TBBCRM) window.TBBCRM.open();
     if (name === 'catering') catLoad();
     if (name === 'promos') pmLoad();
     if (name === 'delivery') dLoad();
@@ -942,7 +949,7 @@
       })()
         : '<p style="color:#6B5A45">No paid orders or counter visits yet — the brain fills in as they buy.</p>') +
       '<form id="cp-pts" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;border-top:1px solid #EFE6D3;padding-top:14px"><div class="field" style="width:130px"><label for="cp-delta">Points (+ or −)</label><input id="cp-delta" type="number" step="1" placeholder="+50"></div><div class="field" style="flex:1;min-width:200px"><label for="cp-reason">Reason</label><input id="cp-reason" maxlength="120" placeholder="e.g. Birthday treat, redeemed free drink"></div><button class="abtn primary" type="submit">APPLY POINTS</button></form>' +
-      '<form id="cp-notes" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="field" style="flex:1;min-width:240px"><label for="cp-note">Staff notes (private)</label><input id="cp-note" maxlength="300" value="' + esc(m.notes || '') + '" placeholder="e.g. Likes less sugar"></div><button class="abtn" type="submit">SAVE NOTE</button></form>' +
+      '<form id="cp-notes" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="field" style="flex:1;min-width:240px"><label for="cp-note">Staff notes (private)</label><input id="cp-note" maxlength="300" value="' + esc(m.notes || '') + '" placeholder="e.g. Likes less sugar"></div><label style="display:flex;gap:6px;align-items:center;font-size:14px;min-height:46px" title="For customers who ask not to get any text from us"><input type="checkbox" id="cp-nosms"' + (m.sms_opt_out ? ' checked' : '') + '> No texts at all</label><button class="abtn" type="submit">SAVE</button></form>' +
       '<div><span class="flabel">POINTS HISTORY</span><div id="cp-ledger" style="font-size:14px;color:#4A3B2C">Loading…</div></div>' +
       '<div><span class="flabel">RECENT PURCHASES</span><div style="font-size:14px">' + (ev.slice(0, 10).map(function (e) { return '<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #EFE6D3;padding:6px 0"><span>' + fmtDate(e.at) + ' · ' + e.channel + ' · ' + esc(e.pay) + '<br><span style="color:#6B5A45">' + esc(e.items.map(function (i) { return (i.qty > 1 ? i.qty + '× ' : '') + [i.name, i.size, i.flavor].filter(Boolean).join(' '); }).join(', ')) + '</span></span><strong>' + T.peso(e.amount) + '</strong></div>'; }).join('') || '<span style="color:#6B5A45">None yet.</span>') + '</div></div>' +
       '<div style="border-top:1px solid #EFE6D3;padding-top:12px"><button class="abtn ghost" type="button" id="cp-del" style="color:#8A2A14">DELETE MEMBER</button> <small style="color:#6B5A45">Use when the customer asks to be removed. Their past orders stay for your records.</small></div>';
@@ -988,7 +995,7 @@
     };
     $('cp-notes').onsubmit = function (e) {
       e.preventDefault();
-      sb.from('customers').update({ notes: $('cp-note').value.trim() || null, updated_at: new Date().toISOString() }).eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast('Note saved.'); loadClub(); } });
+      sb.from('customers').update({ notes: $('cp-note').value.trim() || null, sms_opt_out: $('cp-nosms').checked, updated_at: new Date().toISOString() }).eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast('Saved.'); loadClub(); } });
     };
     $('cp-del').onclick = function () {
       if (!window.confirm('Delete ' + m.name + '’s membership and points? This can’t be undone.')) return;
@@ -1104,6 +1111,7 @@
   window.TBBSupport = (function () {
     var TOP = { order: 'My order', payment: 'Payment', account: 'Account / sign-in', points: 'Points / TBB card', feedback: 'Feedback', other: 'Other' };
     function load() {
+      calls();
       var q = sb.from('support_requests').select('*').order('created_at', { ascending: false }).limit(200);
       if (!$('s-done').checked) q = q.eq('status', 'open');
       q.then(function (r) {
@@ -1113,9 +1121,17 @@
             '<span>' + esc(x.name) + ' · <a href="tel:' + esc(x.phone) + '">' + esc(x.phone) + '</a>' + (x.customer_id ? ' · member' : '') + ' · ' + new Date(x.created_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) + '</span>' +
             '<span style="background:#F5EEDF;border-radius:10px;padding:8px 10px">' + esc(x.message) + '</span>' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap"><input data-note="' + x.id + '" value="' + esc(x.staff_note || '') + '" maxlength="300" placeholder="Staff note" style="flex:1;min-width:180px;font:inherit;min-height:38px;padding:6px 12px;border-radius:10px;border:1px solid #CDBF9F">' +
-            '<button class="abtn ' + (x.status === 'open' ? 'primary' : '') + '" type="button" data-st="' + x.id + '" data-to="' + (x.status === 'open' ? 'done' : 'open') + '">' + (x.status === 'open' ? 'MARK DONE' : 'REOPEN') + '</button></div></div>';
+            '<button class="abtn ' + (x.status === 'open' ? 'primary' : '') + '" type="button" data-st="' + x.id + '" data-to="' + (x.status === 'open' ? 'done' : 'open') + '">' + (x.status === 'open' ? 'MARK DONE' : 'REOPEN') + '</button></div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap"><input data-rep="' + x.id + '" maxlength="300" placeholder="Text a reply to ' + esc(String(x.name).split(' ')[0]) + '" style="flex:1;min-width:180px;font:inherit;min-height:38px;padding:6px 12px;border-radius:10px;border:1px solid #CDBF9F"><button class="abtn ghost" type="button" data-send="' + x.id + '">SEND TEXT</button></div></div>';
         }).join('') || '<p style="color:#6B5A45">Nothing waiting. 🎉</p>';
-        Array.prototype.forEach.call(document.querySelectorAll('[data-st]'), function (b) {
+        Array.prototype.forEach.call(document.querySelectorAll('[data-send]'), function (b) {
+          b.onclick = function () {
+            var inp = document.querySelector('[data-rep="' + b.dataset.send + '"]'), msg = inp.value.trim(); if (msg.length < 2) { inp.focus(); return; }
+            if (!window.TBBCRM) return; b.disabled = true;
+            window.TBBCRM.fn('reply', { request_id: Number(b.dataset.send), message: 'The Brew Box: ' + msg }).then(function (r) { b.disabled = false; toast(r.note || r.error || 'Done.', !r.ok); if (r.ok) { inp.value = ''; load(); } });
+          };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#s-list [data-st]'), function (b) {
           b.onclick = function () {
             var id = b.dataset.st, done = b.dataset.to === 'done';
             sb.from('support_requests').update({ status: b.dataset.to, staff_note: document.querySelector('[data-note="' + id + '"]').value.trim() || null, handled_at: done ? new Date().toISOString() : null, handled_by: done ? me.id : null }).eq('id', id)
@@ -1124,7 +1140,23 @@
         });
       });
     }
-    function badge() { sb.from('support_requests').select('id', { count: 'exact', head: true }).eq('status', 'open').then(function (r) { var n = r.count || 0; $('s-badge').textContent = n; $('s-badge').hidden = !n; }); }
+    function calls() { // in-app calls from the Help page: missed ones wait here for a call back
+      sb.from('support_calls').select('*').order('started_at', { ascending: false }).limit(20).then(function (r) {
+        var list = (r.data || []).filter(function (c) { return c.status === 'missed' && !c.called_back_at || Date.now() - new Date(c.started_at).getTime() < 864e5; });
+        $('s-calls').hidden = !list.length;
+        $('s-calls').innerHTML = '<h3 style="font-size:18px;margin-bottom:4px">In-app calls</h3>' + list.map(function (c) {
+          var miss = c.status === 'missed' && !c.called_back_at;
+          return '<div style="border-top:1px solid #EFE6D3;padding:8px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between"><span><strong>' + esc(c.name) + '</strong>' + (c.phone ? ' · <a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a>' : '') + ' · ' + new Date(c.started_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) + '</span>' +
+            '<span style="display:flex;gap:8px;align-items:center"><span class="pill ' + (miss ? 'bad' : 'ok') + '">' + (miss ? 'MISSED' : c.called_back_at ? 'CALLED BACK' : c.status.toUpperCase()) + (c.secs ? ' · ' + Math.ceil(c.secs / 60) + ' MIN' : '') + '</span>' +
+            (miss ? (c.phone ? '<a class="abtn primary" style="display:inline-flex;align-items:center;text-decoration:none" href="tel:' + esc(c.phone) + '">CALL BACK</a>' : '') + '<button class="abtn" type="button" data-cb="' + c.id + '">MARK CALLED BACK</button>' : '') + '</span></div>';
+        }).join('');
+        Array.prototype.forEach.call(document.querySelectorAll('[data-cb]'), function (b) { b.onclick = function () { sb.from('support_calls').update({ called_back_at: new Date().toISOString(), called_back_by: me.id }).eq('id', b.dataset.cb).then(function (x) { if (x.error) toast(x.error.message, true); else { calls(); badge(); } }); }; });
+      });
+    }
+    function badge() {
+      Promise.all([sb.from('support_requests').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+        sb.from('support_calls').select('id', { count: 'exact', head: true }).eq('status', 'missed').is('called_back_at', null)]).then(function (r) { var n = (r[0].count || 0) + (r[1].count || 0); $('s-badge').textContent = n; $('s-badge').hidden = !n; });
+    }
     $('s-done').addEventListener('change', load);
     return { load: load, badge: badge };
   })();
