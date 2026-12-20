@@ -3,7 +3,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // Promo campaigns: send a live promo to Brew Box Club members who agreed to promos (marketing_opt_in),
 // by SMS (Semaphore) and/or email (Resend). Owner or staff with the Customers permission only.
 const SITE = "https://thebrewbox.onrender.com";
-const ALLOWED = [SITE, "http://localhost:8765"];
+const ALLOWED = [SITE, "https://backoffice-tbb.onrender.com", "http://localhost:8765"];
 const cors = (req: Request) => { const o = req.headers.get("origin") || ""; return { "Access-Control-Allow-Origin": ALLOWED.includes(o) ? o : SITE, "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" }; };
 const json = (req: Request, d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...cors(req), "Content-Type": "application/json" } });
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));

@@ -4,7 +4,7 @@ import { createClient, SupabaseClient } from "jsr:@supabase/supabase-js@2";
 // the scheduled data email (Resend, CSV + JSON attachments for other AI tools), and in-app calls to the store.
 // TEST mode never calls Semaphore: each text is recorded with the cost it would have had.
 const SITE = "https://thebrewbox.onrender.com";
-const ALLOWED = [SITE, "http://localhost:8765"];
+const ALLOWED = [SITE, "https://backoffice-tbb.onrender.com", "http://localhost:8765"];
 const SEMAPHORE = Deno.env.get("SEMAPHORE_BASE") || "https://api.semaphore.co/api/v4"; // tests point this at a local fake
 const RESEND = Deno.env.get("RESEND_BASE") || "https://api.resend.com";
 const cors = (req: Request) => { const o = req.headers.get("origin") || ""; return { "Access-Control-Allow-Origin": ALLOWED.includes(o) ? o : SITE, "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" }; };

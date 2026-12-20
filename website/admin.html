@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#182D09">
 <link rel="icon" href="assets/img/favicon.svg?v=3" type="image/svg+xml">
-<link rel="apple-touch-icon" href="assets/img/bo-apple-touch-icon.png?v=1">
-<link rel="manifest" href="backoffice.webmanifest?v=1">
+<link rel="apple-touch-icon" href="assets/img/bo-apple-touch-icon.png?v=2">
+<link rel="manifest" href="backoffice.webmanifest?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="BACK OFFICE TBB">
@@ -754,7 +754,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         </form>
         <div id="tm-result" hidden style="background:#E4ECD5;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px">
           <strong id="tm-r-title">Login ready</strong>
-          <p style="font-size:14px">Give these to <strong id="tm-r-email"></strong>. They sign in at <code>thebrewbox.onrender.com/admin.html</code> and must choose their own password right away. This temporary password is shown only once.</p>
+          <p style="font-size:14px">Give these to <strong id="tm-r-email"></strong>. They sign in at <code>backoffice-tbb.onrender.com/admin.html</code> and must choose their own password right away. This temporary password is shown only once.</p>
           <div class="secret" id="tm-r-pass"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn primary" id="tm-copy" type="button">COPY LOGIN DETAILS</button><button class="abtn ghost" id="tm-done" type="button">DONE</button></div>
         </div>
@@ -769,7 +769,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     <section id="t-account" class="tabpanel" hidden>
       <div class="card" style="max-width:520px;display:flex;flex-direction:column;gap:14px">
         <h2 style="font-size:28px">Account</h2>
-        <p style="color:#4A3B2C">Signed in as <strong id="me-email-2"></strong> · <span id="me-role"></span>. Bookmark this page: <code>thebrewbox.onrender.com/admin.html</code></p>
+        <p style="color:#4A3B2C">Signed in as <strong id="me-email-2"></strong> · <span id="me-role"></span>. Bookmark this page: <code>backoffice-tbb.onrender.com/admin.html</code></p>
         <button class="abtn ghost" type="button" onclick="document.getElementById('v-app').hidden=true;document.getElementById('v-pass').hidden=false">CHANGE PASSWORD</button>
         <button class="abtn signout" type="button">SIGN OUT</button>
       </div>
@@ -794,12 +794,12 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612201600"></script>
-<script src="assets/admin.js?v=202612201730"></script>
+<script src="assets/admin.js?v=202612202230"></script>
 <script src="assets/rider-kpi.js?v=202612172045"></script>
 <script src="assets/crm.js?v=202612201730"></script>
 <div id="bo-bar" hidden role="region" aria-label="Install the back office app" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#F5EEDF;border-top:1px solid #CDBF9F;box-shadow:0 -6px 24px rgba(24,45,9,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom))">
   <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-    <img src="assets/img/bo-icon-192.png?v=1" alt="" width="44" height="44" style="border-radius:12px;flex:none">
+    <img src="assets/img/bo-icon-192.png?v=2" alt="" width="44" height="44" style="border-radius:12px;flex:none">
     <div style="flex:1;min-width:180px"><strong style="display:block;color:#182D09">Get the BACK OFFICE TBB app</strong><span id="bo-bar-msg" style="font-size:13px;color:#4A3B2C">Install it on this phone or computer. It opens straight to the back office.</span></div>
     <button class="abtn primary" id="bo-bar-go" type="button">INSTALL</button>
     <button class="abtn ghost" id="bo-bar-x" type="button" aria-label="Hide for now">NOT NOW</button>
@@ -807,37 +807,39 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
   <p id="bo-bar-steps" hidden style="max-width:720px;margin:10px auto 0;font-size:13px;color:#4A3B2C"></p>
 </div>
 <script>
-/* BACK OFFICE TBB app: install offer and service worker. Kept apart from admin.js so the customer app is untouched. */
+/* BACK OFFICE TBB app: install offer and service worker. Kept apart from admin.js so the customer app is untouched.
+   The app lives at its own address (BO_HOST). On the customer address, Android counts the back office as part of
+   The Brew Box Coffee app, so it can't install as its own app there: INSTALL sends people to BO_HOST instead. */
 (function () {
   var $ = function (id) { return document.getElementById(id); };
+  var BO_HOST = 'backoffice-tbb.onrender.com', BO_URL = 'https://' + BO_HOST + '/admin.html';
+  var onBo = location.hostname === BO_HOST;
   var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   try { if (/[?&]source=backoffice-app/.test(location.search)) sessionStorage.setItem('tbb-bo-app', '1'); } catch (e) {}
-  var inBoApp = false; try { inBoApp = standalone && sessionStorage.getItem('tbb-bo-app') === '1'; } catch (e) {}
+  var inBoApp = standalone && onBo; try { if (standalone && sessionStorage.getItem('tbb-bo-app') === '1') inBoApp = true; } catch (e) {}
   var ua = navigator.userAgent || '', android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var ask = null, btns = document.querySelectorAll('.bo-install');
-  var STEPS = android ? 'In Chrome tap ⋮ (top right) › <b>Add to home screen</b> › <b>Install</b>.'
+  var STEPS = android ? 'In Chrome tap ⋮ (top right) › <b>Install app</b> (or <b>Add to home screen</b> › <b>Install</b>).'
     : ios ? 'In Safari tap <b>Share</b> › <b>Add to Home Screen</b> › <b>Add</b>.'
     : 'In Chrome or Edge click the install icon at the right of the address bar, or ⋮ › <b>Install BACK OFFICE TBB</b>.';
-  var CHROME = 'intent://' + location.host + '/admin.html?source=open-in-chrome#Intent;scheme=https;package=com.android.chrome;end';
+  var CHROME = 'intent://' + BO_HOST + '/admin.html?install=1#Intent;scheme=https;package=com.android.chrome;end';
 
   if (inBoApp) { $('bo-app-on').hidden = false; $('bo-app-how').hidden = true; }
   if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {}); });
 
+  function steps() { $('bo-bar').hidden = false; $('bo-bar-steps').innerHTML = STEPS; $('bo-bar-steps').hidden = false; pad(); }
   function install() {
+    if (!onBo) { location.href = (standalone && android) ? CHROME : BO_URL + '?install=1'; return; }
     if (ask) { var e = ask; ask = null; e.prompt(); e.userChoice.then(function (c) { if (c && c.outcome === 'accepted') hideBar(); }); return; }
-    if (standalone && android) { location.href = CHROME; return; }
-    $('bo-bar').hidden = false; $('bo-bar-steps').innerHTML = STEPS; $('bo-bar-steps').hidden = false;
+    steps();
   }
+  function pad() { requestAnimationFrame(function () { document.body.style.paddingBottom = $('bo-bar').offsetHeight + 'px'; }); }
   function hideBar() { $('bo-bar').hidden = true; document.body.style.paddingBottom = ''; }
   function showBar() {
     if (inBoApp) return;
-    try { if (sessionStorage.getItem('tbb-bo-bar-off') === '1') return; } catch (e) {}
-    if (standalone) { // opened inside the customer app window: it can't install a second app from here
-      $('bo-bar-msg').textContent = android ? 'You’re inside the customer app. Open this page in Chrome to install the back office app.' : 'You’re inside the customer app. Open this page in your browser to install the back office app.';
-      $('bo-bar-go').textContent = android ? 'OPEN IN CHROME' : 'HOW';
-    }
-    $('bo-bar').hidden = false;
-    requestAnimationFrame(function () { document.body.style.paddingBottom = $('bo-bar').offsetHeight + 'px'; });
+    try { if (sessionStorage.getItem('tbb-bo-bar-off') === '1' && !/[?&]install=1/.test(location.search)) return; } catch (e) {}
+    if (!onBo) $('bo-bar-msg').textContent = 'Install it as its own app. It opens straight to the back office.';
+    $('bo-bar').hidden = false; pad();
   }
   $('bo-bar-go').addEventListener('click', install);
   $('bo-bar-x').addEventListener('click', function () { try { sessionStorage.setItem('tbb-bo-bar-off', '1'); } catch (e) {} hideBar(); });
@@ -845,6 +847,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
   window.addEventListener('beforeinstallprompt', function (e) { ask = e; }); // kept so INSTALL opens Chrome's own install box
   window.addEventListener('appinstalled', function () { ask = null; hideBar(); Array.prototype.forEach.call(btns, function (b) { b.hidden = true; }); });
   showBar();
+  if (onBo && /[?&]install=1/.test(location.search)) setTimeout(function () { if (!ask && !inBoApp) steps(); }, 2500); // arrived from INSTALL: show how if Chrome's box isn't ready
 })();
 </script>
 </body>

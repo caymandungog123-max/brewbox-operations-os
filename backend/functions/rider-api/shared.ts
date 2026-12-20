@@ -1,7 +1,7 @@
 import { createClient, SupabaseClient } from "jsr:@supabase/supabase-js@2";
 
 export const SITE = "https://thebrewbox.onrender.com";
-const ALLOWED_ORIGINS = [SITE, "http://localhost:8765"];
+const ALLOWED_ORIGINS = [SITE, "https://backoffice-tbb.onrender.com", "http://localhost:8765"];
 
 export function cors(req: Request) {
   const o = req.headers.get("origin") || "";

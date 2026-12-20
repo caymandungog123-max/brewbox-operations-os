@@ -46,7 +46,7 @@
     $('forgot-err').hidden = true; $('forgot-ok').hidden = true;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $('forgot-err').textContent = 'Type the email you sign in with.'; $('forgot-err').hidden = false; return; }
     btn.disabled = true;
-    sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }).then(function (r) {
+    sb.auth.resetPasswordForEmail(email, { redirectTo: 'https://thebrewbox.onrender.com/admin.html' }).then(function (r) {
       if (r.error && /security purposes|rate limit|too many/i.test(r.error.message)) {
         btn.disabled = false; $('forgot-err').textContent = 'Too many tries. Wait a minute, then try again.'; $('forgot-err').hidden = false; return;
       }
@@ -1198,7 +1198,7 @@
     });
     $('tm-copy').addEventListener('click', function () {
       var rider = $('tm-result').dataset.rider === '1';
-      var txt = (rider ? 'The Brew Box rider portal\nLink: https://thebrewbox.onrender.com/rider.html' : 'The Brew Box back office\nLink: https://thebrewbox.onrender.com/admin.html') + '\nEmail: ' + $('tm-r-email').textContent + '\nTemporary password: ' + $('tm-r-pass').textContent + '\nYou will set your own password when you first sign in.';
+      var txt = (rider ? 'The Brew Box rider portal\nLink: https://thebrewbox.onrender.com/rider.html' : 'The Brew Box back office (BACK OFFICE TBB app)\nLink: https://backoffice-tbb.onrender.com/admin.html') + '\nEmail: ' + $('tm-r-email').textContent + '\nTemporary password: ' + $('tm-r-pass').textContent + '\nYou will set your own password when you first sign in.';
       (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast('Copied. Send it to them privately.'); }, function () { toast('Select the password and copy it by hand.', true); });
     });
     $('tm-done').addEventListener('click', function () { $('tm-result').hidden = true; $('tm-r-pass').textContent = ''; });

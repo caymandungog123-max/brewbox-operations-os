@@ -6,13 +6,13 @@
   "start_url": "/admin.html?source=backoffice-app",
   "scope": "/admin.html",
   "display": "standalone",
-  "background_color": "#F5EEDF",
+  "background_color": "#D4A84B",
   "theme_color": "#182D09",
   "lang": "en-PH",
   "categories": ["business", "productivity"],
   "icons": [
-    { "src": "/assets/img/bo-icon-192.png?v=1", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/assets/img/bo-icon-512.png?v=1", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/assets/img/bo-icon-maskable-512.png?v=1", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/assets/img/bo-icon-192.png?v=2", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/img/bo-icon-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/img/bo-icon-maskable-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
