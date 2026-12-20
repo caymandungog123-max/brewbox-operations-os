@@ -775,7 +775,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
       <div class="card" id="bo-app-card" style="max-width:520px;display:flex;flex-direction:column;gap:12px;margin-top:16px">
         <h3 style="font-size:20px">BACK OFFICE TBB app</h3>
-        <p id="bo-app-on" hidden style="color:#3F6421;font-weight:700">You’re using the installed app.</p>
+        <p id="bo-app-on" hidden style="color:#3F6421;font-weight:700">You’re using the BACK OFFICE TBB app.</p>
         <div id="bo-app-how" style="display:flex;flex-direction:column;gap:10px">
           <p style="color:#4A3B2C">Put the back office on your home screen as its own app. It opens straight to this sign-in, separate from the customer app.</p>
           <button class="abtn primary bo-install" type="button" hidden>INSTALL BACK OFFICE TBB APP</button>
@@ -797,16 +797,54 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/admin.js?v=202612201730"></script>
 <script src="assets/rider-kpi.js?v=202612172045"></script>
 <script src="assets/crm.js?v=202612201730"></script>
+<div id="bo-bar" hidden role="region" aria-label="Install the back office app" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#F5EEDF;border-top:1px solid #CDBF9F;box-shadow:0 -6px 24px rgba(24,45,9,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom))">
+  <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <img src="assets/img/bo-icon-192.png?v=1" alt="" width="44" height="44" style="border-radius:12px;flex:none">
+    <div style="flex:1;min-width:180px"><strong style="display:block;color:#182D09">Get the BACK OFFICE TBB app</strong><span id="bo-bar-msg" style="font-size:13px;color:#4A3B2C">Install it on this phone or computer. It opens straight to the back office.</span></div>
+    <button class="abtn primary" id="bo-bar-go" type="button">INSTALL</button>
+    <button class="abtn ghost" id="bo-bar-x" type="button" aria-label="Hide for now">NOT NOW</button>
+  </div>
+  <p id="bo-bar-steps" hidden style="max-width:720px;margin:10px auto 0;font-size:13px;color:#4A3B2C"></p>
+</div>
 <script>
-/* BACK OFFICE TBB app: install button and service worker. Kept apart from admin.js so the customer app is untouched. */
+/* BACK OFFICE TBB app: install offer and service worker. Kept apart from admin.js so the customer app is untouched. */
 (function () {
+  var $ = function (id) { return document.getElementById(id); };
   var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-  var btns = document.querySelectorAll('.bo-install'), ask = null;
-  if (standalone) { document.getElementById('bo-app-on').hidden = false; document.getElementById('bo-app-how').hidden = true; }
+  try { if (/[?&]source=backoffice-app/.test(location.search)) sessionStorage.setItem('tbb-bo-app', '1'); } catch (e) {}
+  var inBoApp = false; try { inBoApp = standalone && sessionStorage.getItem('tbb-bo-app') === '1'; } catch (e) {}
+  var ua = navigator.userAgent || '', android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var ask = null, btns = document.querySelectorAll('.bo-install');
+  var STEPS = android ? 'In Chrome tap ⋮ (top right) › <b>Add to home screen</b> › <b>Install</b>.'
+    : ios ? 'In Safari tap <b>Share</b> › <b>Add to Home Screen</b> › <b>Add</b>.'
+    : 'In Chrome or Edge click the install icon at the right of the address bar, or ⋮ › <b>Install BACK OFFICE TBB</b>.';
+  var CHROME = 'intent://' + location.host + '/admin.html?source=open-in-chrome#Intent;scheme=https;package=com.android.chrome;end';
+
+  if (inBoApp) { $('bo-app-on').hidden = false; $('bo-app-how').hidden = true; }
   if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {}); });
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ask = e; if (!standalone) Array.prototype.forEach.call(btns, function (b) { b.hidden = false; }); });
-  window.addEventListener('appinstalled', function () { ask = null; Array.prototype.forEach.call(btns, function (b) { b.hidden = true; }); });
-  Array.prototype.forEach.call(btns, function (b) { b.addEventListener('click', function () { if (!ask) return; ask.prompt(); ask.userChoice.then(function () { ask = null; Array.prototype.forEach.call(btns, function (x) { x.hidden = true; }); }); }); });
+
+  function install() {
+    if (ask) { var e = ask; ask = null; e.prompt(); e.userChoice.then(function (c) { if (c && c.outcome === 'accepted') hideBar(); }); return; }
+    if (standalone && android) { location.href = CHROME; return; }
+    $('bo-bar').hidden = false; $('bo-bar-steps').innerHTML = STEPS; $('bo-bar-steps').hidden = false;
+  }
+  function hideBar() { $('bo-bar').hidden = true; document.body.style.paddingBottom = ''; }
+  function showBar() {
+    if (inBoApp) return;
+    try { if (sessionStorage.getItem('tbb-bo-bar-off') === '1') return; } catch (e) {}
+    if (standalone) { // opened inside the customer app window: it can't install a second app from here
+      $('bo-bar-msg').textContent = android ? 'You’re inside the customer app. Open this page in Chrome to install the back office app.' : 'You’re inside the customer app. Open this page in your browser to install the back office app.';
+      $('bo-bar-go').textContent = android ? 'OPEN IN CHROME' : 'HOW';
+    }
+    $('bo-bar').hidden = false;
+    requestAnimationFrame(function () { document.body.style.paddingBottom = $('bo-bar').offsetHeight + 'px'; });
+  }
+  $('bo-bar-go').addEventListener('click', install);
+  $('bo-bar-x').addEventListener('click', function () { try { sessionStorage.setItem('tbb-bo-bar-off', '1'); } catch (e) {} hideBar(); });
+  Array.prototype.forEach.call(btns, function (b) { if (!inBoApp) b.hidden = false; b.addEventListener('click', install); });
+  window.addEventListener('beforeinstallprompt', function (e) { ask = e; }); // kept so INSTALL opens Chrome's own install box
+  window.addEventListener('appinstalled', function () { ask = null; hideBar(); Array.prototype.forEach.call(btns, function (b) { b.hidden = true; }); });
+  showBar();
 })();
 </script>
 </body>
