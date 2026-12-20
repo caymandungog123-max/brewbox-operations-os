@@ -7,7 +7,12 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#182D09">
 <link rel="icon" href="assets/img/favicon.svg?v=3" type="image/svg+xml">
-<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png?v=3">
+<link rel="apple-touch-icon" href="assets/img/bo-apple-touch-icon.png?v=1">
+<link rel="manifest" href="backoffice.webmanifest?v=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BACK OFFICE TBB">
+<meta name="application-name" content="BACK OFFICE TBB">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -123,6 +128,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     <span class="err" id="login-err" hidden></span>
     <button class="btn" id="login-btn" type="submit">SIGN IN</button>
     <button type="button" class="linkbtn" id="forgot-link">Forgot password?</button>
+    <button class="abtn ghost bo-install" type="button" hidden>INSTALL BACK OFFICE TBB APP</button>
     <a href="index.html" style="font-size:13px;text-align:center">← Back to website</a>
   </form>
 </div>
@@ -767,6 +773,15 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <button class="abtn ghost" type="button" onclick="document.getElementById('v-app').hidden=true;document.getElementById('v-pass').hidden=false">CHANGE PASSWORD</button>
         <button class="abtn signout" type="button">SIGN OUT</button>
       </div>
+      <div class="card" id="bo-app-card" style="max-width:520px;display:flex;flex-direction:column;gap:12px;margin-top:16px">
+        <h3 style="font-size:20px">BACK OFFICE TBB app</h3>
+        <p id="bo-app-on" hidden style="color:#3F6421;font-weight:700">You’re using the installed app.</p>
+        <div id="bo-app-how" style="display:flex;flex-direction:column;gap:10px">
+          <p style="color:#4A3B2C">Put the back office on your home screen as its own app. It opens straight to this sign-in, separate from the customer app.</p>
+          <button class="abtn primary bo-install" type="button" hidden>INSTALL BACK OFFICE TBB APP</button>
+          <p style="font-size:13px;color:#4A3B2C"><strong>Android (Chrome):</strong> tap ⋮ › <em>Add to home screen</em> › <em>Install</em>.<br><strong>iPhone (Safari):</strong> tap Share › <em>Add to Home Screen</em> › <em>Add</em>.<br><strong>Computer (Chrome or Edge):</strong> click the install icon at the right of the address bar.</p>
+        </div>
+      </div>
     </section>
   </main>
 </div>
@@ -782,5 +797,17 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/admin.js?v=202612201730"></script>
 <script src="assets/rider-kpi.js?v=202612172045"></script>
 <script src="assets/crm.js?v=202612201730"></script>
+<script>
+/* BACK OFFICE TBB app: install button and service worker. Kept apart from admin.js so the customer app is untouched. */
+(function () {
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var btns = document.querySelectorAll('.bo-install'), ask = null;
+  if (standalone) { document.getElementById('bo-app-on').hidden = false; document.getElementById('bo-app-how').hidden = true; }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {}); });
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ask = e; if (!standalone) Array.prototype.forEach.call(btns, function (b) { b.hidden = false; }); });
+  window.addEventListener('appinstalled', function () { ask = null; Array.prototype.forEach.call(btns, function (b) { b.hidden = true; }); });
+  Array.prototype.forEach.call(btns, function (b) { b.addEventListener('click', function () { if (!ask) return; ask.prompt(); ask.userChoice.then(function () { ask = null; Array.prototype.forEach.call(btns, function (x) { x.hidden = true; }); }); }); });
+})();
+</script>
 </body>
 </html>
