@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
     const notes = clean(b.notes, 300) || null;
     const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : b.payment === "hitpay" ? "hitpay" : b.payment === "wallet" ? "wallet" : "";
     const pay_ref = payment === "qr" ? clean(b.pay_ref, 40).replace(/\s+/g, "") : null;
-    // QR: the customer can type the reference OR attach a screenshot of the receipt (either one is enough)
+    // QR: the receipt screenshot is required (kept for good in the private receipts folder); the reference number is optional
     let proof: { bytes: Uint8Array; ext: string; type: string } | null = null;
     if (payment === "qr" && typeof b.pay_proof === "string" && b.pay_proof) {
       const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(b.pay_proof);
@@ -102,15 +102,16 @@ Deno.serve(async (req) => {
         if (magic) proof = { bytes, ext: m[1] === "jpeg" ? "jpg" : m[1], type: "image/" + m[1] };
       }
     }
-    // Anti-fraud: take-out, delivery and online/QR payments need a signed-in Brew Box account with a verified mobile (and email if required).
-    const needAcct = !!st.require_account && (order_type === "delivery" || order_type === "take_out" || ["online", "gcash", "qr", "hitpay"].includes(payment));
+    // Anti-fraud: when the owner turns it on, EVERY order (dine-in too) needs a Brew Box account with a name, an email and a mobile verified by a texted code.
+    const needAcct = !!st.require_account;
     if (needAcct) {
       const tok = /^[0-9a-f-]{36}$/i.test(String(b.member || "")) ? String(b.member) : null;
       const { data: acct } = tok ? await db.rpc("member_otp", { p: { action: "status", token: tok } }) : { data: null };
       // verified = a texted code on the mobile, or a Google-verified email (Continue with Google)
-      const good = acct && !acct.error && (st.require_email_verified ? acct.email_verified : (acct.phone_verified || acct.email_verified));
-      if (!good) return json(req, { error: "Please sign in to your Brew Box account first — it keeps take-out, delivery and online orders safe from scams.", need_account: true,
-        need: !acct || acct.error ? "signin" : !acct.phone_verified ? "phone" : "email" }, 401);
+      const verified = acct && !acct.error && (st.require_email_verified ? acct.email_verified : (acct.phone_verified || acct.email_verified));
+      const complete = acct && !acct.error && String(acct.name || "").trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(acct.email || "")) && /^09\d{9}$/.test(String(acct.phone || ""));
+      if (!verified || !complete) return json(req, { error: "Please finish your Brew Box sign-in first: your name, email and mobile number, then the code we text you.", need_account: true,
+        need: !acct || acct.error ? "signin" : !complete ? "profile" : !acct.phone_verified ? "phone" : "email" }, 401);
       ph = acct.phone; // orders always go to the verified mobile on the account
     }
     const errs: Record<string, string> = {};
@@ -135,7 +136,7 @@ Deno.serve(async (req) => {
       ? { lat: +cl.lat, lng: +cl.lng, acc: Number.isFinite(+cl.acc) ? Math.min(100000, Math.max(0, Math.round(+cl.acc))) : null } : null;
     if (!payment) errs.payment = "Choose how you’ll pay.";
     if (payment === "wallet" && !/^[0-9a-f-]{36}$/i.test(String(b.member || ""))) errs.payment = "Sign in to pay with your TBB Wallet.";
-    if (payment === "qr" && !proof && !/^[A-Za-z0-9-]{6,30}$/.test(pay_ref || "")) errs.pay_ref = "Type the reference number, or attach a screenshot of your receipt.";
+    if (payment === "qr" && !proof) errs.pay_ref = "Upload the screenshot of your Maya / InstaPay receipt so our team can check your payment.";
     const needsTerms = payment === "online" || payment === "gcash" || payment === "qr" || payment === "hitpay";
     if (needsTerms && b.pay_terms !== PAY_TERMS && b.pay_terms !== "2026-12-14") errs.pay_terms = "Tick “I agree” to pay this way.";
     if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
