@@ -1,5 +1,5 @@
 import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup, hitpayBase, hitpayGet, hitpayPaid } from "./shared.ts";
-import { pushOrder, pushRider, emailTeam, metres } from "./notify.ts";
+import { pushOrder, pushRider, emailTeam, metres, vapidKeys, pushStaff } from "./notify.ts";
 import { mayaLookup, settleMayaTopup } from "./mayatopup.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
@@ -172,6 +172,25 @@ Deno.serve(async (req) => {
           model: r.vehicle_model, color: r.vehicle_color, plate: r.plate_no, photo: r.photo_path ? `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/rider-photos/${r.photo_path}` : null,
           ...(() => { const mine2 = (rates || []).filter((x: any) => x.rider_id === r.user_id); return { ratings: mine2.length, rating: mine2.length ? Math.round(mine2.reduce((t: number, x: any) => t + x.stars, 0) / mine2.length * 10) / 10 : null }; })() };
       }) });
+    }
+
+    /* ---------- new-order alerts on this staff phone (works with the back office closed) ---------- */
+    if (b.action === "push_key") return json(req, { key: (await vapidKeys(db)).pub });
+    if (b.action === "push_subscribe" || b.action === "push_off" || b.action === "push_test") {
+      const canOrders = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("orders"));
+      if (!canOrders) return json(req, { error: "Order alerts are for the team that handles orders." }, 403);
+      const s = b.sub || {};
+      const endpoint = String(s.endpoint || ""), p256dh = String(s.keys?.p256dh || ""), auth = String(s.keys?.auth || "");
+      if (b.action === "push_off") { if (endpoint) await db.from("push_subscriptions").delete().eq("endpoint", endpoint).eq("staff_id", meRow.user_id); return json(req, { ok: true }); }
+      if (b.action === "push_test") {
+        const n = await pushStaff(db, [meRow.user_id], { title: "🔔 Test alert — The Brew Box", body: "This is how a new order will ring on this phone. Tap to open the back office.", url: "/admin.html#orders", tag: "neworder-test" });
+        return json(req, n ? { ok: true, phones: n } : { error: "No phone of yours is set up for alerts yet. Tap Turn on order alerts first." }, n ? 200 : 409);
+      }
+      if (!/^https:\/\/[^\s]{10,900}$/.test(endpoint) || !/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,30}$/.test(auth)) return json(req, { error: "This phone can’t receive notifications." }, 422);
+      const { error } = await db.from("push_subscriptions").upsert({ staff_id: meRow.user_id, rider_id: null, order_id: null, endpoint, p256dh, auth, last_error: null }, { onConflict: "endpoint" });
+      if (error) return json(req, { error: error.message }, 400);
+      const { count } = await db.from("push_subscriptions").select("id", { count: "exact", head: true }).not("staff_id", "is", null);
+      return json(req, { ok: true, team_phones: count || 0 });
     }
 
     /* ---------- team adds (or removes) extra take-out containers on an open order ---------- */

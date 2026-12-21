@@ -107,7 +107,7 @@
         applyAccess();
         show('v-app'); tab(location.hash.replace('#', '') || firstTab());
         if (can('orders') || can('backdate')) { loadOrders(); subscribe(); if (can('orders')) { subscribeMsgs(); setTimeout(soundCheck, 500); } } if (can('customers')) catWatch();
-        loadProducts(); loadSettings(); mtLoad(); ctLoad();
+        loadProducts(); loadSettings(); mtLoad(); ctLoad(); alInit();
         if (isOwner()) { loadPayment(); loadTeam(); api('get_email').then(emailView).catch(function () {}); api('get_sms').then(smsView).catch(function () {}); }
         if (can('customers') || can('exports')) loadClub();
         if ((can('customers') || can('support')) && window.TBBSupport) window.TBBSupport.badge();
@@ -374,6 +374,38 @@
     document.title = '● New order — Back office';
     setTimeout(function () { document.title = 'The Brew Box — Back office'; }, 8000);
   }
+
+  /* ---------- new-order alerts on this phone (ring even with the back office closed) ---------- */
+  function alB64(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+  function alDraw(on) { var b = $('al-pill'); b.textContent = on ? '🔔 ORDER ALERTS ON · TEST' : '🔕 ORDER ALERTS OFF'; b.style.background = on ? '#3F6421' : '#8A2A14'; b.style.borderColor = 'transparent'; }
+  function alReg() { return navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function () { return navigator.serviceWorker.ready; }); }
+  function alInit() {
+    var b = $('al-pill'); if (!b || !can('orders')) return;
+    b.hidden = false;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) { alDraw(false); return; }
+    alReg().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      alDraw(!!sub && Notification.permission === 'granted');
+      if (sub && Notification.permission === 'granted') api('push_subscribe', { sub: sub.toJSON() }).catch(function () {}); // keep this phone on the list
+    }).catch(function () { alDraw(false); });
+  }
+  if ($('al-pill')) $('al-pill').addEventListener('click', function () {
+    var b = this;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast(/iPhone|iPad/.test(navigator.userAgent) ? 'On iPhone: tap Share → Add to Home Screen, open The Brew Box from the Home Screen, sign in, then tap this again.' : 'This browser can’t receive alerts. Use Chrome on Android or the Home Screen app on iPhone.', true);
+    b.disabled = true;
+    alReg().then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (sub) {
+        if (sub && Notification.permission === 'granted') return api('push_subscribe', { sub: sub.toJSON() }).then(function () { return api('push_test', {}); }).then(function (r) { toast(r.error || '🔔 Test sent — this phone should ring now.', !!r.error); });
+        return Notification.requestPermission().then(function (p) {
+          if (p !== 'granted') throw new Error('Notifications are blocked. Allow them for this site in your phone’s settings, then tap again.');
+          return api('push_key', {}).then(function (k) { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: alB64(k.key) }); });
+        }).then(function (s2) { return api('push_subscribe', { sub: s2.toJSON() }); }).then(function (r) {
+          if (r.error) throw new Error(r.error);
+          alDraw(true); toast('🔔 Order alerts ON for this phone (' + r.team_phones + ' team phone' + (r.team_phones === 1 ? '' : 's') + ' total). Sending a test…');
+          return api('push_test', {});
+        });
+      });
+    }).catch(function (e) { toast((e && e.message) || 'Couldn’t turn on alerts.', true); }).then(function () { b.disabled = false; });
+  });
 
   /* ---------- take-out & delivery containers ---------- */
   var CONT = [], ctEdit = null, ctImgPath = null;

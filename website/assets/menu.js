@@ -332,7 +332,7 @@
   function memberTok() { try { return localStorage.getItem('tbb_member'); } catch (e) { return null; } }
   function acctNeeded() { return !!S.require_account; } /* owner switch: every order needs a complete, verified account */
   function acctDone() { return !!(ACCT && !ACCT.error && String(ACCT.name || '').trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ACCT.email || '') && /^09\d{9}$/.test(ACCT.phone || '')); } /* name + email + mobile on file */
-  function acctVerified() { return !!(ACCT && !ACCT.error && (S.require_email_verified ? ACCT.email_verified : (ACCT.phone_verified || ACCT.email_verified))); } /* texted code or Google-verified email */
+  function acctVerified() { return !!(ACCT && !ACCT.error && ACCT.phone_verified && (!S.require_email_verified || ACCT.email_verified)); } /* strict: mobile verified by a texted code */
   function acctOk() { return acctDone() && acctVerified(); }
   function loadAcct() {
     var t = memberTok(); if (!t || !S.require_account) { ACCT = null; return gate(); }
@@ -347,7 +347,7 @@
     g.hidden = !need; $('co-phone').readOnly = !!(acctNeeded() && acctOk());
     if (!need) { gateFor = ''; return; }
     var pv = $('ag-priv'); if (pv && !pv.innerHTML) pv.innerHTML = window.TBB_PRIVACY || '';
-    var t = memberTok(), mode = !ACCT ? 'signin' : !acctDone() ? 'profile' : (S.require_email_verified ? 'email' : 'sms');
+    var t = memberTok(), mode = !ACCT ? 'signin' : !acctDone() ? 'profile' : !ACCT.phone_verified ? 'sms' : 'email';
     if (gateFor === mode) return; gateFor = mode;
     $('ag-title').textContent = mode === 'signin' ? '🔒 Sign in to order' : mode === 'profile' ? '📝 Add your name and email to continue' : mode === 'sms' ? '📱 Verify your mobile to continue' : '✉️ Verify your email to continue';
     $('ag-sub').textContent = mode === 'signin' ? 'Every order needs a verified Brew Box account. It protects you and our team from fake orders. Already a member? Type your mobile and we text you a code.'

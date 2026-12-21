@@ -108,7 +108,8 @@ Deno.serve(async (req) => {
       const tok = /^[0-9a-f-]{36}$/i.test(String(b.member || "")) ? String(b.member) : null;
       const { data: acct } = tok ? await db.rpc("member_otp", { p: { action: "status", token: tok } }) : { data: null };
       // verified = a texted code on the mobile, or a Google-verified email (Continue with Google)
-      const verified = acct && !acct.error && (st.require_email_verified ? acct.email_verified : (acct.phone_verified || acct.email_verified));
+      // Strict: the mobile must be verified by a code we texted (Google sign-in alone is not enough)
+      const verified = acct && !acct.error && acct.phone_verified && (!st.require_email_verified || acct.email_verified);
       const complete = acct && !acct.error && String(acct.name || "").trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(acct.email || "")) && /^09\d{9}$/.test(String(acct.phone || ""));
       if (!verified || !complete) return json(req, { error: "Please finish your Brew Box sign-in first: your name, email and mobile number, then the code we text you.", need_account: true,
         need: !acct || acct.error ? "signin" : !complete ? "profile" : !acct.phone_verified ? "phone" : "email" }, 401);

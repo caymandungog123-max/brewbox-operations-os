@@ -93,6 +93,25 @@ export async function pushRider(db: SupabaseClient, riderId: string, msg: { titl
   return ok;
 }
 
+// Every staff phone that turned on order alerts (owner + Orders permission).
+export async function pushStaff(db: SupabaseClient, staffIds: string[], msg: { title: string; body: string; url: string; tag: string }) {
+  if (!staffIds.length) return 0;
+  const { data: subs } = await db.from("push_subscriptions").select("*").in("staff_id", staffIds);
+  if (!subs || !subs.length) return 0;
+  const keys = await vapidKeys(db);
+  let ok = 0;
+  for (const s of subs) {
+    try {
+      const body = await encryptPush(s.p256dh, s.auth, enc.encode(JSON.stringify(msg)));
+      const r = await fetch(s.endpoint, { method: "POST", headers: { Authorization: await vapidHeader(s.endpoint, keys), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "1800", Urgency: "high" }, body });
+      if (r.status === 404 || r.status === 410) await db.from("push_subscriptions").delete().eq("id", s.id);
+      else if (!r.ok) await db.from("push_subscriptions").update({ last_error: `${r.status} ${(await r.text()).slice(0, 150)}` }).eq("id", s.id);
+      else ok++;
+    } catch (e) { await db.from("push_subscriptions").update({ last_error: String((e as Error).message).slice(0, 150) }).eq("id", s.id); }
+  }
+  return ok;
+}
+
 // Straight-line distance in metres (no routing service is used, so no ETA is invented).
 export function metres(aLat: number, aLng: number, bLat: number, bLng: number) {
   const R = 6371000, r = Math.PI / 180, dLat = (bLat - aLat) * r, dLng = (bLng - aLng) * r;
