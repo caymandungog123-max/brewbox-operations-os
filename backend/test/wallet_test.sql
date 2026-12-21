@@ -1,4 +1,4 @@
--- TBB Wallet Phase 1 checks (run by run_wallet.sh). Each check prints PASS or FAIL.
+-- TBB Wallet checks: Phase 1 and Maya top-ups (run by run_wallet.sh). Each check prints PASS or FAIL.
 create or replace function pg_temp.ok(name text, cond boolean) returns void language plpgsql as $$
 begin if cond then raise notice 'PASS %', name; else raise notice 'FAIL %', name; end if; end $$;
 insert into public.admins (user_id, email, name, role, perms) values
@@ -159,4 +159,39 @@ exception when insufficient_privilege then perform pg_temp.ok('team cannot call 
 do $$ begin perform public.wallet_api('{"action":"status"}'); perform pg_temp.ok('browser cannot call the wallet function directly', false);
 exception when insufficient_privilege then perform pg_temp.ok('browser cannot call the wallet function directly', true); end $$;
 reset role;
+
+-- Maya top-ups (20261221b_wallet_maya.sql)
+insert into public.customers (id, name, phone, member_token, created_at, phone_verified_at) values
+  ('00000000-0000-0000-0000-000000000005', 'Dee', '09170000005', '55555555-5555-5555-5555-555555555555', now() - interval '10 days', now() - interval '10 days');
+do $$
+declare r jsonb; t jsonb; h uuid; dee text := '55555555-5555-5555-5555-555555555555';
+begin
+  update public.wallet_settings set enabled = true;
+  t := public.wallet_api(jsonb_build_object('action', 'topup_new', 'token', dee, 'amount', 500));
+  perform public.wallet_api(jsonb_build_object('action', 'topup_link', 'id', t->>'id', 'gateway', 'maya', 'checkout_id', 'chk_1'));
+  perform public.wallet_api(jsonb_build_object('action', 'topup_link', 'id', t->>'id', 'gateway', 'maya', 'checkout_id', 'chk_other'));
+  perform pg_temp.ok('Maya top-up remembers its provider and first checkout', exists (select 1 from public.wallet_topups where ref = t->>'ref' and gateway = 'maya' and maya_checkout_id = 'chk_1' and hitpay_request_id is null));
+  r := public.wallet_api(jsonb_build_object('action', 'topup_paid', 'ref', t->>'ref', 'amount', 500, 'paid_with', 'qrph', 'payment_id', 'pay_1'));
+  perform pg_temp.ok('Maya top-up paid in full is added', (r->>'balance')::int = 500 and exists (select 1 from public.wallet_topups where ref = t->>'ref' and status = 'paid' and maya_payment_id = 'pay_1'));
+  r := public.wallet_api(jsonb_build_object('action', 'topup_paid', 'ref', t->>'ref', 'amount', 500, 'paid_with', 'qrph', 'payment_id', 'pay_1'));
+  perform pg_temp.ok('the same Maya payment is never added twice', (r->>'already')::boolean and (select wallet_balance from public.customers where name = 'Dee') = 500);
+  t := public.wallet_api(jsonb_build_object('action', 'topup_new', 'token', dee, 'amount', 300));
+  perform public.wallet_api(jsonb_build_object('action', 'topup_link', 'id', t->>'id', 'gateway', 'maya', 'checkout_id', 'chk_2'));
+  r := public.wallet_api(jsonb_build_object('action', 'topup_paid', 'ref', t->>'ref', 'amount', 250, 'paid_with', 'qrph', 'payment_id', 'pay_2'));
+  perform pg_temp.ok('Maya short payment is held and says Maya', (r->>'held')::boolean and (select held_reason from public.wallet_topups where ref = t->>'ref') like 'Maya received ₱250 %'
+    and (select wallet_balance from public.customers where name = 'Dee') = 500);
+  r := public.wallet_admin('{"action":"overview"}');
+  perform pg_temp.ok('back office sees the held Maya top-up', exists (select 1 from jsonb_array_elements(r->'held') x where x->>'ref' = t->>'ref' and x->>'gateway' = 'maya'));
+  select id into h from public.wallet_topups where ref = t->>'ref';
+  r := public.wallet_admin(jsonb_build_object('action', 'review_topup', 'id', h, 'decision', 'credit', 'by', '00000000-0000-0000-0000-00000000000a'));
+  perform pg_temp.ok('owner adds what Maya received; the line says Maya', (r->>'balance')::int = 750
+    and exists (select 1 from public.wallet_ledger where topup_id = h and note like '%₱250 Maya received)'));
+  r := public.wallet_admin(jsonb_build_object('action', 'topups', 'from', now() - interval '1 hour', 'to', now() + interval '1 hour'));
+  perform pg_temp.ok('top-up list shows the provider for the Maya check', exists (select 1 from jsonb_array_elements(r->'topups') x where x->>'ref' = t->>'ref' and x->>'gateway' = 'maya' and x->>'maya_checkout_id' = 'chk_2'));
+  t := public.wallet_api(jsonb_build_object('action', 'topup_new', 'token', dee, 'amount', 300));
+  perform public.wallet_api(jsonb_build_object('action', 'topup_link', 'id', t->>'id', 'request_id', 'hp_1'));
+  perform pg_temp.ok('older HitPay top-ups still link the HitPay way', exists (select 1 from public.wallet_topups where ref = t->>'ref' and gateway = 'hitpay' and hitpay_request_id = 'hp_1'));
+  perform pg_temp.ok('wallet functions still run as the owner of the data', (select bool_and(prosecdef) from pg_proc where proname in ('wallet_api', 'wallet_admin')));
+  perform pg_temp.ok('Maya: balance = sum of ledger lines', (select sum(amount) from public.wallet_ledger where customer_id = '00000000-0000-0000-0000-000000000005') = 750);
+end $$;
 select 'PASSED' where not exists (select 1);

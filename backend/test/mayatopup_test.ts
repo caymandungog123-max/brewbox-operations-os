@@ -1,0 +1,32 @@
+// Maya top-up helper checks with a fake Maya (no network, no money): deno run --allow-all backend/test/mayatopup_test.ts
+import { openMayaTopup, mayaLookup, settleMayaTopup, isTopupRef } from "../functions/member/mayatopup.ts";
+const calls: any[] = []; let rrn: any = [];
+(globalThis as any).fetch = async (url: string, init: any = {}) => {
+  calls.push({ url, init });
+  if (url.endsWith("/checkout/v1/checkouts")) return new Response(JSON.stringify({ checkoutId: "chk_9", redirectUrl: "https://pay.example/chk_9" }), { status: 200 });
+  if (url.includes("/payment-rrns/")) return new Response(JSON.stringify(rrn), { status: 200 });
+  return new Response("{}", { status: 404 });
+};
+const rpcs: any[] = [];
+const db = { rpc: async (fn: string, a: any) => { rpcs.push(a.p); return { data: { ok: true }, error: null }; } };
+const ps = { env: "production", public_key: "pk", secret_key: "sk" };
+let pass = 0, fail = 0; const ok = (n: string, c: boolean) => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + n); };
+ok("ref format", isTopupRef("TOP-261221-A1B2C") && !isTopupRef("TBB-261221-ABCD"));
+const o = await openMayaTopup(db, ps, "https://thebrewbox.onrender.com", { id: "u1", ref: "TOP-261221-A1B2C", amount: 300, name: "Ana Cruz" });
+const body = JSON.parse(calls[0].init.body);
+ok("checkout uses live URL, public key, exact amount and ref", calls[0].url === "https://pg.maya.ph/checkout/v1/checkouts" && calls[0].init.headers.Authorization === "Basic " + btoa("pk:") && body.totalAmount.value === 300 && body.requestReferenceNumber === "TOP-261221-A1B2C" && body.items[0].totalAmount.value === 300);
+ok("returns to Rewards with the ref", body.redirectUrl.success.endsWith("/rewards.html?topup=TOP-261221-A1B2C") && o.url === "https://pay.example/chk_9");
+ok("links checkout id as Maya", rpcs[0].action === "topup_link" && rpcs[0].gateway === "maya" && rpcs[0].checkout_id === "chk_9");
+rrn = [];
+ok("no payment yet = pending", (await mayaLookup(ps, "TOP-261221-A1B2C")).status === "pending");
+rrn = [{ id: "p1", status: "PAYMENT_FAILED", requestReferenceNumber: "TOP-261221-A1B2C", amount: 300 }];
+rpcs.length = 0; await settleMayaTopup(db, ps, "TOP-261221-A1B2C");
+ok("failed payment marks top-up failed, adds nothing", rpcs[0].action === "topup_failed" && rpcs.length === 1);
+rrn = [{ id: "p1", status: "PAYMENT_FAILED", requestReferenceNumber: "TOP-261221-A1B2C", amount: 300 }, { id: "p2", status: "PAYMENT_SUCCESS", requestReferenceNumber: "TOP-261221-A1B2C", amount: "300.00", fundSource: { type: "qrph" } }];
+rpcs.length = 0; await settleMayaTopup(db, ps, "TOP-261221-A1B2C");
+ok("paid: sends Maya's own amount to the database", rpcs[0].action === "topup_paid" && rpcs[0].amount === 300 && rpcs[0].payment_id === "p2" && rpcs[0].paid_with === "qrph");
+ok("lookup uses secret key", calls[calls.length - 1].init.headers.Authorization === "Basic " + btoa("sk:"));
+rrn = [{ id: "p3", status: "PAYMENT_SUCCESS", requestReferenceNumber: "TOP-OTHER", amount: 300 }];
+ok("a payment for another ref is ignored", (await mayaLookup(ps, "TOP-261221-A1B2C")).status === "pending");
+ok("not a top-up ref: never asks Maya", (await mayaLookup(ps, "TBB-261221-ABCD")).status === "unknown");
+console.log(`${pass} passed, ${fail} failed`);
