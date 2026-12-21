@@ -1168,8 +1168,10 @@
   })();
   /* ---------- team (owner) ---------- */
   var team = [];
+  var TEAM_VOID = false; // set to true once admin-api with the "void" area is deployed
   function areaBoxes(el, picked, prefix) {
-    el.innerHTML = Object.keys(AREAS).map(function (k) {
+    // "Void transactions" is held back here until the server's team rules include it (admin-api deploy); until then only the Owner voids.
+    el.innerHTML = Object.keys(AREAS).filter(function (k) { return k !== 'void' || TEAM_VOID; }).map(function (k) {
       return '<label class="area"><input type="checkbox" data-area="' + k + '" id="' + prefix + k + '"' + (picked.indexOf(k) >= 0 ? ' checked' : '') + '><span><strong>' + esc(AREAS[k][0]) + '</strong><small>' + esc(AREAS[k][1]) + '</small></span></label>';
     }).join('');
   }
