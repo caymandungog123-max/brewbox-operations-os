@@ -181,6 +181,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     </div>
     <div class="wrap"><nav class="tabs" aria-label="Back office sections">
       <button class="tabbtn" data-tab="orders" type="button">Orders</button>
+      <button class="tabbtn" data-tab="reports" type="button">Reports &amp; printing</button>
       <button class="tabbtn" data-tab="delivery" type="button">Deliveries <span id="d-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="customers" type="button">Customers &amp; points</button>
       <button class="tabbtn" data-tab="catering" type="button">Catering <span id="cat-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
@@ -285,6 +286,70 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <button type="button" id="sound-on" class="abtn primary">TURN ON ORDER SOUNDS</button>
       </div>
       <div id="orders"></div>
+    </section>
+
+    <!-- Reports: every transaction by day/month/year, pick what to include and print; order slips; voids (assets/reports.js, assets/btprint.js) -->
+    <section id="t-reports" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
+      <div class="card" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:28px">Transaction report</h2><strong id="rp-period" style="font-size:16px"></strong></div>
+        <p style="font-size:14px;color:#4A3B2C;margin:0">Every app order in the period, paid or not: cash, GCash, Maya, QR Ph, HitPay, pay at counter, dine-in, take-out, delivery, cancelled and voided. Untick what you don’t want; the totals, the list and the printout follow your ticks. Times are Philippine time.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+          <div class="field" style="max-width:160px"><label for="rp-kind">Show</label><select id="rp-kind"><option value="day">One day</option><option value="month">One month</option><option value="year">One year</option><option value="custom">From – to</option></select></div>
+          <div class="field" id="rp-one" style="max-width:190px"><label for="rp-date">Date</label><input id="rp-date" type="date"></div>
+          <div id="rp-two" hidden style="display:flex;gap:8px"><div class="field" style="max-width:170px"><label for="rp-from">From</label><input id="rp-from" type="date"></div><div class="field" style="max-width:170px"><label for="rp-to">To</label><input id="rp-to" type="date"></div></div>
+          <div id="rp-nav" style="display:flex;gap:6px"><button class="abtn ghost" type="button" id="rp-prev" aria-label="Earlier">‹ EARLIER</button><button class="abtn ghost" type="button" id="rp-next" aria-label="Later">LATER ›</button></div>
+          <button class="abtn ghost" type="button" id="rp-today">TODAY</button>
+        </div>
+        <div id="rp-filters" style="display:flex;flex-direction:column;gap:10px"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="abtn ghost" type="button" id="rp-all">TICK ALL</button>
+          <button class="abtn ghost" type="button" id="rp-paid">PAID ONLY</button>
+          <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="rp-tests"> Include test orders</label>
+        </div>
+        <div class="kpis" id="rp-kpis"></div>
+        <div id="rp-sum" style="display:flex;gap:18px;flex-wrap:wrap"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid #EFE6D3;padding-top:12px">
+          <strong style="font-size:14px">Print:</strong>
+          <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="rp-p-sum" checked> Summary</label>
+          <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="rp-p-list" checked> List of transactions</label>
+          <button class="abtn primary" type="button" id="rp-print">🖨 PRINT REPORT</button>
+        </div>
+        <div id="rp-empty" class="card" hidden style="text-align:center;color:#6B5A45">No transactions match.</div>
+        <div id="rp-list"></div>
+      </div>
+
+      <div class="card" id="pr-way" style="display:flex;flex-direction:column;gap:10px;max-width:720px">
+        <h2 style="font-size:24px">🖨 Printer on this device</h2>
+        <label class="radio" id="pr-bt-row"><input type="radio" name="pr-way" value="bt"><span><strong>Bluetooth printer (direct)</strong> — 58 mm or 80 mm thermal printer that uses Bluetooth LE. Works in Chrome or Edge on Android, Windows and Mac.</span></label>
+        <label class="radio" id="pr-rawbt-row"><input type="radio" name="pr-way" value="rawbt"><span><strong>RawBT app (Android)</strong> — for any other Bluetooth printer, including older “classic” ones. Install the free RawBT app from Google Play and pair the printer there once.</span></label>
+        <label class="radio"><input type="radio" name="pr-way" value="dialog"><span><strong>Print dialog</strong> — the phone’s or computer’s own print window (AirPrint, Wi-Fi or USB printers, or Save as PDF).</span></label>
+        <p id="pr-ios" hidden style="font-size:13px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px;margin:0">On iPhone and iPad, web pages can’t use Bluetooth (Apple doesn’t allow it). Use the print dialog with an AirPrint printer, or print from an Android phone or a computer with Chrome.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="abtn" type="button" id="pr-connect">PAIR BLUETOOTH PRINTER</button><button class="abtn ghost" type="button" id="pr-test">TEST PRINT</button><span id="pr-name" style="font-size:13px;color:#4A3B2C"></span></div>
+      </div>
+
+      <div class="card" id="rs-box" hidden style="max-width:720px">
+        <form id="rs-form" style="display:flex;flex-direction:column;gap:12px">
+          <h2 style="font-size:24px">🧾 Receipt details (Owner only)</h2>
+          <p style="font-size:14px;color:#4A3B2C;margin:0">What prints at the top and bottom of every order slip. Copy the TIN and VAT status exactly from your BIR Certificate of Registration (Form 2303).</p>
+          <p id="rs-warn" style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px;margin:0">TIN or VAT status is not set yet, so slips print without them.</p>
+          <div class="grid2">
+            <div class="field"><label for="rs-business_name">Business name on the slip</label><input id="rs-business_name" maxlength="80"></div>
+            <div class="field"><label for="rs-tin">TIN</label><input id="rs-tin" maxlength="20" inputmode="numeric" placeholder="123-456-789-00000"></div>
+          </div>
+          <div class="field"><label for="rs-address">Address</label><input id="rs-address" maxlength="200"></div>
+          <div class="grid2">
+            <div class="field"><label for="rs-vat_mode">VAT status</label><select id="rs-vat_mode"><option value="unset">Not set (no VAT lines)</option><option value="vat">VAT registered (prints VATable sales and 12% VAT)</option><option value="non_vat">Non-VAT registered</option></select></div>
+            <div class="field"><label for="rs-slip_title">Slip title</label><input id="rs-slip_title" maxlength="40"></div>
+          </div>
+          <div class="field"><label for="rs-slip_note">Line under the total</label><input id="rs-slip_note" maxlength="300"></div>
+          <div class="field"><label for="rs-footer">Footer</label><input id="rs-footer" maxlength="300"></div>
+          <div class="grid2">
+            <div class="field"><label for="rs-paper_mm">Paper width</label><select id="rs-paper_mm"><option value="58">58 mm</option><option value="80">80 mm</option></select></div>
+            <label class="toggle"><input type="checkbox" id="rs-show_logo"><span><strong>Print the logo</strong><small>The Brew Box mark at the top.</small></span></label>
+          </div>
+          <div><button class="btn" type="submit">SAVE RECEIPT DETAILS</button></div>
+        </form>
+      </div>
     </section>
 
     <!-- Customers (Brew Box Club) -->
@@ -827,11 +892,13 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612201600"></script>
-<script src="assets/admin.js?v=202612211130"></script>
+<script src="assets/admin.js?v=202612211500"></script>
 <script src="assets/rider-kpi.js?v=202612172045"></script>
 <script src="assets/crm.js?v=202612201730"></script>
-<script src="assets/activity.js?v=202612211130"></script>
-<script src="assets/wallet-admin.js?v=202612211100"></script>
+<script src="assets/activity.js?v=202612211500"></script>
+<script src="assets/btprint.js?v=202612211200"></script>
+<script src="assets/reports.js?v=202612211200"></script>
+<script src="assets/wallet-admin.js?v=202612211500"></script>
 <div id="bo-bar" hidden role="region" aria-label="Install the back office app" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#F5EEDF;border-top:1px solid #CDBF9F;box-shadow:0 -6px 24px rgba(24,45,9,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom))">
   <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
     <img src="assets/img/bo-icon-192.png?v=2" alt="" width="44" height="44" style="border-radius:12px;flex:none">

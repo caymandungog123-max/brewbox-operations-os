@@ -11,7 +11,7 @@
   var ROLE = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', marketing: 'Marketing', custom: 'Staff', rider: 'Rider', purchaser: 'Purchaser' };
   var FIELD = { payment_status: 'Payment', status: 'Status', total: 'Total', subtotal: 'Subtotal', archived_at: 'Archived', available: 'On the menu', sizes: 'Sizes & prices',
     price: 'Price', perms: 'Access', active: 'Active', role: 'Role', points: 'Points balance', delta: 'Points', reason: 'Reason', tier: 'Level', notes: 'Notes',
-    cancel_reason: 'Cancel reason', cancelled_by: 'Cancelled by', rider_id: 'Rider', ordering_open: 'Taking orders', quote_amount: 'Quote (₱)', staff_note: 'Staff note',
+    cancel_reason: 'Cancel reason', voided_at: 'Voided', void_reason: 'Void reason', voided_by_name: 'Voided by', voided_by: 'Voided by (id)', tin: 'TIN', vat_mode: 'VAT status', slip_title: 'Slip title', slip_note: 'Slip note', paper_mm: 'Paper width', cancelled_by: 'Cancelled by', rider_id: 'Rider', ordering_open: 'Taking orders', quote_amount: 'Quote (₱)', staff_note: 'Staff note',
     is_test: 'Test order', items: 'Items', delivery_fee: 'Delivery fee', body: 'Message', name: 'Name', phone: 'Phone', email: 'Email' };
   function $(id) { return document.getElementById(id); }
   function esc(s) { return A.esc(s == null ? '' : String(s)); }

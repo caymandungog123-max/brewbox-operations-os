@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
         rider: ["deliver"],
         purchaser: ["purchasing"],
       };
-      const ALLOWED = ["orders", "backdate", "menu", "customers", "store", "exports", "purchasing", "purchase_approve", "sms", "insights", "data_feeds", "support"];
+      const ALLOWED = ["orders", "backdate", "menu", "customers", "store", "exports", "purchasing", "purchase_approve", "sms", "insights", "data_feeds", "support", "void"];
       // Riders get the delivery portal only; office roles never get the rider permission.
       // Purchasers get the purchasing page only (buying, suppliers, items). Approving purchases is a separate tick for the Operations Manager.
       const cleanPerms = (role: string, perms: unknown) => {
