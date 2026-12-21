@@ -1266,6 +1266,7 @@
       raData = d; var n = d.counts.pending || 0; $('ra-badge').hidden = !n; $('ra-badge').textContent = n + ' waiting';
       $('ra-list').innerHTML = d.applications.length ? d.applications.map(function (a) {
         var c = a.checks || {}, chips = [
+          raChip(true, a.email_verified_at && !a.phone_verified_at ? 'Email verified (mobile not verified)' : 'Mobile verified', a.email_verified_at && !a.phone_verified_at),
           raChip(c.age >= 18, 'Age ' + c.age),
           c.id_name_match == null ? raChip(false, 'ID name not read', true) : raChip(c.id_name_match >= 70, 'Name on ID ' + c.id_name_match + '%', c.id_name_match >= 40),
           raChip(c.id_birthdate_found, c.id_birthdate_found ? 'Birthdate on ID' : 'Birthdate not found on ID', true),

@@ -1,7 +1,7 @@
-import { admin, json, cors } from "./shared.ts";
-import { clean, normPhone, normPlate, sendCode, checkCode, signTicket, readTicket, isBlocked, ipOf } from "./riderkit.ts";
+import { admin, json, cors, siteFor } from "./shared.ts";
+import { clean, normPhone, normPlate, sendCode, checkCode, signTicket, readTicket, isBlocked, ipOf, EMAIL_RE, sendLink, confirmLink, pollLink } from "./riderkit.ts";
 
-// PUBLIC rider application (open link). Steps: verify mobile by SMS → send details + 3 live photos → owner reviews.
+// PUBLIC rider application (open link). Steps: verify mobile by SMS code OR email by link → send details + 3 live photos → owner reviews.
 // Photos go to the private rider-kyc bucket; nobody can read them except through the owner's back office.
 const CONSENT_VERSION = "2026-12-22";
 const NAME_RE = /^[A-Za-zÑñÀ-ÿ][A-Za-zÑñÀ-ÿ .'-]{2,79}$/;
@@ -38,19 +38,41 @@ Deno.serve(async (req) => {
     if (a === "otp_verify") {
       const phone = normPhone(clean(b.phone, 20));
       if (!/^09\d{9}$/.test(phone) || !(await checkCode(db, phone, "apply", clean(b.code, 10)))) return json(req, { error: "That code isn’t right or has expired. Ask for a new one." }, 401);
-      return json(req, { ok: true, ticket: await signTicket(phone) });
+      return json(req, { ok: true, ticket: await signTicket({ phone, email: null, via: "sms" }) });
+    }
+
+    // Option 2: email link. The applicant still gives a mobile (for contact), but the email is what gets verified.
+    if (a === "email_send") {
+      const email = clean(b.email, 120).toLowerCase(), phone = normPhone(clean(b.phone, 20));
+      if (!EMAIL_RE.test(email)) return json(req, { error: "Enter a valid email address." }, 422);
+      if (!/^09\d{9}$/.test(phone)) return json(req, { error: "Enter your mobile number, e.g. 0917 123 4567." }, 422);
+      if (await isBlocked(db, { phone })) return json(req, { error: "We can’t accept an application from this number." }, 403);
+      const { data: open } = await db.from("rider_applications").select("ref, status").or(`phone.eq.${phone},email.eq.${email}`).in("status", ["pending", "approved"]).limit(1).maybeSingle();
+      if (open) return json(req, { error: open.status === "approved" ? "You’re already an approved rider. Sign in on the rider app." : `You already applied (${open.ref}). We’ll contact you when it’s reviewed.`, ref: open.ref }, 409);
+      const r = await sendLink(db, { email, phone, purpose: "apply", ip, site: siteFor(req), page: "rider-apply.html" });
+      return "wait" in r && r.wait ? json(req, { ok: true, wait: r.wait }) : json(req, { error: (r as any).error }, (r as any).status || 500);
+    }
+    if (a === "email_confirm") { // the link in the email was tapped (any device)
+      const o = await confirmLink(db, clean(b.token, 60), "apply");
+      return o ? json(req, { ok: true, email: o.email }) : json(req, { error: "This link has expired or was already used. Ask for a new one." }, 410);
+    }
+    if (a === "email_poll") { // the application page waits for the tap
+      const r = await pollLink(db, clean(b.wait, 60), "apply");
+      if (r.state !== "verified") return json(req, { ok: true, state: r.state === "waiting" ? "waiting" : "expired" });
+      return json(req, { ok: true, state: "verified", email: r.row.email, phone: r.row.phone, ticket: await signTicket({ phone: r.row.phone, email: r.row.email, via: "email" }) });
     }
 
     if (a === "status") { // applicant checks their application: ref + verified mobile ticket
-      const phone = await readTicket(b.ticket);
-      if (!phone) return json(req, { error: "Verify your mobile again." }, 401);
-      const { data } = await db.from("rider_applications").select("ref, status, created_at, reviewed_at").eq("phone", phone).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      const who = await readTicket(b.ticket);
+      if (!who) return json(req, { error: "Please verify again." }, 401);
+      const { data } = await db.from("rider_applications").select("ref, status, created_at, reviewed_at").eq("phone", who.phone).order("created_at", { ascending: false }).limit(1).maybeSingle();
       return json(req, { ok: true, application: data || null });
     }
 
     if (a === "submit") {
-      const phone = await readTicket(b.ticket);
-      if (!phone) return json(req, { error: "Your mobile check expired. Please verify your number again.", restart: true }, 401);
+      const who = await readTicket(b.ticket);
+      if (!who) return json(req, { error: "Your verification expired. Please verify again.", restart: true }, 401);
+      const phone = who.phone;
       const errs: Record<string, string> = {};
       const full_name = clean(b.full_name, 80).replace(/\s+/g, " ");
       if (!NAME_RE.test(full_name) || full_name.split(" ").length < 2) errs.full_name = "Type your full name exactly as on your ID.";
@@ -58,7 +80,7 @@ Deno.serve(async (req) => {
       const age = birthdate ? ageOn(birthdate) : -1;
       if (!birthdate || age > 75 || age < 0) errs.birthdate = "Enter your birthdate as on your ID.";
       else if (age < 18) errs.birthdate = "Riders must be at least 18 years old.";
-      const email = clean(b.email, 120).toLowerCase() || null;
+      const email = who.via === "email" ? who.email : (clean(b.email, 120).toLowerCase() || null);
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errs.email = "Check your email, or leave it blank.";
       const address = clean(b.address, 160); if (address.length < 5) errs.address = "Enter your barangay and town.";
       const id_type = clean(b.id_type, 40); if (id_type.length < 3) errs.id_type = "Choose which ID you’re showing.";
@@ -97,7 +119,8 @@ Deno.serve(async (req) => {
         if (up.error) { await db.storage.from("rider-kyc").remove(Object.values(paths)); throw up.error; }
       }
       const { error } = await db.from("rider_applications").insert({
-        ref, full_name, birthdate, phone, phone_verified_at: new Date().toISOString(), email, address, id_type, vehicle_model, vehicle_color, plate_no,
+        ref, full_name, birthdate, phone, email,
+        phone_verified_at: who.via === "sms" ? new Date().toISOString() : null, email_verified_at: who.via === "email" ? new Date().toISOString() : null, address, id_type, vehicle_model, vehicle_color, plate_no,
         ...paths, checks, consent_version: CONSENT_VERSION, consent_at: new Date().toISOString(), ip, user_agent: clean(req.headers.get("user-agent"), 200),
       });
       if (error) { await db.storage.from("rider-kyc").remove(Object.values(paths)); throw error; }

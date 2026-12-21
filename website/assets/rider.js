@@ -46,6 +46,38 @@
     }).catch(function () { b.disabled = false; smsMsg('No connection. Please try again.'); });
   });
 
+  /* ---------- sign in with an email link ("Verify my email") ---------- */
+  function elMsg(t, ok) { var e = $('el-msg'); if (!e) return; e.hidden = !t; e.textContent = t || ''; e.style.color = ok ? '#2B6A1F' : ''; }
+  function elSignIn(hash) { return sb.auth.verifyOtp({ token_hash: hash, type: 'magiclink' }).then(function (v) { if (v.error) throw v.error; boot(); }); }
+  var EL_WAIT = null, elT = 0;
+  function elPoll() {
+    clearTimeout(elT); if (!EL_WAIT) return;
+    smsPost({ action: 'email_poll', wait: EL_WAIT }).then(function (r) {
+      if (r.state === 'verified' && r.token_hash) { EL_WAIT = null; elMsg('✓ Verified. Signing you in…', true); return elSignIn(r.token_hash).catch(function (e) { elMsg(e.message || 'Sign-in failed. Try again.'); }); }
+      if (r.state === 'expired') { EL_WAIT = null; return elMsg('That link expired. Send a new one.'); }
+      elT = setTimeout(elPoll, 3000);
+    }).catch(function () { elT = setTimeout(elPoll, 6000); });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && EL_WAIT) elPoll(); });
+  if ($('el-send')) $('el-send').addEventListener('click', function () {
+    var e = $('el-email').value.trim().toLowerCase(), b = this;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e)) return elMsg('Enter a valid email address.');
+    b.disabled = true; elMsg('');
+    smsPost({ action: 'email_send', email: e }).then(function (r) {
+      b.disabled = false; if (r.error || !r.wait) return elMsg(r.error || 'We couldn’t send the email.');
+      EL_WAIT = r.wait; b.textContent = 'SEND A NEW LINK';
+      elMsg('If this email belongs to an approved rider, a link is on its way. Tap VERIFY MY EMAIL — this page signs you in by itself.', true); elPoll();
+    }).catch(function () { b.disabled = false; elMsg('No connection. Please try again.'); });
+  });
+  (function () { // opened from the email link
+    var t = new URLSearchParams(location.search).get('verify'); if (!t) return;
+    history.replaceState(null, '', location.pathname);
+    smsPost({ action: 'email_confirm', token: t }).then(function (r) {
+      if (!r.token_hash) { if ($('el-box')) $('el-box').open = true; return elMsg(r.error || 'This link has expired. Ask for a new one.'); }
+      return elSignIn(r.token_hash);
+    }).catch(function () { elMsg('No connection. Open the link again when you’re online.'); });
+  })();
+
   /* ---------- sign in ---------- */
   $('login-form').addEventListener('submit', function (e) {
     e.preventDefault(); var b = $('login-btn'); b.disabled = true; $('login-err').hidden = true;

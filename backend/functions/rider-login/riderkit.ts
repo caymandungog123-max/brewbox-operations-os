@@ -1,4 +1,4 @@
-// Shared by rider-apply, rider-login and rider-admin: SMS codes through Semaphore, hashed and rate-limited.
+// Shared by rider-apply, rider-login and rider-admin: SMS codes through Semaphore and email verify links, hashed and rate-limited.
 import { SupabaseClient } from "jsr:@supabase/supabase-js@2";
 
 export const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -41,15 +41,89 @@ export async function checkCode(db: SupabaseClient, phone: string, purpose: "app
   return true;
 }
 
-// Short-lived signed proof that this browser verified this mobile (HMAC, 45 minutes).
-export async function signTicket(phone: string) {
-  const exp = Date.now() + 45 * 60 * 1000, body = `${phone}.${exp}`;
-  return `${body}.${(await sha(body + pepper() + "ticket")).slice(0, 32)}`;
+// Short-lived signed proof that this browser verified a mobile (SMS) or an email (link). HMAC, 45 minutes.
+export type Who = { phone: string; email: string | null; via: "sms" | "email" };
+const b64u = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))));
+export async function signTicket(who: Who) {
+  const body = b64u(JSON.stringify({ p: who.phone, e: who.email, v: who.via, x: Date.now() + 45 * 60 * 1000 }));
+  return `${body}.${(await sha(body + pepper() + "ticket2")).slice(0, 32)}`;
 }
-export async function readTicket(t: unknown) {
-  const [phone, exp, sig] = String(t || "").split(".");
-  if (!phone || !exp || !sig || Number(exp) < Date.now()) return null;
-  return (await sha(`${phone}.${exp}` + pepper() + "ticket")).slice(0, 32) === sig ? phone : null;
+export async function readTicket(t: unknown): Promise<Who | null> {
+  const [body, sig] = String(t || "").split(".");
+  if (!body || !sig || (await sha(body + pepper() + "ticket2")).slice(0, 32) !== sig) return null;
+  try {
+    const o = JSON.parse(unb64u(body));
+    if (!o || Number(o.x) < Date.now() || !/^09\d{9}$/.test(String(o.p)) || (o.v !== "sms" && o.v !== "email")) return null;
+    return { phone: o.p, email: o.e || null, via: o.v };
+  } catch { return null; }
+}
+
+// ---- Email verification by link ("Verify my email" button) ----
+export const EMAIL_RE = /^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+// Sends one email. Uses Resend when a verified sender is saved (payment_settings.email_from),
+// otherwise Gmail/SMTP from the function secrets SMTP_USER + SMTP_PASS (an app password, never in code).
+export async function sendMail(db: SupabaseClient, to: string, subject: string, html: string, text: string) {
+  const { data: ps } = await db.from("payment_settings").select("resend_api_key, email_from").eq("id", 1).single();
+  if (ps?.resend_api_key && ps?.email_from) {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST", headers: { Authorization: "Bearer " + ps.resend_api_key, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: ps.email_from, to: [to], subject, html, text }),
+    });
+    if (r.ok) return { ok: true };
+    console.error("resend", r.status, (await r.text()).slice(0, 200));
+  }
+  const user = Deno.env.get("SMTP_USER"), pass = Deno.env.get("SMTP_PASS");
+  if (user && pass) {
+    try {
+      const nm = (await import("npm:nodemailer@6.9.16")).default;
+      const t = nm.createTransport({ host: Deno.env.get("SMTP_HOST") || "smtp.gmail.com", port: 465, secure: true, auth: { user, pass } });
+      await t.sendMail({ from: `"The Brew Box" <${user}>`, to, subject, html, text });
+      return { ok: true };
+    } catch (e) { console.error("smtp", String(e).slice(0, 200)); return { error: "We couldn’t send the email. Check the address or use SMS instead.", status: 502 }; }
+  }
+  return { error: "Email verification isn’t switched on yet. Please use SMS for now.", status: 409 };
+}
+
+// Creates a link, emails it, and returns a secret "wait" id the asking page uses to check if it was tapped.
+export async function sendLink(db: SupabaseClient, o: { email: string; phone?: string | null; purpose: "apply" | "login"; ip: string; site: string; page: string }) {
+  const since = new Date(Date.now() - 15 * 60 * 1000).toISOString(), hour = new Date(Date.now() - 3600 * 1000).toISOString();
+  const { count: n1 } = await db.from("rider_email_links").select("id", { count: "exact", head: true }).eq("email", o.email).gte("created_at", since);
+  const { count: n2 } = await db.from("rider_email_links").select("id", { count: "exact", head: true }).eq("ip", o.ip).gte("created_at", hour);
+  if ((n1 || 0) >= 3 || (n2 || 0) >= 8) return { error: "Too many emails. Please wait 15 minutes and try again.", status: 429 };
+  const token = rand(), wait = rand();
+  await db.from("rider_email_links").update({ consumed_at: new Date().toISOString() }).eq("email", o.email).eq("purpose", o.purpose).is("consumed_at", null);
+  const { error } = await db.from("rider_email_links").insert({ purpose: o.purpose, email: o.email, phone: o.phone || null, ip: o.ip,
+    token_hash: await sha(token + pepper()), wait_hash: await sha(wait + pepper()), expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString() });
+  if (error) throw error;
+  const url = `${o.site}/${o.page}?verify=${token}`;
+  const what = o.purpose === "apply" ? "your rider application" : "signing in to the rider app";
+  const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;color:#2A1A10">
+<h2 style="margin:0 0 12px">The Brew Box Rider</h2><p>Tap the button to verify your email for ${what}.</p>
+<p style="margin:28px 0"><a href="${url}" style="background:#B5562B;color:#fff;padding:14px 28px;border-radius:10px;text-decoration:none;font-weight:bold;display:inline-block">VERIFY MY EMAIL</a></p>
+<p style="font-size:13px;color:#6B5A4E">This link works once and expires in 30 minutes. If you didn’t ask for this, ignore this email.</p></div>`;
+  const s = await sendMail(db, o.email, "Verify your email – The Brew Box Rider", html, `Verify your email for ${what}: ${url}\nThis link works once and expires in 30 minutes.`);
+  return s.ok ? { ok: true, wait } : s;
+}
+// The emailed link was tapped: mark it verified. Returns the row once.
+export async function confirmLink(db: SupabaseClient, token: string, purpose: "apply" | "login") {
+  if (!/^[0-9a-f]{48}$/.test(token)) return null;
+  const { data: o } = await db.from("rider_email_links").select("*").eq("token_hash", await sha(token + pepper())).eq("purpose", purpose).maybeSingle();
+  if (!o || o.consumed_at || new Date(o.expires_at) < new Date()) return null;
+  if (!o.confirmed_at) await db.from("rider_email_links").update({ confirmed_at: new Date().toISOString() }).eq("id", o.id);
+  return o;
+}
+// The asking page checks: has the link been tapped? Returns the row once (then it is used up).
+export async function pollLink(db: SupabaseClient, wait: string, purpose: "apply" | "login") {
+  if (!/^[0-9a-f]{48}$/.test(wait)) return { state: "bad" };
+  const { data: o } = await db.from("rider_email_links").select("*").eq("wait_hash", await sha(wait + pepper())).eq("purpose", purpose).maybeSingle();
+  if (!o) return { state: "missing" };
+  if (o.consumed_at || new Date(o.expires_at) < new Date()) return { state: "expired" };
+  if (!o.confirmed_at) return { state: "waiting" };
+  await db.from("rider_email_links").update({ consumed_at: new Date().toISOString() }).eq("id", o.id);
+  return { state: "verified", row: o };
 }
 
 // Is this person blocked? Checks mobile, plate, and name + birthdate.

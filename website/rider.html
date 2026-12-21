@@ -65,6 +65,13 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
       </div>
       <p id="sms-msg" class="err" hidden role="alert"></p>
     </div>
+    <details id="el-box"><summary style="cursor:pointer;font-weight:700;font-size:14px;min-height:40px;display:flex;align-items:center">✉ Sign in with a link to my email instead</summary>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
+      <div class="field"><label for="el-email">Your email</label><input id="el-email" type="email" inputmode="email" autocomplete="email" placeholder="you@gmail.com"></div>
+      <button class="btn b-main" id="el-send" type="button">EMAIL ME A SIGN-IN LINK</button>
+      <p id="el-msg" class="err" hidden role="status"></p>
+    </div>
+    </details>
     <details><summary style="cursor:pointer;font-weight:700;font-size:14px;min-height:40px;display:flex;align-items:center">Sign in with email and password instead</summary>
     <form id="login-form" style="display:flex;flex-direction:column;gap:14px;margin-top:10px">
       <div class="field"><label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" required></div>
@@ -127,6 +134,6 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 <script src="assets/leaflet/leaflet.js?v=1.9.4"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/tbbcall.js?v=202612140900"></script>
-<script src="assets/rider.js?v=202612221200"></script>
+<script src="assets/rider.js?v=202612220110"></script>
 </body>
 </html>

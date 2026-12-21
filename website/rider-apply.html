@@ -50,6 +50,9 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 .consent{font-size:13px;color:#4A3B2C;background:#FBF8F2;border-radius:14px;padding:12px;max-height:220px;overflow:auto}
 .chk{display:flex;gap:10px;align-items:flex-start;font-size:14px}.chk input{width:22px;height:22px;margin-top:1px;flex:none}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#182D09;color:#F5EEDF;padding:12px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:9000;max-width:92vw}
+  .vtabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .vtabs button{border:2px solid #E6D7BC;background:#fff;border-radius:12px;padding:12px 8px;font-weight:800;font-size:14px;color:#2A1A10;cursor:pointer}
+  .vtabs button[aria-selected="true"]{border-color:#B5562B;background:#FBEDE5;color:#B5562B}
 </style>
 </head>
 <body>
@@ -60,16 +63,33 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 <main class="wrap">
   <div class="steps" aria-hidden="true"><i id="st1" class="on"></i><i id="st2"></i><i id="st3"></i><i id="st4"></i></div>
 
-  <!-- 1. Mobile -->
+  <!-- Opened from the email link -->
+  <section class="card" id="s0" hidden aria-labelledby="h0" style="text-align:center;align-items:center">
+    <h2 id="h0">Checking your link…</h2>
+    <p id="m0">One moment.</p>
+  </section>
+
+  <!-- 1. Verify (SMS code or email link) -->
   <section class="card" id="s1" aria-labelledby="h1">
     <div class="kick">STEP 1 OF 4</div>
-    <h2 id="h1">Verify your mobile</h2>
-    <p>We text a 6-digit code. This number becomes your rider sign-in.</p>
+    <h2 id="h1">Verify it’s you</h2>
+    <p>Your mobile number becomes your rider contact. Verify with a text code, or with a link sent to your email.</p>
     <div class="field" id="f-phone"><label for="phone">Mobile number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"><span class="bad" hidden></span></div>
-    <button class="btn b-main" id="send" type="button">TEXT ME A CODE</button>
-    <div id="codebox" hidden style="display:flex;flex-direction:column;gap:12px">
-      <div class="field" id="f-code"><label for="code">6-digit code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"><span class="bad" hidden></span></div>
-      <button class="btn b-dark" id="verify" type="button">VERIFY</button>
+    <div class="vtabs" role="tablist" aria-label="How to verify">
+      <button type="button" role="tab" id="vt-sms" aria-selected="true">📱 TEXT CODE</button>
+      <button type="button" role="tab" id="vt-email" aria-selected="false">✉ EMAIL LINK</button>
+    </div>
+    <div id="vp-sms" style="display:flex;flex-direction:column;gap:12px">
+      <button class="btn b-main" id="send" type="button">TEXT ME A CODE</button>
+      <div id="codebox" hidden style="display:flex;flex-direction:column;gap:12px">
+        <div class="field" id="f-code"><label for="code">6-digit code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"><span class="bad" hidden></span></div>
+        <button class="btn b-dark" id="verify" type="button">VERIFY</button>
+      </div>
+    </div>
+    <div id="vp-email" hidden style="display:flex;flex-direction:column;gap:12px">
+      <div class="field" id="f-vemail"><label for="vemail">Email</label><input id="vemail" type="email" inputmode="email" autocomplete="email" placeholder="you@gmail.com"><span class="bad" hidden></span></div>
+      <button class="btn b-main" id="esend" type="button">EMAIL ME A VERIFY LINK</button>
+      <p id="ewait" hidden style="margin:0;font-size:14px">Open your email and tap <b>VERIFY MY EMAIL</b>. Keep this page open — it moves on by itself once you tap the link. Check Spam if you don’t see it.</p>
     </div>
     <p id="m1" class="msg" hidden role="status"></p>
   </section>
@@ -145,6 +165,6 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 </div>
 <div id="toast" hidden role="status"></div>
 <script src="assets/config.js?v=202612221200"></script>
-<script src="assets/rider-apply.js?v=202612221200"></script>
+<script src="assets/rider-apply.js?v=202612220110"></script>
 </body>
 </html>
