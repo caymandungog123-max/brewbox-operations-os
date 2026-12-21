@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The Brew Box — Rider</title>
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#182D09">
+<meta name="theme-color" content="#B5562B">
 <link rel="icon" href="assets/img/favicon.svg?v=3" type="image/svg+xml">
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="apple-mobile-web-app-title" content="The Brew Box Coffee">
-<meta name="application-name" content="The Brew Box Coffee">
-<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png?v=3">
+<link rel="manifest" href="rider.webmanifest">
+<meta name="apple-mobile-web-app-title" content="TBB Rider">
+<meta name="application-name" content="TBB Rider">
+<link rel="apple-touch-icon" href="assets/img/rider-apple-touch-icon.png?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -56,13 +56,23 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 <main id="v-login" class="wrap" hidden style="min-height:100vh;justify-content:center">
   <div class="card pad" style="display:flex;flex-direction:column;gap:16px;padding:28px">
     <div style="display:flex;align-items:center;gap:12px"><img src="assets/img/logo-mark.svg" alt="" width="46" height="46" style="border-radius:50%;background:#182D09;padding:4px"><div><h1 style="font-size:28px">Rider</h1><p style="color:#6B5A45;font-size:13px">The Brew Box deliveries</p></div></div>
-    <form id="login-form" style="display:flex;flex-direction:column;gap:14px">
+    <div id="sms-login" style="display:flex;flex-direction:column;gap:14px">
+      <div class="field"><label for="sms-phone">Your mobile number</label><input id="sms-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"></div>
+      <button class="btn b-main" id="sms-send" type="button">TEXT ME A SIGN-IN CODE</button>
+      <div id="sms-codebox" hidden style="display:flex;flex-direction:column;gap:12px">
+        <div class="field"><label for="sms-code">6-digit code</label><input id="sms-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+        <button class="btn b-go" id="sms-verify" type="button">SIGN IN</button>
+      </div>
+      <p id="sms-msg" class="err" hidden role="alert"></p>
+    </div>
+    <details><summary style="cursor:pointer;font-weight:700;font-size:14px;min-height:40px;display:flex;align-items:center">Sign in with email and password instead</summary>
+    <form id="login-form" style="display:flex;flex-direction:column;gap:14px;margin-top:10px">
       <div class="field"><label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" required></div>
       <div class="field"><label for="login-pass">Password</label><input id="login-pass" type="password" autocomplete="current-password" required></div>
       <p id="login-err" class="err" hidden role="alert"></p>
       <button class="btn b-main" id="login-btn" type="submit">SIGN IN</button>
-    </form>
-    <p style="font-size:13px;color:#6B5A45">No account? Ask the owner to add you as a rider in the back office.</p>
+    </form></details>
+    <p style="font-size:14px;color:#4A3B2C">Not a rider yet? <a href="rider-apply.html" style="font-weight:800">Apply to ride with us →</a></p>
   </div>
 </main>
 <!-- First sign-in: new password -->
@@ -117,6 +127,6 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 <script src="assets/leaflet/leaflet.js?v=1.9.4"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/tbbcall.js?v=202612140900"></script>
-<script src="assets/rider.js?v=202612172000"></script>
+<script src="assets/rider.js?v=202612221200"></script>
 </body>
 </html>

@@ -23,6 +23,29 @@
     try { if (navigator.vibrate) navigator.vibrate(kind === 'new' ? [300, 120, 300, 120, 300] : [150]); } catch (e) {}
   }
 
+  /* ---------- sign in with a texted code (approved riders) ---------- */
+  function smsMsg(t, ok) { var e = $('sms-msg'); e.hidden = !t; e.textContent = t || ''; e.style.color = ok ? '#2B6A1F' : ''; }
+  function smsPhone() { var d = $('sms-phone').value.replace(/\D/g, ''); if (d.indexOf('63') === 0 && d.length === 12) d = '0' + d.slice(2); if (d.length === 10 && d[0] === '9') d = '0' + d; return d; }
+  function smsPost(body) { return fetch(T.fn('rider-login'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
+  if ($('sms-send')) $('sms-send').addEventListener('click', function () {
+    var p = smsPhone(), b = this; if (!/^09\d{9}$/.test(p)) return smsMsg('Enter your mobile number, e.g. 0917 123 4567.');
+    b.disabled = true; smsMsg('');
+    smsPost({ action: 'otp_send', phone: p }).then(function (r) {
+      b.disabled = false; if (r.error) return smsMsg(r.error);
+      smsMsg('If this number belongs to an approved rider, a code is on its way.', true); $('sms-codebox').hidden = false; b.textContent = 'TEXT A NEW CODE'; $('sms-code').focus();
+    }).catch(function () { b.disabled = false; smsMsg('No connection. Please try again.'); });
+  });
+  if ($('sms-verify')) $('sms-verify').addEventListener('click', function () {
+    var b = this, c = $('sms-code').value.replace(/\D/g, ''); if (c.length !== 6) return smsMsg('Enter the 6-digit code.');
+    b.disabled = true;
+    smsPost({ action: 'otp_verify', phone: smsPhone(), code: c }).then(function (r) {
+      if (!r.token_hash) { b.disabled = false; return smsMsg(r.error || 'That code isn’t right.'); }
+      return sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' }).then(function (v) {
+        b.disabled = false; if (v.error) return smsMsg(v.error.message); boot();
+      });
+    }).catch(function () { b.disabled = false; smsMsg('No connection. Please try again.'); });
+  });
+
   /* ---------- sign in ---------- */
   $('login-form').addEventListener('submit', function (e) {
     e.preventDefault(); var b = $('login-btn'); b.disabled = true; $('login-err').hidden = true;

@@ -1250,8 +1250,74 @@
     $('tm-done').addEventListener('click', function () { $('tm-result').hidden = true; $('tm-r-pass').textContent = ''; });
   }
   function showSecret(title, email, pass, rider) { $('tm-result').dataset.rider = rider ? '1' : ''; $('tm-r-title').textContent = title; $('tm-r-email').textContent = email; $('tm-r-pass').textContent = pass; $('tm-result').hidden = false; $('tm-result').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  /* ---------- rider applications (owner) ---------- */
+  var raStatus = 'pending', raData = null;
+  function raApi(action, extra) {
+    return sb.auth.getSession().then(function (s) {
+      return fetch(T.fn('rider-admin'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + s.data.session.access_token }, body: JSON.stringify(Object.assign({ action: action }, extra || {})) }).then(function (r) { return r.json(); });
+    });
+  }
+  function raChip(ok, text, warn) { return '<span style="display:inline-flex;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;background:' + (ok ? '#E4F2DC;color:#2B6A1F' : warn ? '#FFF1C9;color:#7A5200' : '#FDE1DE;color:#A3341C') + '">' + (ok ? '✓ ' : '⚠ ') + esc(text) + '</span>'; }
+  function raLoad() {
+    if (!isOwner() || !$('ra-list')) return;
+    $('ra-list').innerHTML = '<p style="color:#6B5A45">Loading…</p>';
+    raApi('list', { status: raStatus }).then(function (d) {
+      if (d.error) { $('ra-list').innerHTML = '<p class="err">' + esc(d.error) + '</p>'; return; }
+      raData = d; var n = d.counts.pending || 0; $('ra-badge').hidden = !n; $('ra-badge').textContent = n + ' waiting';
+      $('ra-list').innerHTML = d.applications.length ? d.applications.map(function (a) {
+        var c = a.checks || {}, chips = [
+          raChip(c.age >= 18, 'Age ' + c.age),
+          c.id_name_match == null ? raChip(false, 'ID name not read', true) : raChip(c.id_name_match >= 70, 'Name on ID ' + c.id_name_match + '%', c.id_name_match >= 40),
+          raChip(c.id_birthdate_found, c.id_birthdate_found ? 'Birthdate on ID' : 'Birthdate not found on ID', true),
+          c.license_name_match == null ? raChip(false, 'License name not read', true) : raChip(c.license_name_match >= 70, 'Name on license ' + c.license_name_match + '%', c.license_name_match >= 40),
+          raChip(c.one_face && c.blink_seen, c.one_face && c.blink_seen ? 'Live face + blink' : 'Face/blink not confirmed', true),
+          c.plate_on_another_rider ? raChip(false, 'Plate used by a current rider') : '', c.plate_on_another_application ? raChip(false, 'Plate also on ' + c.plate_on_another_application, true) : ''
+        ].join(' ');
+        var img = function (u, l) { return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#4A3B2C;text-decoration:none"><img src="' + esc(u) + '" alt="' + l + '" style="width:100%;aspect-ratio:1.4;object-fit:cover;border-radius:12px;background:#EFE6D3">' + l + ' ↗</a>' : ''; };
+        return '<article style="border:1px solid #E6D7BC;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;background:#FFFDF8">' +
+          '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><strong style="font-size:18px">' + esc(a.full_name) + '</strong><div style="font-size:13px;color:#6B5A45">' + esc(a.ref) + ' · applied ' + new Date(a.created_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</div></div>' +
+          '<div style="font-size:14px;text-align:right">📱 ' + esc(a.phone) + (a.email ? '<br>✉ ' + esc(a.email) : '') + '</div></div>' +
+          '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + img(a.id_url, 'ID: ' + esc(a.id_type)) + img(a.license_url, 'Driver’s license') + img(a.selfie_url, 'Live face') + '</div>' +
+          '<div style="font-size:14px;display:grid;grid-template-columns:auto 1fr;gap:2px 12px"><span style="color:#6B5A45">Birthdate</span><span>' + esc(a.birthdate) + '</span><span style="color:#6B5A45">Address</span><span>' + esc(a.address) + '</span><span style="color:#6B5A45">Motorcycle</span><span>' + esc(a.vehicle_model) + ' · ' + esc(a.vehicle_color) + ' · <b>' + esc(a.plate_no) + '</b></span>' + (a.review_note ? '<span style="color:#6B5A45">Note</span><span>' + esc(a.review_note) + '</span>' : '') + '</div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap">' + chips + '</div>' +
+          '<p style="font-size:12.5px;color:#6B5A45;margin:0">Check that the face matches the ID photo, that the license isn’t expired, and that there are no glasses, mask or cap. The automatic chips help, but they can’t spot a fake ID.</p>' +
+          (a.status === 'pending' ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn primary" type="button" data-raact="approve" data-id="' + a.id + '">✓ APPROVE</button><button class="abtn ghost" type="button" data-raact="reject" data-id="' + a.id + '">REJECT</button><button class="abtn ghost" type="button" data-raact="block" data-id="' + a.id + '" style="color:#A3341C">⛔ BLOCK</button></div>' :
+           a.status === 'approved' ? '<div><button class="abtn ghost" type="button" data-raact="block" data-id="' + a.id + '" style="color:#A3341C">⛔ BLOCK THIS RIDER</button></div>' : '') +
+          '</article>';
+      }).join('') : '<p style="color:#6B5A45;margin:0">Nothing here.</p>';
+      $('ra-bl').innerHTML = (d.blocklist || []).length ? d.blocklist.map(function (x) { return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid #F1C9C1;border-radius:12px;padding:8px 12px;font-size:14px"><span><b>' + esc(x.full_name || '—') + '</b> · ' + esc(x.phone || '') + ' · ' + esc(x.plate_no || '') + (x.reason ? '<br><span style="color:#6B5A45">' + esc(x.reason) + '</span>' : '') + '</span><button class="abtn ghost" type="button" data-raunblock="' + x.id + '">UNBLOCK</button></div>'; }).join('') : '<p style="color:#6B5A45;margin:0">No one is blocked.</p>';
+    }).catch(function () { $('ra-list').innerHTML = '<p class="err">No connection.</p>'; });
+    sb.from('admins').select('user_id,name,phone,plate_no,active,blocked_at').eq('role', 'rider').order('name').then(function (r) {
+      $('ra-riders').innerHTML = (r.data || []).filter(function (x) { return !x.blocked_at; }).map(function (x) { return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid #E6D7BC;border-radius:12px;padding:8px 12px;font-size:14px"><span><b>' + esc(x.name) + '</b> · ' + esc(x.phone || '') + ' · ' + esc(x.plate_no || '') + (x.active ? '' : ' · off') + '</span><button class="abtn ghost" type="button" data-rablockrider="' + x.user_id + '" style="color:#A3341C">⛔ BLOCK</button></div>'; }).join('') || '<p style="color:#6B5A45;margin:0">No riders.</p>';
+    });
+  }
+  if ($('ra-box')) {
+    $('ra-tabs').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ra]'); if (!b) return; raStatus = b.dataset.ra;
+      Array.prototype.forEach.call(this.querySelectorAll('[data-ra]'), function (x) { x.className = 'abtn ' + (x === b ? 'primary' : 'ghost'); }); raLoad();
+    });
+    $('ra-copy').addEventListener('click', function () { var u = 'https://thebrewbox.onrender.com/rider-apply.html'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('Apply link copied — share it on Facebook or Messenger.'); }).catch(function () { toast(u); }); });
+    $('ra-box').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-raact],[data-raunblock],[data-rablockrider]'); if (!b) return;
+      var act = b.dataset.raact, body = {};
+      if (b.dataset.raunblock) { act = 'unblock'; body.block_id = Number(b.dataset.raunblock); }
+      else if (b.dataset.rablockrider) { act = 'block'; body.user_id = b.dataset.rablockrider; }
+      else body.id = b.dataset.id;
+      if (act === 'block') { var why = window.prompt('Why are you blocking? (kept on the block list, not sent to them)'); if (why === null) return; body.note = why; if (!confirmBox('Block for good? Their mobile, plate and name can’t apply or sign in again until you unblock.')) return; }
+      if (act === 'reject') { var nt = window.prompt('Reason (optional). Tick OK to text them a polite “not approved” message.'); if (nt === null) return; body.note = nt; }
+      if (act === 'approve' && !confirmBox('Approve this rider? They’ll get a text and can sign in on the rider app right away.')) return;
+      b.disabled = true;
+      raApi(act, body).then(function (r) {
+        b.disabled = false; if (r.error) return toast(r.error, true);
+        toast(act === 'approve' ? 'Approved' + (r.texted ? ' and texted.' : '. (Couldn’t send the text — call them.)') : act === 'reject' ? 'Rejected.' : act === 'block' ? 'Blocked.' : (r.note || 'Unblocked.'));
+        raLoad(); if (act === 'approve' || act === 'block') loadTeam();
+      }).catch(function () { b.disabled = false; toast('No connection.', true); });
+    });
+  }
+
   function loadTeam() {
     if (!isOwner() || !$('tm-list')) return;
+    if (!raData) raLoad();
     api('team_list').then(function (d) { if (d.error) { $('tm-list').innerHTML = '<p class="err">' + esc(d.error) + '</p>'; return; } team = d.team || []; drawTeam(); });
   }
   function drawTeam() {

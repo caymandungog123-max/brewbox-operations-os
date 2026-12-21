@@ -45,28 +45,4 @@ drop policy if exists "menu staff upload container photos" on storage.objects;
 create policy "menu staff upload container photos" on storage.objects for insert to authenticated
   with check (bucket_id = 'site-media' and name like 'containers/%' and (select private.has_perm('menu')));
 
--- Points: containers (like delivery) don't earn points.
-create or replace function private.order_points() returns trigger
-language plpgsql security definer set search_path = '' as $$
-declare p int; earned int; bal int; club boolean := private.club_on();
-begin
-  if new.payment_status = 'paid' and new.customer_id is not null and not new.points_awarded and not new.is_test then
-    p := case when club then private.club_points(new.customer_id, new.total - coalesce(new.delivery_fee, 0) - coalesce(new.container_fee, 0)) else private.earn_for(new.total - coalesce(new.container_fee, 0)) end;
-    new.points_awarded := true;
-    if p > 0 then insert into public.points_ledger (customer_id, delta, reason, order_ref) values (new.customer_id, p, 'Order ' || new.ref, new.ref); end if;
-  end if;
-  -- Refunded or cancelled after points were given: take the order's points back, never below a zero balance.
-  if club and tg_op = 'UPDATE' and new.points_awarded and new.customer_id is not null
-     and ((new.payment_status = 'refunded' and old.payment_status is distinct from 'refunded')
-       or (new.status = 'cancelled' and old.status is distinct from 'cancelled'))
-     and not exists (select 1 from public.points_ledger where order_ref = new.ref and reason like 'Reversed:%') then
-    select coalesce(sum(delta), 0) into earned from public.points_ledger where order_ref = new.ref and customer_id = new.customer_id and delta > 0;
-    select points into bal from public.customers where id = new.customer_id;
-    earned := least(earned, coalesce(bal, 0));
-    if earned > 0 then
-      insert into public.points_ledger (customer_id, delta, reason, order_ref)
-      values (new.customer_id, -earned, 'Reversed: order ' || new.ref || case when new.payment_status = 'refunded' then ' refunded' else ' cancelled' end, new.ref);
-    end if;
-  end if;
-  return new;
-end $$;
+-- Points: the container exclusion lives in private.order_points (see 20261217_points_earn_switch.sql, which also has the earn on/off switch).

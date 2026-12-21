@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ride with The Brew Box — Rider application</title>
+<meta name="description" content="Apply to deliver for The Brew Box, Jasaan. Verify your mobile, show your ID and driver's license, take a live face photo, and add your motorcycle.">
+<meta name="theme-color" content="#B5562B">
+<link rel="icon" href="assets/img/favicon.svg?v=3" type="image/svg+xml">
+<link rel="manifest" href="rider.webmanifest">
+<link rel="apple-touch-icon" href="assets/img/rider-apple-touch-icon.png?v=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}[hidden]{display:none !important}
+body{margin:0;background:#F3EEE3;color:#182D09;font-family:'Manrope',system-ui,sans-serif;font-size:15px;line-height:1.5;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-spacing:-.01em}p{margin:0}a{color:#9A4522}
+.top{background:#B5562B;color:#FFF6EC;padding:calc(18px + env(safe-area-inset-top)) 18px 22px}
+.top .in{max-width:640px;margin:0 auto;display:flex;gap:14px;align-items:center}
+.top h1{font-size:28px}.top p{font-size:14px;opacity:.92}
+.wrap{max-width:640px;margin:0 auto;padding:16px 14px 120px;display:flex;flex-direction:column;gap:14px}
+.card{background:#fff;border-radius:22px;box-shadow:0 1px 0 #E6D7BC,0 8px 24px rgba(24,45,9,.06);padding:18px;display:flex;flex-direction:column;gap:14px}
+.steps{display:flex;gap:6px}.steps i{flex:1;height:6px;border-radius:9px;background:#E6D7BC}.steps i.on{background:#B5562B}
+.kick{font-size:12px;font-weight:800;letter-spacing:.12em;color:#9A4522}
+.field{display:flex;flex-direction:column;gap:6px}.field label{font-size:13px;font-weight:700}
+.field input,.field select{font:inherit;font-size:16px;min-height:50px;padding:10px 14px;border-radius:14px;border:1px solid #CDBF9F;background:#fff;color:#182D09}
+.field .hint{font-size:12.5px;color:#6B5A45}.field .bad{font-size:13px;color:#A3341C;font-weight:700}
+.field.err input,.field.err select{border-color:#A3341C;box-shadow:0 0 0 2px rgba(163,52,28,.15)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:480px){.grid2{grid-template-columns:1fr}}
+.btn{font:inherit;cursor:pointer;border:0;border-radius:999px;font-weight:800;letter-spacing:.07em;font-size:13px;min-height:52px;padding:0 20px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn:disabled{opacity:.5;cursor:not-allowed}.b-main{background:#B5562B;color:#fff}.b-soft{background:#EFE6D3;color:#182D09}.b-dark{background:#182D09;color:#F5EEDF}
+.btn:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #C9A24A;outline-offset:2px}
+.msg{border-radius:14px;padding:12px 14px;font-size:14px;font-weight:600}.m-info{background:#FFF1E6;color:#7A3A18}.m-bad{background:#FDE1DE;color:#A3341C}.m-ok{background:#E4F2DC;color:#2B6A1F}
+.shot{border:1.5px dashed #CDBF9F;border-radius:18px;padding:12px;display:flex;gap:12px;align-items:center}
+.shot img{width:92px;height:66px;object-fit:cover;border-radius:10px;background:#EFE6D3;flex:none}
+.shot.face img{width:72px;height:72px;border-radius:50%}
+.shot .t{flex:1;min-width:0}.shot .t b{display:block}.shot .t span{font-size:13px;color:#6B5A45}
+.shot.done{border-style:solid;border-color:#3F8A2C}
+.cam{position:fixed;inset:0;z-index:100;background:#000;display:flex;flex-direction:column}
+.cam video{flex:1;width:100%;object-fit:cover;background:#000}
+.cam .guide{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.85);border-radius:16px;pointer-events:none}
+.cam .guide.card{width:86vw;max-width:520px;aspect-ratio:1.586}
+.cam .guide.face{width:62vw;max-width:320px;aspect-ratio:.78;border-radius:50%}
+.cam .bar{padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:#111;color:#fff;display:flex;flex-direction:column;gap:10px}
+.cam .say{font-weight:800;font-size:16px;text-align:center}
+.cam .row{display:flex;gap:10px}.cam .row .btn{flex:1}
+.shutter{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#B5562B;align-self:center;cursor:pointer}
+.shutter:disabled{opacity:.35}
+.consent{font-size:13px;color:#4A3B2C;background:#FBF8F2;border-radius:14px;padding:12px;max-height:220px;overflow:auto}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px}.chk input{width:22px;height:22px;margin-top:1px;flex:none}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#182D09;color:#F5EEDF;padding:12px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:9000;max-width:92vw}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <img src="assets/img/rider-icon-192.png?v=1" alt="" width="56" height="56" style="border-radius:16px">
+  <div><h1>Ride with The Brew Box</h1><p>Deliver coffee and food around Jasaan. Apply in about 5 minutes.</p></div>
+</div></header>
+<main class="wrap">
+  <div class="steps" aria-hidden="true"><i id="st1" class="on"></i><i id="st2"></i><i id="st3"></i><i id="st4"></i></div>
+
+  <!-- 1. Mobile -->
+  <section class="card" id="s1" aria-labelledby="h1">
+    <div class="kick">STEP 1 OF 4</div>
+    <h2 id="h1">Verify your mobile</h2>
+    <p>We text a 6-digit code. This number becomes your rider sign-in.</p>
+    <div class="field" id="f-phone"><label for="phone">Mobile number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"><span class="bad" hidden></span></div>
+    <button class="btn b-main" id="send" type="button">TEXT ME A CODE</button>
+    <div id="codebox" hidden style="display:flex;flex-direction:column;gap:12px">
+      <div class="field" id="f-code"><label for="code">6-digit code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"><span class="bad" hidden></span></div>
+      <button class="btn b-dark" id="verify" type="button">VERIFY</button>
+    </div>
+    <p id="m1" class="msg" hidden role="status"></p>
+  </section>
+
+  <!-- 2. About you -->
+  <section class="card" id="s2" hidden aria-labelledby="h2">
+    <div class="kick">STEP 2 OF 4</div>
+    <h2 id="h2">About you</h2>
+    <p>Type everything <b>exactly as written on your ID</b>. We check it against the photo of your ID.</p>
+    <div class="field" id="f-full_name"><label for="full_name">Full name (as on your ID)</label><input id="full_name" autocomplete="name" maxlength="80" placeholder="Juan Dela Cruz"><span class="bad" hidden></span></div>
+    <div class="grid2">
+      <div class="field" id="f-birthdate"><label for="birthdate">Birthdate</label><input id="birthdate" type="date"><span class="hint">You must be 18 or older.</span><span class="bad" hidden></span></div>
+      <div class="field" id="f-email"><label for="email">Email (optional)</label><input id="email" type="email" autocomplete="email" maxlength="120"><span class="bad" hidden></span></div>
+    </div>
+    <div class="field" id="f-address"><label for="address">Address (barangay, town)</label><input id="address" maxlength="160" placeholder="Upper Jasaan, Jasaan"><span class="bad" hidden></span></div>
+    <button class="btn b-main" id="next2" type="button">NEXT</button>
+  </section>
+
+  <!-- 3. Photos -->
+  <section class="card" id="s3" hidden aria-labelledby="h3">
+    <div class="kick">STEP 3 OF 4</div>
+    <h2 id="h3">Your ID, license and face</h2>
+    <p>Photos are taken live with your camera. Uploading from the gallery isn’t allowed. Use good light, with no glare on the card.</p>
+    <div class="field" id="f-id_type"><label for="id_type">Which ID are you showing?</label>
+      <select id="id_type"><option value="">Choose…</option><option>PhilSys National ID (PhilID / ePhilID)</option><option>Passport</option><option>UMID</option><option>SSS ID</option><option>PRC ID</option><option>Postal ID</option><option>Voter's ID / Certification</option><option>PhilHealth ID</option><option>TIN ID</option><option>Senior Citizen / PWD ID</option><option>Barangay ID / Certification</option><option>School ID</option><option>Other government ID</option></select><span class="bad" hidden></span></div>
+    <div class="shot" id="sh-id"><img alt="" id="im-id"><div class="t"><b>Valid ID — front</b><span id="tx-id">Any government ID with your name and birthdate.</span></div><button class="btn b-soft" type="button" data-cam="id">📷 TAKE</button></div>
+    <div class="shot" id="sh-license"><img alt="" id="im-license"><div class="t"><b>Driver’s license — front</b><span id="tx-license">Must be valid (not expired).</span></div><button class="btn b-soft" type="button" data-cam="license">📷 TAKE</button></div>
+    <div class="shot face" id="sh-selfie"><img alt="" id="im-selfie"><div class="t"><b>Live face photo</b><span id="tx-selfie">No glasses, no mask, no cap. Blink when asked.</span></div><button class="btn b-soft" type="button" data-cam="selfie">🤳 TAKE</button></div>
+    <p id="m3" class="msg" hidden role="status"></p>
+    <button class="btn b-main" id="next3" type="button">NEXT</button>
+  </section>
+
+  <!-- 4. Motorcycle + consent -->
+  <section class="card" id="s4" hidden aria-labelledby="h4">
+    <div class="kick">STEP 4 OF 4</div>
+    <h2 id="h4">Your motorcycle</h2>
+    <div class="grid2">
+      <div class="field" id="f-vehicle_model"><label for="vehicle_model">Make and model</label><input id="vehicle_model" maxlength="60" placeholder="Honda Click 125"><span class="bad" hidden></span></div>
+      <div class="field" id="f-vehicle_color"><label for="vehicle_color">Color</label><input id="vehicle_color" maxlength="30" placeholder="Red / Black"><span class="bad" hidden></span></div>
+    </div>
+    <div class="field" id="f-plate_no"><label for="plate_no">Plate number</label><input id="plate_no" maxlength="12" autocapitalize="characters" placeholder="123 ABC"><span class="hint">As on your plate or OR/CR. New units: use the MV file number.</span><span class="bad" hidden></span></div>
+    <h3 style="font-size:18px">Privacy notice</h3>
+    <div class="consent" id="consent" tabindex="0">
+      <p><b>What we collect:</b> your name, birthdate, mobile, email (if given), address, photos of your ID and driver’s license, a live face photo, and your motorcycle’s make, color and plate.</p>
+      <p style="margin-top:8px"><b>Why:</b> to confirm who you are, that you are 18 or older and allowed to drive, and to keep our customers and team safe. Your phone reads the text on your ID to help us check your name and birthdate. The owner of The Brew Box reviews every application.</p>
+      <p style="margin-top:8px"><b>If you’re approved:</b> your face photo, first name, motorcycle and plate are shown to customers you deliver to, so they know who’s coming. Your delivery record (on-time rate, ratings) is kept for our team.</p>
+      <p style="margin-top:8px"><b>Where it’s kept:</b> ID, license and face photos are stored privately. Only the owner can open them, through short-lived links. They are never sold or shared outside The Brew Box, except when the law requires it.</p>
+      <p style="margin-top:8px"><b>Your rights</b> (Data Privacy Act of 2012): you can ask to see, correct or delete your application by calling the store at 0926 288 6064. If we find a fake ID, or details that don’t match, we may block the mobile, plate and name from applying again.</p>
+    </div>
+    <label class="chk" id="f-agree"><input type="checkbox" id="agree"><span>I confirm these details and photos are mine and true, and I agree to the privacy notice.</span></label>
+    <p id="m4" class="msg" hidden role="status"></p>
+    <button class="btn b-main" id="submit" type="button">SUBMIT APPLICATION</button>
+  </section>
+
+  <!-- Done -->
+  <section class="card" id="s5" hidden aria-labelledby="h5" style="text-align:center;align-items:center">
+    <div style="font-size:56px" aria-hidden="true">🛵</div>
+    <h2 id="h5">Application sent!</h2>
+    <p>Your reference: <b id="ref" style="font-size:20px;letter-spacing:.06em"></b></p>
+    <p>The owner reviews every application. Once you’re approved, we’ll text you, and you can sign in on the rider app with a code sent to this mobile.</p>
+    <a class="btn b-dark" href="rider.html">OPEN THE RIDER APP</a>
+  </section>
+</main>
+
+<div class="cam" id="cam" hidden role="dialog" aria-modal="true" aria-label="Camera">
+  <video id="vid" playsinline muted autoplay></video>
+  <div class="guide" id="guide"></div>
+  <div class="bar">
+    <div class="say" id="say" aria-live="polite">Starting camera…</div>
+    <button class="shutter" id="snap" type="button" aria-label="Take photo" disabled></button>
+    <div class="row"><button class="btn b-soft" id="camx" type="button">CANCEL</button></div>
+  </div>
+</div>
+<div id="toast" hidden role="status"></div>
+<script src="assets/config.js?v=202612221200"></script>
+<script src="assets/rider-apply.js?v=202612221200"></script>
+</body>
+</html>

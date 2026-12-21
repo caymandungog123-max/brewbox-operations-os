@@ -1,2 +1,3 @@
--- (pending approval) Backstop trigger: strict mode → web orders need a customer whose mobile was verified by SMS code.
--- Plus a 15-minute watcher that turns strict mode on once Semaphore approves the sender name. See chat 2026-12-21.
+-- Applied 2026-12-21: backstop trigger private.orders_require_verified (strict mode → web orders need an SMS-verified mobile)
+-- and private.sms_sender_watch() on cron 'tbb-sms-sender-watch' (*/15): when any Semaphore sender name turns Active,
+-- it is saved as the sender and strict verified-mobile ordering switches on (require_account=true, require_email_verified=false).

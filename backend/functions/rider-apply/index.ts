@@ -1,0 +1,111 @@
+import { admin, json, cors } from "./shared.ts";
+import { clean, normPhone, normPlate, sendCode, checkCode, signTicket, readTicket, isBlocked, ipOf } from "./riderkit.ts";
+
+// PUBLIC rider application (open link). Steps: verify mobile by SMS → send details + 3 live photos → owner reviews.
+// Photos go to the private rider-kyc bucket; nobody can read them except through the owner's back office.
+const CONSENT_VERSION = "2026-12-22";
+const NAME_RE = /^[A-Za-zÑñÀ-ÿ][A-Za-zÑñÀ-ÿ .'-]{2,79}$/;
+
+function jpeg(data: unknown, label: string) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(data || ""));
+  if (!m) return { error: `Please take the ${label} photo again.` };
+  const bytes = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
+  if (bytes.length < 15000 || bytes.length > 2500000 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return { error: `The ${label} photo didn’t come through. Please take it again.` };
+  return { bytes };
+}
+function ageOn(birth: string, now = new Date()) {
+  const d = new Date(birth + "T00:00:00+08:00"); let a = now.getFullYear() - d.getFullYear();
+  const m = now.getMonth() - d.getMonth(); if (m < 0 || (m === 0 && now.getDate() < d.getDate())) a--; return a;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
+  try {
+    const db = admin(), ip = ipOf(req);
+    const b = await req.json().catch(() => ({}));
+    const a = String(b.action || "");
+
+    if (a === "otp_send") {
+      const phone = normPhone(clean(b.phone, 20));
+      if (!/^09\d{9}$/.test(phone)) return json(req, { error: "Enter your mobile number, e.g. 0917 123 4567." }, 422);
+      if (await isBlocked(db, { phone })) return json(req, { error: "We can’t accept an application from this number." }, 403);
+      const { data: open } = await db.from("rider_applications").select("ref, status").eq("phone", phone).in("status", ["pending", "approved"]).maybeSingle();
+      if (open) return json(req, { error: open.status === "approved" ? "This number is already an approved rider. Sign in on the rider app." : `You already applied (${open.ref}). We’ll text you when it’s reviewed.`, ref: open.ref }, 409);
+      const r = await sendCode(db, phone, "apply", ip);
+      return r.ok ? json(req, { ok: true }) : json(req, { error: r.error }, r.status);
+    }
+
+    if (a === "otp_verify") {
+      const phone = normPhone(clean(b.phone, 20));
+      if (!/^09\d{9}$/.test(phone) || !(await checkCode(db, phone, "apply", clean(b.code, 10)))) return json(req, { error: "That code isn’t right or has expired. Ask for a new one." }, 401);
+      return json(req, { ok: true, ticket: await signTicket(phone) });
+    }
+
+    if (a === "status") { // applicant checks their application: ref + verified mobile ticket
+      const phone = await readTicket(b.ticket);
+      if (!phone) return json(req, { error: "Verify your mobile again." }, 401);
+      const { data } = await db.from("rider_applications").select("ref, status, created_at, reviewed_at").eq("phone", phone).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      return json(req, { ok: true, application: data || null });
+    }
+
+    if (a === "submit") {
+      const phone = await readTicket(b.ticket);
+      if (!phone) return json(req, { error: "Your mobile check expired. Please verify your number again.", restart: true }, 401);
+      const errs: Record<string, string> = {};
+      const full_name = clean(b.full_name, 80).replace(/\s+/g, " ");
+      if (!NAME_RE.test(full_name) || full_name.split(" ").length < 2) errs.full_name = "Type your full name exactly as on your ID.";
+      const birthdate = /^\d{4}-\d{2}-\d{2}$/.test(String(b.birthdate)) ? String(b.birthdate) : "";
+      const age = birthdate ? ageOn(birthdate) : -1;
+      if (!birthdate || age > 75 || age < 0) errs.birthdate = "Enter your birthdate as on your ID.";
+      else if (age < 18) errs.birthdate = "Riders must be at least 18 years old.";
+      const email = clean(b.email, 120).toLowerCase() || null;
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errs.email = "Check your email, or leave it blank.";
+      const address = clean(b.address, 160); if (address.length < 5) errs.address = "Enter your barangay and town.";
+      const id_type = clean(b.id_type, 40); if (id_type.length < 3) errs.id_type = "Choose which ID you’re showing.";
+      const vehicle_model = clean(b.vehicle_model, 60); if (vehicle_model.length < 2) errs.vehicle_model = "Enter your motorcycle’s make and model.";
+      const vehicle_color = clean(b.vehicle_color, 30); if (vehicle_color.length < 2) errs.vehicle_color = "Enter its color.";
+      const plate_no = normPlate(b.plate_no); if (!/^[A-Z0-9]{2,8}$/.test(plate_no) || !/\d/.test(plate_no)) errs.plate_no = "Enter the plate number as on the plate or OR/CR.";
+      if (b.agree !== true) errs.agree = "Please read and agree to the privacy notice.";
+      const idp = jpeg(b.id_photo, "ID"), lic = jpeg(b.license_photo, "driver’s license"), sel = jpeg(b.selfie, "face");
+      if (idp.error) errs.id_photo = idp.error; if (lic.error) errs.license_photo = lic.error; if (sel.error) errs.selfie = sel.error;
+      if (Object.keys(errs).length) return json(req, { error: "Please check the highlighted parts.", fields: errs }, 422);
+      if (await isBlocked(db, { phone, plate: plate_no, name: full_name, birthdate })) return json(req, { error: "We can’t accept this application." }, 403);
+      const { data: open } = await db.from("rider_applications").select("ref").eq("phone", phone).in("status", ["pending", "approved"]).maybeSingle();
+      if (open) return json(req, { error: `You already applied (${open.ref}).`, ref: open.ref }, 409);
+      const { count: perIp } = await db.from("rider_applications").select("id", { count: "exact", head: true }).eq("ip", ip).gte("created_at", new Date(Date.now() - 86400000).toISOString());
+      if ((perIp || 0) >= 5) return json(req, { error: "Too many applications from this connection today." }, 429);
+
+      // Automatic flags for the owner (the phone read the ID; we re-check what we can here)
+      const c = (b.checks && typeof b.checks === "object") ? b.checks : {};
+      const { data: dupPlate } = await db.from("admins").select("user_id").eq("plate_no", plate_no).limit(1);
+      const { data: dupApp } = await db.from("rider_applications").select("ref").eq("plate_no", plate_no).neq("phone", phone).limit(1);
+      const checks = {
+        age,
+        id_name_match: typeof c.id_name_match === "number" ? Math.max(0, Math.min(100, Math.round(c.id_name_match))) : null,
+        id_birthdate_found: c.id_birthdate_found === true,
+        license_name_match: typeof c.license_name_match === "number" ? Math.max(0, Math.min(100, Math.round(c.license_name_match))) : null,
+        face_found: c.face_found === true, blink_seen: c.blink_seen === true, one_face: c.one_face === true,
+        live_camera: c.live_camera === true,
+        plate_on_another_rider: !!dupPlate?.length, plate_on_another_application: dupApp?.[0]?.ref || null,
+        id_text_sample: clean(c.id_text_sample, 200) || null,
+      };
+      const ref = "RA-" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (x) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("");
+      const folder = `${ref}/${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+      const paths = { id_path: `${folder}/id.jpg`, license_path: `${folder}/license.jpg`, selfie_path: `${folder}/face.jpg` };
+      for (const [p, bytes] of [[paths.id_path, idp.bytes], [paths.license_path, lic.bytes], [paths.selfie_path, sel.bytes]] as [string, Uint8Array][]) {
+        const up = await db.storage.from("rider-kyc").upload(p, bytes, { contentType: "image/jpeg", upsert: false });
+        if (up.error) { await db.storage.from("rider-kyc").remove(Object.values(paths)); throw up.error; }
+      }
+      const { error } = await db.from("rider_applications").insert({
+        ref, full_name, birthdate, phone, phone_verified_at: new Date().toISOString(), email, address, id_type, vehicle_model, vehicle_color, plate_no,
+        ...paths, checks, consent_version: CONSENT_VERSION, consent_at: new Date().toISOString(), ip, user_agent: clean(req.headers.get("user-agent"), 200),
+      });
+      if (error) { await db.storage.from("rider-kyc").remove(Object.values(paths)); throw error; }
+      return json(req, { ok: true, ref });
+    }
+    return json(req, { error: "Unknown action" }, 400);
+  } catch (e) {
+    console.error(e);
+    return json(req, { error: "Something went wrong. Please try again." }, 500);
+  }
+});
