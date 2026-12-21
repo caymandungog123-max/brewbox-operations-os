@@ -41,3 +41,6 @@ voided order for everyone else (server functions and payment callbacks still pas
 Back office: Reports & printing tab (`website/assets/reports.js`), printing in `website/assets/btprint.js` (Bluetooth LE ESC/POS in Chrome/Edge,
 RawBT app on Android, or the print dialog). Admin-api: `void` added to the allowed team areas.
 Tests: `test/run_void.sh` (10 checks), `node test/reports_jsdom.js ..` (17 checks).
+
+## TBB Wallet (migrations `20261215_tbb_wallet.sql` + `20261221_wallet_phase1.sql`, not yet live)
+Closed-loop store credit loaded through HitPay, spent on app orders. Rules, limits and the going-live steps are in `WALLET.md`. Tests: `test/run_wallet.sh` (54 checks).

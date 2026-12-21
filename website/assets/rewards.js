@@ -61,6 +61,11 @@
     '.rw-w-note,.rw-w-how,.rw-w-terms{margin:0;font-size:13.5px;line-height:1.45;color:#4A3B2C}.rw-w-terms{font-size:12px;color:#6B5A45}' +
     '.rw-w-top-ups{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rw-w-top-ups button{all:unset;cursor:pointer;text-align:center;min-height:50px;border-radius:16px;background:#182D09;color:#F5EEDF;font-weight:900;font-size:15px;transition:transform .2s ease}.rw-w-top-ups button:active{transform:scale(.96)}.rw-w-top-ups button[disabled]{opacity:.5;cursor:default}' +
     '.rw-w-msg{margin:0;font-weight:800;font-size:14px;color:#3F6421}.rw-w-msg.bad{color:#8A2A14}' +
+    '.rw-w-top-ups[hidden],.rw-wal [hidden]{display:none!important}' +
+    '.rw-w-pin summary{cursor:pointer;font-weight:800;font-size:14px;min-height:36px;display:flex;align-items:center}.rw-w-pin{display:flex;flex-direction:column;gap:8px}' +
+    '.rw-w-pinrow{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:6px}.rw-w-pinrow label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;color:#4A3B2C}' +
+    '.rw-w-pinrow input,.rw-w-pin textarea{font:inherit;font-size:16px;border:1.5px solid #C9B48E;border-radius:12px;padding:10px 12px;background:#FFFDF8;color:#182D09}.rw-w-pinrow input{width:96px;letter-spacing:.4em;text-align:center}.rw-w-pin textarea{width:100%;box-sizing:border-box;margin-top:6px}' +
+    '.rw-w-pin button{all:unset;cursor:pointer;text-align:center;min-height:44px;padding:0 16px;border-radius:14px;background:#182D09;color:#F5EEDF;font-weight:900;font-size:14px;margin-top:6px}.rw-w-pin button[disabled]{opacity:.5}' +
     '.rw-w-hist summary{cursor:pointer;font-weight:800;font-size:14px;min-height:36px;display:flex;align-items:center}.rw-w-hist ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}.rw-w-hist li{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #E6D7BC;padding:8px 0;font-size:13.5px}.rw-w-hist li b.plus{color:#3F6421}.rw-w-hist li b.minus{color:#8A2A14}' +
     '@media (prefers-reduced-motion:reduce){.rw-card:after,.rw-live i{animation:none}.rw-p{opacity:1;transform:none}}';
   document.head.appendChild(css);
@@ -141,12 +146,28 @@
   }
 
   /* ---------- TBB Wallet ---------- */
-  var KINDN = { topup: 'Top-up', spend: 'Order', refund: 'Refund', expire: 'Expired', adjust: 'Adjustment' };
+  var KINDN = { topup: 'Loaded', spend: 'Order', refund: 'Returned to wallet', expire: 'Expired', adjust: 'Adjustment by the store' };
+  var WAL = null;
   function wMsg(t, bad) { var m = $('rw-w-msg'); m.hidden = !t; m.textContent = t || ''; m.classList.toggle('bad', !!bad); }
   function wDraw(w) {
     if (!w || w.error) return;
-    $('rw-wal').hidden = false; $('rw-w-bal').textContent = peso(w.balance);
-    if (w.balance > 0 && w.expires_at) $('rw-w-note').textContent = 'Pay any order in one tap. Use it by ' + new Date(w.expires_at).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' }) + ' — each top-up or order resets the 10 months.';
+    WAL = w;
+    // hidden until the owner opens top-ups, unless the member already has a balance or history
+    var show = w.enabled || Number(w.balance) > 0 || (w.history || []).length;
+    $('rw-wal').hidden = !show; if (!show) return;
+    $('rw-w-bal').textContent = peso(w.balance);
+    var amts = w.enabled && w.verified ? (w.amounts || []) : [];
+    $('rw-w-ups').innerHTML = amts.map(function (a) { return '<button type="button" data-amt="' + Number(a) + '">+ ' + esc(peso(a)) + '</button>'; }).join('');
+    $('rw-w-ups').hidden = !amts.length; $('rw-w-how').hidden = !amts.length;
+    $('rw-w-note').textContent = !w.enabled ? 'Top-ups are paused for now. Your balance is safe and you can still pay with it.'
+      : !w.verified ? 'Verify your mobile number in your account first, then you can load your wallet.'
+      : 'Load once, then pay any app order in one tap. ₱1 loaded is ₱1 to spend, up to ' + peso(w.max_balance) + ' in your wallet and ' + peso(w.daily_load) + ' loaded a day.';
+    $('rw-w-pin-sum').textContent = w.pin_set ? 'Change your wallet PIN' : 'Set your wallet PIN';
+    $('rw-w-cur-l').hidden = !w.pin_set;
+    $('rw-w-pin-why').textContent = 'Orders over ' + peso(w.pin_over) + ' ask for this 4-digit PIN, so nobody else can spend your balance.';
+    if (!w.pin_set && Number(w.balance) > 0) $('rw-w-pin').open = true;
+    if (location.hash === '#wallet' && !wDraw.jumped) { wDraw.jumped = true; setTimeout(function () { $('rw-wal').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150); }
+    $('rw-w-ask-send').disabled = !!w.open_request; if (w.open_request) $('rw-w-ask-send').textContent = 'The owner has your message';
     $('rw-w-list').innerHTML = (w.history || []).length ? w.history.map(function (h) { return '<li><span>' + esc(KINDN[h.kind] || h.kind) + ' · ' + new Date(h.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + '</span><b class="' + (h.amount >= 0 ? 'plus' : 'minus') + '">' + (h.amount >= 0 ? '+' : '−') + peso(Math.abs(h.amount)) + '</b></li>'; }).join('') : '<li><span>No wallet activity yet.</span></li>';
   }
   function wLoad() { if (!tok()) { $('rw-wal').hidden = true; return; } T.post('member', { action: 'wallet_status', token: tok() }).then(wDraw).catch(function () {}); }
@@ -158,6 +179,26 @@
       Array.prototype.forEach.call(all, function (x) { x.disabled = false; }); wMsg(r.error || 'We couldn’t start the top-up.', true);
     }).catch(function () { Array.prototype.forEach.call(all, function (x) { x.disabled = false; }); wMsg('No connection. Please try again.', true); });
   });
+  $('rw-w-pin-save').addEventListener('click', function () {
+    var btn = this, pin = $('rw-w-new').value.trim(), cur = $('rw-w-cur').value.trim();
+    if (!/^\d{4}$/.test(pin)) { wMsg('Your PIN is 4 numbers.', true); return; }
+    if (WAL && WAL.pin_set && !/^\d{4}$/.test(cur)) { wMsg('Type your current PIN first.', true); return; }
+    btn.disabled = true;
+    T.post('member', { action: 'wallet_pin', token: tok(), pin: pin, current: cur }).then(function (r) {
+      btn.disabled = false;
+      if (r.error) { wMsg(r.error, true); return; }
+      $('rw-w-new').value = ''; $('rw-w-cur').value = ''; $('rw-w-pin').open = false; wMsg('✓ Your wallet PIN is saved.'); wLoad();
+    }).catch(function () { btn.disabled = false; wMsg('No connection. Please try again.', true); });
+  });
+  $('rw-w-ask-send').addEventListener('click', function () {
+    var btn = this, note = $('rw-w-ask-note').value.trim();
+    if (note.length < 5) { wMsg('Write a few words so the owner knows how to help.', true); return; }
+    btn.disabled = true;
+    T.post('member', { action: 'wallet_request', token: tok(), note: note }).then(function (r) {
+      if (r.error) { btn.disabled = false; wMsg(r.error, true); return; }
+      $('rw-w-ask-note').value = ''; $('rw-w-ask').open = false; wMsg('✓ Sent. The owner will get back to you.'); wLoad();
+    }).catch(function () { btn.disabled = false; wMsg('No connection. Please try again.', true); });
+  });
   // back from HitPay: confirm with the server (which asks HitPay) until the top-up lands
   (function () {
     var m = /[?&]topup=([A-Z0-9-]{6,30})/.exec(location.search); if (!m || !tok()) return;
@@ -168,6 +209,7 @@
         if (r.wallet) wDraw(r.wallet);
         if (r.status === 'paid') { wMsg('✓ ' + peso(r.amount) + ' added to your TBB Wallet.'); return; }
         if (r.status === 'failed' || r.status === 'expired') { wMsg('That payment didn’t go through. Nothing was charged to your wallet.', true); return; }
+        if (r.status === 'held') { wMsg('We received a different amount from what you chose, so the owner will check it and add it to your wallet. You don’t need to pay again.', true); return; }
         if (++tries < 20) setTimeout(check, 3000); else wMsg('Still waiting for your bank to confirm. Your balance updates as soon as it does.');
       }).catch(function () { if (++tries < 20) setTimeout(check, 3000); });
     })();

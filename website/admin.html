@@ -193,6 +193,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="settle" type="button">Settlement <span id="st-badge" class="pill bad" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="payments" type="button">Payments (HitPay · Maya · GCash)</button>
       <button class="tabbtn" data-tab="team" type="button">Team</button>
+      <button class="tabbtn" data-tab="wallet" type="button">TBB Wallet</button>
       <button class="tabbtn" data-tab="activity" type="button">Activity log</button>
       <button class="tabbtn" data-tab="account" type="button">Account</button>
     </nav></div>
@@ -831,6 +832,11 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
     </section>
 
+    <!-- TBB Wallet (Owner; staff with Customers & points can look) -->
+    <section id="t-wallet" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
+      <div class="card" id="wl-box" style="display:flex;flex-direction:column;gap:14px"><h2 style="font-size:28px">TBB Wallet</h2><p style="color:#6B5A45">Loading…</p></div>
+    </section>
+
     <!-- Activity log (Owner only) -->
     <section id="t-activity" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
       <div class="card" id="al-box" style="display:flex;flex-direction:column;gap:14px">
@@ -886,12 +892,13 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612201600"></script>
-<script src="assets/admin.js?v=202612211200"></script>
+<script src="assets/admin.js?v=202612211500"></script>
 <script src="assets/rider-kpi.js?v=202612172045"></script>
 <script src="assets/crm.js?v=202612201730"></script>
-<script src="assets/activity.js?v=202612211200"></script>
+<script src="assets/activity.js?v=202612211500"></script>
 <script src="assets/btprint.js?v=202612211200"></script>
 <script src="assets/reports.js?v=202612211200"></script>
+<script src="assets/wallet-admin.js?v=202612211500"></script>
 <div id="bo-bar" hidden role="region" aria-label="Install the back office app" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#F5EEDF;border-top:1px solid #CDBF9F;box-shadow:0 -6px 24px rgba(24,45,9,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom))">
   <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
     <img src="assets/img/bo-icon-192.png?v=2" alt="" width="44" height="44" style="border-radius:12px;flex:none">

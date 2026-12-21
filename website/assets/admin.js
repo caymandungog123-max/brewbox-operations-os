@@ -137,9 +137,9 @@
   var PRESETS = { manager: ['orders', 'backdate', 'menu', 'store', 'customers', 'exports'], cashier: ['orders'], marketing: ['customers', 'exports'], purchaser: ['purchasing'], custom: [] };
   function isOwner() { return !!acct && acct.role === 'owner'; }
   function can(p) { return isOwner() || (!!acct && (acct.perms || []).indexOf(p) >= 0); }
-  var TABNEED = { orders: function () { return can('orders') || can('backdate'); }, reports: function () { return can('orders') || can('exports') || can('void'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers') || can('support'); }, crm: function () { return can('sms') || can('insights') || can('data_feeds'); }, delivery: function () { return can('orders'); }, catering: function () { return can('customers') || can('store'); }, promos: function () { return can('customers') || isOwner(); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, activity: isOwner, account: function () { return true; } };
+  var TABNEED = { wallet: function () { return can('customers'); }, orders: function () { return can('orders') || can('backdate'); }, reports: function () { return can('orders') || can('exports') || can('void'); }, customers: function () { return can('customers') || can('exports'); }, menu: function () { return can('menu'); }, store: function () { return can('store'); }, support: function () { return can('customers') || can('support'); }, crm: function () { return can('sms') || can('insights') || can('data_feeds'); }, delivery: function () { return can('orders'); }, catering: function () { return can('customers') || can('store'); }, promos: function () { return can('customers') || isOwner(); }, settle: function () { return isOwner() || can('exports'); }, payments: isOwner, team: isOwner, activity: isOwner, account: function () { return true; } };
   function allowed(name) { return TABNEED[name] ? TABNEED[name]() : false; }
-  function firstTab() { var order = ['orders', 'reports', 'delivery', 'customers', 'crm', 'catering', 'support', 'menu', 'store', 'settle', 'payments', 'team', 'activity', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
+  function firstTab() { var order = ['orders', 'reports', 'delivery', 'customers', 'crm', 'catering', 'support', 'menu', 'store', 'settle', 'payments', 'team', 'wallet', 'activity', 'account']; for (var i = 0; i < order.length; i++) if (allowed(order[i])) return order[i]; return 'account'; }
   function applyAccess() {
     Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.hidden = !allowed(b.dataset.tab); });
     var hide = function (id, yes) { var el = $(id); if (el) el.hidden = !!yes; };
@@ -158,6 +158,7 @@
     if (name === 'crm' && window.TBBCRM) window.TBBCRM.open();
     if (name === 'activity' && window.TBBActivity) window.TBBActivity.open();
     if (name === 'reports' && window.TBBReports) window.TBBReports.open();
+    if (name === 'wallet' && window.TBBWallet) window.TBBWallet.open();
     if (name === 'catering') catLoad();
     if (name === 'promos') pmLoad();
     if (name === 'delivery') dLoad();

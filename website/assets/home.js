@@ -21,6 +21,9 @@
     '.ah-bmsg{flex-basis:100%;background:#fff;border:1px solid #E6D7BC;border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.45;color:#4A3B2C;display:flex;flex-direction:column;gap:10px}.ah-bmsg.bad{color:#8A2A14}.ah-bmsg.ok{color:#3F6421;font-weight:800}' +
     '.ah-brow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.ah-brow button{all:unset;cursor:pointer;min-height:42px;padding:0 16px;border-radius:999px;background:#F2B544;color:#182D09;font-weight:900;font-size:12.5px;letter-spacing:.08em}.ah-brow a{color:#3F6421;font-weight:700}' +
     '.ah-sign{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:-6px}.ah-sign button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 20px;border-radius:999px;background:#182D09;color:#F5EEDF;font-weight:800;font-size:14px;box-shadow:0 8px 20px rgba(24,45,9,.2)}.ah-sign button span{font-size:18px}.ah-sign a{color:#3F6421;font-weight:700;font-size:14px}.ah-sign em{flex-basis:100%;font-style:normal;font-size:13px;color:#8A2A14}' +
+    '.ah-wal{display:flex;align-items:center;gap:12px;background:#182D09;color:#F5EEDF;border-radius:20px;padding:14px 16px;text-decoration:none;box-shadow:0 10px 24px rgba(24,45,9,.12)}.ah-wal[hidden]{display:none}' +
+    '.ah-wal span{display:flex;flex-direction:column;flex:1;min-width:0}.ah-wal small{font-size:11.5px;font-weight:800;letter-spacing:.12em;color:#F2B544}.ah-wal b{font:600 26px/1.15 Fraunces,Georgia,serif}' +
+    '.ah-wal em{font-style:normal;font-weight:900;font-size:13px;background:#F2B544;color:#182D09;border-radius:999px;padding:9px 14px;white-space:nowrap}' +
     '.ah-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1.6vw,16px)}' +
     '.ah-st{position:relative;background:#fff;border-radius:20px;padding:14px 14px 16px;box-shadow:0 1px 0 #E6D7BC,0 10px 24px rgba(24,45,9,.06);text-decoration:none;color:inherit;overflow:hidden;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .3s ease}' +
     '.ah-st:active{transform:scale(.97)}.ah-st span{font-size:clamp(12px,1.4vw,14px);color:#6B5A45;font-weight:600}' +
@@ -76,6 +79,7 @@
     '<a class="ah-st" href="rewards.html"><span>TBB Points</span><strong id="ah-pts">0 pts</strong><i class="ah-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="url(#tbbg-pts)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="tbbg-pts" gradientUnits="userSpaceOnUse" x1="3" y1="3" x2="21" y2="21"><stop offset="0" stop-color="#F6DE9A"/><stop offset=".5" stop-color="#E2B654"/><stop offset="1" stop-color="#B8842A"/></linearGradient></defs><ellipse cx="12" cy="12" rx="5.6" ry="8.2" transform="rotate(35 12 12)"/><path d="M9.2 5.6c3.4 2.2 2.1 6.6 0.6 8.4s-1.6 4.2 0.9 5.4"/></svg></i></a>' +
     '<a class="ah-st" href="rewards.html"><span id="ah-tl">Club tier</span><strong id="ah-tier">Join free</strong><i class="ah-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="url(#tbbg-tier)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="tbbg-tier" gradientUnits="userSpaceOnUse" x1="3" y1="3" x2="21" y2="21"><stop offset="0" stop-color="#F6DE9A"/><stop offset=".5" stop-color="#E2B654"/><stop offset="1" stop-color="#B8842A"/></linearGradient></defs><path d="M4 17.5 3 7.5l5 4 4-6 4 6 5-4-1 10z"/><path d="M4.5 20.5h15"/><circle cx="12" cy="13.5" r="1.1"/></svg></i></a>' +
     '<a class="ah-st" href="rewards.html"><span>Rewards (₱)</span><strong id="ah-worth">₱0</strong><i class="ah-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="url(#tbbg-rwd)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="tbbg-rwd" gradientUnits="userSpaceOnUse" x1="3" y1="3" x2="21" y2="21"><stop offset="0" stop-color="#F6DE9A"/><stop offset=".5" stop-color="#E2B654"/><stop offset="1" stop-color="#B8842A"/></linearGradient></defs><rect x="4" y="10.5" width="16" height="10" rx="1.6"/><rect x="3" y="7" width="18" height="3.5" rx="1.2"/><path d="M12 7v13.5"/><path d="M12 7C10.6 4.2 7.4 3.6 7.4 5.6S10.2 7 12 7c1.8 0 4.6-.6 4.6-1.4S13.4 4.2 12 7z"/></svg></i></a></div>' +
+    '<a class="ah-wal" id="ah-wal" href="rewards.html#wallet" hidden aria-label="TBB Wallet"><span><small>TBB WALLET</small><b id="ah-wbal">₱0</b></span><em id="ah-wcta">LOAD</em></a>' +
     '<div class="ah-car"><div class="ah-track" id="ah-track"></div><div class="ah-dots" id="ah-dots"></div></div>' +
     '<div class="ah-ot">' +
     '<button class="ah-o" type="button" data-ot="delivery"><b>Delivery</b><span class="ah-ill">' + ILL.delivery + '</span><small id="ah-dl-note">To your door</small></button>' +
@@ -112,6 +116,19 @@
     var av = document.getElementById('ah-av'); if (first) { av.innerHTML = esc(first.charAt(0).toUpperCase()); }
   }
   window.addEventListener('tbb:member', function (e) { fill(e.detail); });
+  // TBB Wallet balance (store credit): shown once top-ups are open, or whenever there is a balance
+  function wal() {
+    if (!tok() || !window.TBB) return;
+    window.TBB.post('member', { action: 'wallet_status', token: tok() }).then(function (w) {
+      if (!w || w.error) return;
+      var bal = Number(w.balance) || 0, el = document.getElementById('ah-wal');
+      el.hidden = !(w.enabled || bal > 0);
+      document.getElementById('ah-wbal').textContent = peso(bal);
+      document.getElementById('ah-wcta').textContent = w.enabled && w.verified ? (bal > 0 ? 'LOAD · PAY' : 'LOAD NOW') : 'USE IT';
+    }).catch(function () {});
+  }
+  wal();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) wal(); });
   // guests: greet by the name saved at their last order
   if (!tok()) { try { var saved = JSON.parse(localStorage.getItem('tbb_me') || '{}').name; if (saved) document.getElementById('ah-hi').firstChild.nodeValue = greet() + ', ' + String(saved).split(' ')[0] + '! '; } catch (e) {} }
 

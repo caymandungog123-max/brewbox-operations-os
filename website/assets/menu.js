@@ -585,12 +585,16 @@
       var inp = row.querySelector('input'); inp.disabled = bal < tot;
       $('pay-wallet-sub').textContent = bal >= tot ? 'Balance ' + peso(bal) + ' · pay instantly' : 'Balance ' + peso(bal) + ' — not enough for ' + peso(tot) + ' (top up in Rewards)';
       if (inp.disabled && inp.checked) inp.checked = false;
+      showQr();
     }).catch(function () { row.hidden = true; });
   }
   function showQr() {
     drawCash();
     var el = document.querySelector('input[name="pay"]:checked'), v = el && el.value;
     $('qr-box').hidden = v !== 'qr';
+    var wt = drawCart().total + fee() + cfee(), needPin = v === 'wallet' && !!WAL && wt > Number(WAL.pin_over == null ? 500 : WAL.pin_over);
+    $('wallet-pin-wrap').hidden = !needPin;
+    if (needPin) { $('wallet-pin-why').textContent = 'Orders over ' + peso(WAL.pin_over) + ' need your 4-digit PIN.'; $('wallet-pin-set').hidden = !!WAL.pin_set; $('wallet-pin').hidden = !WAL.pin_set; }
     $('pay-terms-row').hidden = !(v === 'online' || v === 'gcash' || v === 'qr' || v === 'hitpay' || (otype === 'delivery' && !BATCH));
     if (S.accept_online || TEST) $('pay-online-note').hidden = v !== 'online';
     var tot = drawCart().total + fee() + cfee(), btn = $('co-submit');
@@ -657,6 +661,9 @@
     if (payEl && payEl.value === 'cash' && otype !== 'dine_in' && cashFor && cashFor < drawCart().total + fee() + cfee()) { err('payment', 'The cash you’ll pay with is less than your total.'); ok = false; }
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
     if (payEl && payEl.value === 'qr') { var rOk = !!qrShot; err('pay_ref', rOk ? '' : 'Upload the screenshot of your Maya / InstaPay receipt so our team can check your payment.'); if (!rOk) { ok = false; $('qr-shot-btn').scrollIntoView({ behavior: 'smooth', block: 'center' }); } } else err('pay_ref', ''); /* the receipt screenshot is required; the reference number is read from it */
+    var wpin = $('wallet-pin').value.trim(), wNeed = payEl && payEl.value === 'wallet' && !$('wallet-pin-wrap').hidden;
+    if (wNeed && !(WAL && WAL.pin_set)) { err('wallet_pin', 'Set your wallet PIN in Rewards first.'); ok = false; }
+    else if (wNeed && !/^\d{4}$/.test(wpin)) { err('wallet_pin', 'Enter your 4-digit wallet PIN.'); ok = false; } else err('wallet_pin', '');
     var needTerms = payEl && (payEl.value === 'online' || payEl.value === 'gcash' || payEl.value === 'qr' || payEl.value === 'hitpay');
     if (needTerms && !$('co-terms').checked) { err('pay_terms', 'Tick “I agree” to pay this way.'); ok = false; } else if (otype !== 'delivery' || $('co-terms').checked) err('pay_terms', '');
     if (!ok) { firstErr(); return; }
@@ -669,7 +676,7 @@
       batch_of: BATCH ? BATCH.from : undefined, batch_token: BATCH ? BATCH.token : undefined,
       delivery_address: otype === 'delivery' ? addr : undefined, delivery_landmark: otype === 'delivery' ? lm : undefined, zone: otype === 'delivery' && zoneSel() ? zoneSel().id : undefined, delivery_fee: otype === 'delivery' ? fee() : undefined, drop: otype === 'delivery' && pin ? pin : undefined,
       container_fee: cfee(), delivery_consent: otype === 'delivery' && $('dc-terms').checked ? DTERMS : undefined, share_location: otype === 'delivery' && $('dc-loc').checked, cust_loc: otype === 'delivery' && $('dc-loc').checked ? custLoc : undefined,
-      payment: payEl.value, pay_ref: payEl.value === 'qr' && payRef ? payRef : undefined, pay_proof: payEl.value === 'qr' && qrShot ? qrShot : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, bean: c.bean, coffee: c.coffee, qty: c.qty }; }), cash_tendered: payEl.value === 'cash' && cashFor ? cashFor : undefined
+      payment: payEl.value, pay_ref: payEl.value === 'qr' && payRef ? payRef : undefined, pay_proof: payEl.value === 'qr' && qrShot ? qrShot : undefined, pay_terms: needTerms ? PAY_TERMS : undefined, wallet_pin: wNeed ? wpin : undefined, test: TEST, member: window.TBBClub ? window.TBBClub.token() : null, items: cart.map(function (c) { return { id: c.id, size: c.size, flavor: c.flavor, bean: c.bean, coffee: c.coffee, qty: c.qty }; }), cash_tendered: payEl.value === 'cash' && cashFor ? cashFor : undefined
     }).then(function (r) {
       if (r.redirectUrl || r.next) {
         try { localStorage.setItem('tbb_last_order', JSON.stringify({ ref: r.ref, token: r.token })); } catch (e) {}
@@ -683,6 +690,7 @@
       }
       if (r.need_account) { ACCT = null; gateFor = ''; loadAcct(); $('acct-gate').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
       if (r.batch_closed) { BATCH = null; batchUi(); }
+      if (r.need_wallet_pin) { $('wallet-pin').value = ''; err('wallet_pin', r.error); if (r.need_wallet_pin === 'set' && WAL) WAL.pin_set = false; showQr(); }
       if (r.fields) { Object.keys(r.fields).forEach(function (k) { err(k, r.fields[k]); }); if (r.fields.delivery_zone) { drawZones(); autoZone(); } firstErr(); }
       $('co-error').textContent = r.error || 'Something went wrong. Please try again.'; $('co-error').hidden = false;
       if (r._status === 409) refresh();

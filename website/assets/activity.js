@@ -5,7 +5,7 @@
   'use strict';
   var A = null, sb = null, rows = [], people = [], page = 0, PAGE = 150, more = false, busy = false, open = {};
   var TZ = 'Asia/Manila';
-  var AREAS = ['Orders', 'Deliveries', 'Customers & points', 'Catering', 'CRM & texts', 'Promos & rewards', 'Help requests', 'Menu & prices', 'Store settings', 'Payments', 'Team', 'Purchasing', 'Sign-in'];
+  var AREAS = ['Orders', 'Deliveries', 'Customers & points', 'Catering', 'CRM & texts', 'Promos & rewards', 'Help requests', 'Menu & prices', 'Store settings', 'Payments', 'TBB Wallet', 'Team', 'Purchasing', 'Sign-in'];
   var VERB = { added: 'added', edited: 'edited', deleted: 'deleted', signed_in: 'signed in' };
   var TONE = { added: 'ok', edited: 'wait', deleted: 'bad', signed_in: '' };
   var ROLE = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', marketing: 'Marketing', custom: 'Staff', rider: 'Rider', purchaser: 'Purchaser' };

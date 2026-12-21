@@ -59,7 +59,7 @@ export async function settleTopup(db: Db, ps: { hitpay_env: string; hitpay_api_k
   const good = pays.filter((p) => String(p.status || "").toLowerCase() === "succeeded");
   const paid = Math.round(good.reduce((t, p) => t + (Number(p.amount) || 0), 0));
   const st = String(pr.status || "").toLowerCase();
-  if (st === "completed" && good.length && paid >= tp.amount) {
+  if (st === "completed" && good.length) { // the database credits only an exact amount; any other amount is held for the Owner
     const t = String(good[good.length - 1].payment_type || "").toLowerCase();
     await wapi(db, { action: "topup_paid", ref: tp.ref, amount: paid, paid_with: /qr/.test(t) ? "qrph" : /card/.test(t) ? "card" : t.slice(0, 20) || "hitpay" });
   } else if (st === "expired" || st === "failed") await wapi(db, { action: "topup_failed", ref: tp.ref, status: st });
@@ -177,10 +177,24 @@ export async function handle(req: Request, db: Db): Promise<Response> {
   }
 
   /* ----- TBB Wallet: store credit topped up through HitPay (GCash, Maya, bank apps via QRPH, online banking) ----- */
-  if (a === "wallet_status" || a === "wallet_topup" || a === "wallet_check") {
+  if (a === "wallet_status" || a === "wallet_topup" || a === "wallet_check" || a === "wallet_pin" || a === "wallet_request") {
     if (!token) return reply(req, { error: "not_found" });
     const dbx = db as any;
     if (a === "wallet_status") return reply(req, await wapi(db, { action: "status", token }));
+    if (a === "wallet_pin") { // set or change the 4-digit wallet PIN (changing needs the current one)
+      const pin = clean(b.pin, 4), current = clean(b.current, 4);
+      if (!/^\d{4}$/.test(pin)) return json(req, { error: "Your PIN is 4 numbers." }, 422);
+      const r = await wapi(db, { action: "pin_set", token, pin, current });
+      if (r.error === "weak_pin") return json(req, { error: "Pick a PIN that’s harder to guess (not 1234, 0000 or the same number four times)." }, 422);
+      if (r.error === "bad_pin") return json(req, { error: `Your current PIN is wrong. ${r.left} ${r.left === 1 ? "try" : "tries"} left.` }, 422);
+      if (r.error === "pin_locked") return json(req, { error: "Too many wrong PINs. Try again in 30 minutes, or ask our counter to reset it." }, 423);
+      return reply(req, r);
+    }
+    if (a === "wallet_request") { // ask about the balance (cash-out or a question): the Owner answers personally
+      const r = await wapi(db, { action: "request", token, kind: b.kind === "question" ? "question" : "cash_out", note: clean(b.note, 500) });
+      if (r.error === "already_open") return json(req, { error: "We already have your request. The owner will get back to you." }, 409);
+      return reply(req, r);
+    }
     const { data: ps } = await dbx.from("payment_settings").select("hitpay_env, hitpay_api_key").eq("id", 1).single();
     const { data: st } = await dbx.from("store_settings").select("accept_hitpay, maintenance").eq("id", 1).single();
     if (a === "wallet_topup") {
@@ -188,7 +202,20 @@ export async function handle(req: Request, db: Db): Promise<Response> {
       if (st?.maintenance) return json(req, { error: "We’re improving our app — please top up in a few minutes." }, 409);
       const amount = Number(b.amount);
       const t = await wapi(db, { action: "topup_new", token, amount, test: ps.hitpay_env !== "production" });
-      if (t.error) return json(req, { error: t.error === "too_many" ? "Too many top-ups in an hour. Please try again later." : "Choose ₱500, ₱1,000 or ₱2,000." }, t.error === "too_many" ? 429 : 422);
+      if (t.error) {
+        const pe = (n: unknown) => "₱" + Number(n || 0).toLocaleString("en-PH");
+        const m: Record<string, [string, number]> = {
+          off: ["Wallet top-ups aren’t open yet.", 409],
+          not_verified: ["Verify your mobile number first, then top up.", 403],
+          too_many: ["Too many top-ups in an hour. Please try again later.", 429],
+          over_max: [`Your wallet can hold up to ${pe(t.max)}. You have ${pe(t.balance)} now.`, 422],
+          over_daily: [`You can load up to ${pe(t.max)} a day. ${pe(t.left)} left today.`, 422],
+          over_first_day: [`New accounts can load up to ${pe(t.max)} in the first 24 hours. ${pe(t.left)} left.`, 422],
+          bad_amount: ["Choose one of the top-up amounts shown.", 422],
+        };
+        const [msg, code] = m[t.error] || ["We couldn’t start the top-up.", 422];
+        return json(req, { error: msg, code: t.error }, code);
+      }
       const f = new URLSearchParams();
       f.set("amount", Number(t.amount).toFixed(2)); f.set("currency", "PHP"); f.set("reference_number", t.ref);
       f.set("purpose", `TBB Wallet top-up ${t.ref}`); f.set("name", String(t.name || "").slice(0, 60));
