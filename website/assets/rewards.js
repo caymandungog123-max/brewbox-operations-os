@@ -166,6 +166,7 @@
     $('rw-w-cur-l').hidden = !w.pin_set;
     $('rw-w-pin-why').textContent = 'Orders over ' + peso(w.pin_over) + ' ask for this 4-digit PIN, so nobody else can spend your balance.';
     if (!w.pin_set && Number(w.balance) > 0) $('rw-w-pin').open = true;
+    if (location.hash === '#wallet' && !wDraw.jumped) { wDraw.jumped = true; setTimeout(function () { $('rw-wal').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150); }
     $('rw-w-ask-send').disabled = !!w.open_request; if (w.open_request) $('rw-w-ask-send').textContent = 'The owner has your message';
     $('rw-w-list').innerHTML = (w.history || []).length ? w.history.map(function (h) { return '<li><span>' + esc(KINDN[h.kind] || h.kind) + ' · ' + new Date(h.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + '</span><b class="' + (h.amount >= 0 ? 'plus' : 'minus') + '">' + (h.amount >= 0 ? '+' : '−') + peso(Math.abs(h.amount)) + '</b></li>'; }).join('') : '<li><span>No wallet activity yet.</span></li>';
   }
