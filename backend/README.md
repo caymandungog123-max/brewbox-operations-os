@@ -32,3 +32,12 @@ grants; guard triggers block update/delete/truncate for everyone. Secret columns
 (`admin-api`, `crm`, `campaigns`, `rider-api`) send `x-tbb-actor` so their changes are credited to that person; the header is only trusted
 from the service role. Customer and system changes are not logged. Back office: Activity log tab (`website/assets/activity.js`).
 Tests: `test/run_activity.sh` (22 checks).
+
+## Reports, order slips and voids (migration `20261221_reports_receipts_void.sql`)
+`orders.voided_at / voided_by / voided_by_name / void_reason`: a void marks the record and takes it out of sales; it never refunds money.
+Trigger `a0_void_guard` lets only the Owner or staff with the new `void` area void or un-void, needs a reason, stamps who and when, and locks a
+voided order for everyone else (server functions and payment callbacks still pass). Voids show in the Activity log through the existing trigger.
+`receipt_settings` (one row): business name, address, TIN, VAT status, slip title and note, footer, paper width, logo; Owner edits, order staff read.
+Back office: Reports & printing tab (`website/assets/reports.js`), printing in `website/assets/btprint.js` (Bluetooth LE ESC/POS in Chrome/Edge,
+RawBT app on Android, or the print dialog). Admin-api: `void` added to the allowed team areas.
+Tests: `test/run_void.sh` (10 checks), `node test/reports_jsdom.js ..` (17 checks).
