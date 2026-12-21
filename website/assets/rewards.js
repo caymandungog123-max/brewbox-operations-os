@@ -199,7 +199,7 @@
       $('rw-w-ask-note').value = ''; $('rw-w-ask').open = false; wMsg('✓ Sent. The owner will get back to you.'); wLoad();
     }).catch(function () { btn.disabled = false; wMsg('No connection. Please try again.', true); });
   });
-  // back from HitPay: confirm with the server (which asks HitPay) until the top-up lands
+  // back from the payment page: confirm with the server (which asks Maya) until the top-up lands
   (function () {
     var m = /[?&]topup=([A-Z0-9-]{6,30})/.exec(location.search); if (!m || !tok()) return;
     try { history.replaceState(null, '', location.pathname); } catch (e) {}

@@ -1,6 +1,7 @@
 import { json, siteFor } from "./shared.ts";
 import { emailTeam } from "./notify.ts";
 import { openCateringPay, settleCateringPay, isCateringRef } from "./catpay.ts";
+import { openMayaTopup, settleMayaTopup } from "./mayatopup.ts";
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
 } from "npm:@simplewebauthn/server@13.3.3";
@@ -176,7 +177,7 @@ export async function handle(req: Request, db: Db): Promise<Response> {
     return done(c.id);
   }
 
-  /* ----- TBB Wallet: store credit topped up through HitPay (GCash, Maya, bank apps via QRPH, online banking) ----- */
+  /* ----- TBB Wallet: store credit topped up through Maya Checkout (GCash, Maya, bank apps via QR Ph, cards) ----- */
   if (a === "wallet_status" || a === "wallet_topup" || a === "wallet_check" || a === "wallet_pin" || a === "wallet_request") {
     if (!token) return reply(req, { error: "not_found" });
     const dbx = db as any;
@@ -195,13 +196,15 @@ export async function handle(req: Request, db: Db): Promise<Response> {
       if (r.error === "already_open") return json(req, { error: "We already have your request. The owner will get back to you." }, 409);
       return reply(req, r);
     }
-    const { data: ps } = await dbx.from("payment_settings").select("hitpay_env, hitpay_api_key").eq("id", 1).single();
-    const { data: st } = await dbx.from("store_settings").select("accept_hitpay, maintenance").eq("id", 1).single();
+    // Top-ups go through Maya Checkout (QR Ph: GCash, Maya, any bank app; cards). HitPay stays off; its older top-ups still settle the old way.
+    const { data: ps } = await dbx.from("payment_settings").select("env, public_key, secret_key, hitpay_env, hitpay_api_key").eq("id", 1).single();
+    const { data: st } = await dbx.from("store_settings").select("maintenance").eq("id", 1).single();
     if (a === "wallet_topup") {
-      if (!ps?.hitpay_api_key || !st?.accept_hitpay) return json(req, { error: "Top-ups open as soon as our online payment is switched on." }, 409);
+      // live Maya keys only: a sandbox "payment" would add real store credit that can buy real food
+      if (!ps?.public_key || !ps?.secret_key || ps.env !== "production") return json(req, { error: "Top-ups open as soon as our online payment is switched on." }, 409);
       if (st?.maintenance) return json(req, { error: "We’re improving our app — please top up in a few minutes." }, 409);
       const amount = Number(b.amount);
-      const t = await wapi(db, { action: "topup_new", token, amount, test: ps.hitpay_env !== "production" });
+      const t = await wapi(db, { action: "topup_new", token, amount, test: false });
       if (t.error) {
         const pe = (n: unknown) => "₱" + Number(n || 0).toLocaleString("en-PH");
         const m: Record<string, [string, number]> = {
@@ -216,21 +219,20 @@ export async function handle(req: Request, db: Db): Promise<Response> {
         const [msg, code] = m[t.error] || ["We couldn’t start the top-up.", 422];
         return json(req, { error: msg, code: t.error }, code);
       }
-      const f = new URLSearchParams();
-      f.set("amount", Number(t.amount).toFixed(2)); f.set("currency", "PHP"); f.set("reference_number", t.ref);
-      f.set("purpose", `TBB Wallet top-up ${t.ref}`); f.set("name", String(t.name || "").slice(0, 60));
-      f.set("redirect_url", `${siteFor(req)}/rewards.html?topup=${encodeURIComponent(t.ref)}`); f.set("allow_repeated_payments", "false");
-      const r = await fetch(hpBase(ps.hitpay_env) + "/payment-requests", { method: "POST", headers: hpH(ps.hitpay_api_key, true), body: f.toString() });
-      const out = await r.json().catch(() => ({}));
-      if (!r.ok || !out.url) { console.error("hitpay topup", r.status, JSON.stringify(out).slice(0, 300)); return json(req, { error: "We couldn’t open the payment page. Please try again." }, 502); }
-      await wapi(db, { action: "topup_link", id: t.id, request_id: String(out.id) });
-      return json(req, { url: out.url, ref: t.ref });
+      try {
+        const co = await openMayaTopup(db, ps, siteFor(req), { id: t.id, ref: t.ref, amount: t.amount, name: t.name });
+        return json(req, { url: co.url, ref: t.ref });
+      } catch (e) {
+        await wapi(db, { action: "topup_failed", ref: t.ref, status: "failed" }).catch(() => null);
+        return json(req, { error: (e as Error).message }, 502);
+      }
     }
-    // wallet_check: coming back from HitPay — ask HitPay itself before adding anything
+    // wallet_check: coming back from the payment page — ask Maya (or HitPay, for older top-ups) itself before adding anything
     const ref = clean(b.ref, 30);
-    const { data: tp } = await dbx.from("wallet_topups").select("ref, amount, status, hitpay_request_id, customer_id").eq("ref", ref).maybeSingle();
+    const { data: tp } = await dbx.from("wallet_topups").select("ref, amount, status, gateway, hitpay_request_id, customer_id").eq("ref", ref).maybeSingle();
     if (!tp) return reply(req, { error: "not_found" });
-    if (tp.status === "pending" && tp.hitpay_request_id && ps?.hitpay_api_key) await settleTopup(db, ps, tp);
+    if (tp.status === "pending" && tp.gateway === "maya" && ps?.secret_key) await settleMayaTopup(db, ps, tp.ref);
+    else if (tp.status === "pending" && tp.hitpay_request_id && ps?.hitpay_api_key) await settleTopup(db, ps, tp);
     const { data: again } = await dbx.from("wallet_topups").select("status, amount").eq("ref", ref).single();
     return json(req, { status: again.status, amount: again.amount, wallet: await wapi(db, { action: "status", token }) });
   }

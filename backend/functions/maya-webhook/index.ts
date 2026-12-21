@@ -1,4 +1,5 @@
-import { admin, syncOrder } from "./shared.ts";
+import { admin, syncOrder, paySettings } from "./shared.ts";
+import { isTopupRef, settleMayaTopup } from "./mayatopup.ts";
 // Maya calls this after a payment changes. We never trust the payload:
 // we re-check the payment with Maya using the secret key before marking an order paid.
 Deno.serve(async (req) => {
@@ -12,7 +13,9 @@ Deno.serve(async (req) => {
   if (rrn) {
     // respond fast; finish the check in the background
     // @ts-ignore EdgeRuntime is provided by Supabase
-    EdgeRuntime.waitUntil(syncOrder(db, rrn).catch((e) => console.error("sync", e)));
+    EdgeRuntime.waitUntil((isTopupRef(rrn) // a TBB Wallet top-up: ask Maya, then the database adds it only for the exact amount
+      ? paySettings(db).then((ps) => settleMayaTopup(db, ps, rrn))
+      : syncOrder(db, rrn)).catch((e) => console.error("sync", e)));
   }
   return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
 });

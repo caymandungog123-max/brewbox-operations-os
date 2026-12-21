@@ -1,5 +1,6 @@
 import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup, hitpayBase, hitpayGet, hitpayPaid } from "./shared.ts";
 import { pushOrder, pushRider, emailTeam, metres } from "./notify.ts";
+import { mayaLookup, settleMayaTopup } from "./mayatopup.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
 const HWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/hitpay-webhook";
@@ -383,11 +384,17 @@ Deno.serve(async (req) => {
         try { return json(req, await W({ action: "settings", set })); }
         catch { return json(req, { error: "Check the numbers: top-ups ₱100 to ₱50,000 (up to 8), balance cap ₱500 to ₱100,000, daily and first-day limits at least ₱300." }, 422); }
       }
-      if (b.action === "wallet_settle") { // a top-up HitPay shows paid that never reached the wallet (missed webhook): ask HitPay again, then the usual rules apply
+      if (b.action === "wallet_settle") { // a top-up the provider shows paid that never reached the wallet (missed webhook): ask again, then the usual rules apply
         const ref = String(b.ref || "").slice(0, 30);
-        const { data: tp } = await db.from("wallet_topups").select("ref, amount, status, hitpay_request_id").eq("ref", ref).maybeSingle();
-        if (!tp || tp.status !== "pending" || !tp.hitpay_request_id) return json(req, { error: "That top-up isn’t waiting." }, 409);
+        const { data: tp } = await db.from("wallet_topups").select("ref, amount, status, gateway, hitpay_request_id").eq("ref", ref).maybeSingle();
+        if (!tp || tp.status !== "pending") return json(req, { error: "That top-up isn’t waiting." }, 409);
         const ps = await paySettings(db);
+        if (tp.gateway === "maya") {
+          const m = await mayaLookup(ps, tp.ref);
+          if (m.status !== "paid") return json(req, { error: "Maya doesn’t show this top-up as paid." }, 409);
+          return json(req, await settleMayaTopup(db, ps, tp.ref));
+        }
+        if (!tp.hitpay_request_id) return json(req, { error: "That top-up isn’t waiting." }, 409);
         const pr = await hitpayGet(ps, tp.hitpay_request_id);
         if (!pr || String(pr.reference_number) !== tp.ref) return json(req, { error: "HitPay didn’t confirm this top-up." }, 409);
         const ok = hitpayPaid(pr);
@@ -397,24 +404,28 @@ Deno.serve(async (req) => {
         if (error) throw new Error(error.message);
         return json(req, data);
       }
-      if (b.action === "wallet_check_hitpay") { // read-only: compare each top-up in the range with HitPay's own record. Moves no money.
+      if (b.action === "wallet_check_hitpay" || b.action === "wallet_check_gateway") { // read-only: compare each top-up in the range with Maya's (or HitPay's) own record. Moves no money.
         const from = new Date(String(b.from || "")), to = new Date(String(b.to || ""));
         if (isNaN(+from) || isNaN(+to) || to <= from || +to - +from > 32 * 864e5) return json(req, { error: "Pick a date range of up to a month." }, 422);
         const ps = await paySettings(db);
-        if (!ps.hitpay_api_key) return json(req, { error: "Add your HitPay key in Payments first." }, 409);
+        if (!ps.secret_key && !ps.hitpay_api_key) return json(req, { error: "Add your Maya keys in Payments first." }, 409);
         const { topups } = await W({ action: "topups", from: from.toISOString(), to: to.toISOString() });
         const rows: Record<string, unknown>[] = [];
         for (const t of (topups || []).slice(0, 300)) {
-          let hp: { status: string; amount?: number } | null = null;
-          if (t.hitpay_request_id) {
+          const gwName = t.gateway === "maya" ? "Maya" : "HitPay";
+          let hp: { name: string; status: string; amount?: number } | null = null;
+          if (t.gateway === "maya" && ps.secret_key) {
+            const m = await mayaLookup(ps, t.ref);
+            if (m.status !== "unknown") hp = { name: "Maya", status: m.status, amount: m.amount };
+          } else if (t.hitpay_request_id && ps.hitpay_api_key) {
             const pr = await hitpayGet(ps, t.hitpay_request_id);
-            if (pr && String(pr.reference_number) === t.ref) { const ok = hitpayPaid(pr); hp = { status: ok.paid ? "paid" : String(pr.status || "").toLowerCase(), amount: ok.amount }; }
+            if (pr && String(pr.reference_number) === t.ref) { const ok = hitpayPaid(pr); hp = { name: "HitPay", status: ok.paid ? "paid" : String(pr.status || "").toLowerCase(), amount: ok.amount }; }
           }
           const hpPaid = hp?.status === "paid";
-          const problem = t.credited && !hpPaid ? "Added to the wallet but HitPay doesn’t show it paid"
-            : hpPaid && !t.credited && t.status !== "rejected" ? (t.status === "held" ? "Held for you: amount differs" : "Paid at HitPay but not added yet")
+          const problem = t.credited && !hpPaid ? `Added to the wallet but ${gwName} doesn’t show it paid`
+            : hpPaid && !t.credited && t.status !== "rejected" ? (t.status === "held" ? "Held for you: amount differs" : `Paid at ${gwName} but not added yet`)
             : t.credited && hpPaid && hp?.amount !== t.amount && hp?.amount !== t.paid_amount ? "Amounts differ" : null;
-          rows.push({ ref: t.ref, customer: t.customer, created_at: t.created_at, amount: t.amount, status: t.status, credited: t.credited, hitpay: hp, problem, is_test: t.is_test });
+          rows.push({ ref: t.ref, customer: t.customer, created_at: t.created_at, amount: t.amount, status: t.status, credited: t.credited, gateway: gwName, hitpay: hp, problem, is_test: t.is_test });
         }
         return json(req, { rows, checked: rows.length, problems: rows.filter((r) => r.problem).length, more: (topups || []).length > 300 });
       }
