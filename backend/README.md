@@ -32,3 +32,6 @@ grants; guard triggers block update/delete/truncate for everyone. Secret columns
 (`admin-api`, `crm`, `campaigns`, `rider-api`) send `x-tbb-actor` so their changes are credited to that person; the header is only trusted
 from the service role. Customer and system changes are not logged. Back office: Activity log tab (`website/assets/activity.js`).
 Tests: `test/run_activity.sh` (22 checks).
+
+## TBB Wallet (migrations `20261215_tbb_wallet.sql` + `20261221_wallet_phase1.sql`, not yet live)
+Closed-loop store credit loaded through HitPay, spent on app orders. Rules, limits and the going-live steps are in `WALLET.md`. Tests: `test/run_wallet.sh` (54 checks).

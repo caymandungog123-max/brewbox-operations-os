@@ -208,10 +208,24 @@ Deno.serve(async (req) => {
     }
     if (b.container_fee != null && Number(b.container_fee) !== container_fee) return json(req, { error: `Containers for take-out/delivery now come to ₱${container_fee}. Please check your total and place the order again.` }, 409);
     const total = subtotal + delivery_fee + container_fee;
+    let walletPinOk = false;
     if (payment === "wallet") { // the balance must cover the whole order
       const { data: w } = await db.rpc("wallet_api", { p: { action: "status", token: String(b.member) } });
       if (!w || w.error) return json(req, { error: "Sign in to pay with your TBB Wallet.", fields: { payment: "Sign in to use your wallet." } }, 401);
       if (Number(w.balance) < total) return json(req, { error: `Your TBB Wallet has ₱${w.balance}. Top up or choose another way to pay.`, fields: { payment: `Wallet balance ₱${w.balance} — not enough for ₱${total}.` } }, 422);
+      // orders over the PIN amount (₱500) need the customer's 4-digit wallet PIN, checked before the order is saved
+      if (total > Number(w.pin_over ?? 500)) {
+        const pin = String(b.wallet_pin || "");
+        if (!w.pin_set) return json(req, { error: "Set your 4-digit wallet PIN in Rewards first. Orders over ₱" + (w.pin_over ?? 500) + " need it.", need_wallet_pin: "set", fields: { payment: "Set your wallet PIN in Rewards." } }, 422);
+        if (!/^\d{4}$/.test(pin)) return json(req, { error: "Enter your 4-digit wallet PIN.", need_wallet_pin: "enter", fields: { payment: "Enter your wallet PIN." } }, 422);
+        const { data: pv } = await db.rpc("wallet_api", { p: { action: "pin_verify", token: String(b.member), pin } });
+        if (!pv || pv.error) {
+          const msg = pv?.error === "pin_locked" ? "Too many wrong PINs. Your wallet is locked for 30 minutes. Choose another way to pay, or ask our counter to reset your PIN."
+            : pv?.error === "bad_pin" ? `That PIN is wrong. ${pv.left} ${pv.left === 1 ? "try" : "tries"} left before your wallet locks for 30 minutes.` : "We couldn’t check your PIN. Please try again.";
+          return json(req, { error: msg, need_wallet_pin: "enter", fields: { payment: msg } }, pv?.error === "pin_locked" ? 423 : 422);
+        }
+        walletPinOk = true;
+      }
     }
     // cash: the bill the customer will hand over, so the team (or rider) brings the right change
     const ct = Math.round(Number(b.cash_tendered));
@@ -270,7 +284,7 @@ Deno.serve(async (req) => {
       else console.error("receipt upload", up.error.message);
     }
     if (payment === "wallet") {
-      const { data: wp } = await db.rpc("wallet_api", { p: { action: "pay", token: String(b.member), order_id: order.id } });
+      const { data: wp } = await db.rpc("wallet_api", { p: { action: "pay", token: String(b.member), order_id: order.id, pin_checked: walletPinOk } });
       if (!wp || wp.error) {
         await db.from("orders").update({ status: "cancelled", payment_status: "failed", maya_error: "Wallet balance not enough" }).eq("id", order.id);
         return json(req, { error: "Your TBB Wallet balance changed. Please top up or choose another way to pay." }, 409);

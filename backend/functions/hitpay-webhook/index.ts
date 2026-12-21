@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
       const pr = await hitpayGet(ps, tp.hitpay_request_id);
       if (pr && String(pr.reference_number) === tp.ref) {
         const ok = hitpayPaid(pr), st = String(pr.status || "").toLowerCase();
-        if (ok.paid && (ok.amount ?? 0) >= tp.amount) {
+        if (ok.paid) { // the database credits only the exact amount asked; any other amount is held for the Owner
           const t = String(ok.pay?.payment_type || "").toLowerCase();
           await db.rpc("wallet_api", { p: { action: "topup_paid", ref: tp.ref, amount: ok.amount, paid_with: /qr/.test(t) ? "qrph" : /card/.test(t) ? "card" : t.slice(0, 20) || "hitpay" } });
         } else if (st === "expired" || st === "failed") await db.rpc("wallet_api", { p: { action: "topup_failed", ref: tp.ref, status: st } });

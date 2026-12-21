@@ -1,4 +1,4 @@
-import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup, hitpayBase } from "./shared.ts";
+import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup, hitpayBase, hitpayGet, hitpayPaid } from "./shared.ts";
 import { pushOrder, pushRider, emailTeam, metres } from "./notify.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
@@ -329,6 +329,96 @@ Deno.serve(async (req) => {
       const { data: p2 } = await db.from("payment_settings").select("semaphore_api_key, semaphore_sender").eq("id", 1).single();
       const { data: s2 } = await db.from("store_settings").select("require_account, require_email_verified").eq("id", 1).single();
       return json(req, { has_key: !!p2?.semaphore_api_key, key_masked: p2?.semaphore_api_key ? mask(p2.semaphore_api_key) : null, sender: p2?.semaphore_sender || null, require: !!s2?.require_account, require_email: !!s2?.require_email_verified });
+    }
+
+    /* ---------- TBB Wallet: Owner and staff with "Customers & points" can look; only the Owner changes anything ---------- */
+    if (String(b.action || "").startsWith("wallet_")) {
+      const canSee = isOwner || (Array.isArray(meRow.perms) && meRow.perms.includes("customers"));
+      if (!canSee) return json(req, { error: "You don’t have access to the TBB Wallet." }, 403);
+      const W = async (p: Record<string, unknown>) => {
+        const { data, error } = await db.rpc("wallet_admin", { p: { ...p, by: u.user.id } });
+        if (error) throw new Error(error.message);
+        return data as Record<string, any>;
+      };
+      const uuidOk = (x: unknown) => /^[0-9a-f-]{36}$/i.test(String(x || ""));
+      if (b.action === "wallet_overview") {
+        const from = b.from ? new Date(String(b.from)) : null, to = b.to ? new Date(String(b.to)) : null;
+        if ((from && isNaN(+from)) || (to && isNaN(+to))) return json(req, { error: "Pick a valid date range." }, 422);
+        return json(req, { ...(await W({ action: "overview", from: from?.toISOString(), to: to?.toISOString() })), owner: isOwner });
+      }
+      if (b.action === "wallet_ledger") {
+        return json(req, await W({ action: "ledger", customer_id: uuidOk(b.customer_id) ? b.customer_id : undefined,
+          q: String(b.q || "").replace(/[%_\\]/g, " ").trim().slice(0, 40) || undefined, limit: Math.min(Number(b.limit) || 200, 1000) }));
+      }
+      if (!isOwner) return json(req, { error: "Only the owner can change the TBB Wallet." }, 403);
+      if (b.action === "wallet_adjust") {
+        if (!uuidOk(b.customer_id)) return json(req, { error: "Pick a customer." }, 422);
+        const r = await W({ action: "adjust", customer_id: b.customer_id, amount: Math.round(Number(b.amount)), reason: String(b.reason || "").slice(0, 200) });
+        if (r.error === "need_reason") return json(req, { error: "Write the reason (at least 5 letters). It stays on the customer’s wallet history." }, 422);
+        if (r.error === "insufficient") return json(req, { error: `That would take the balance below ₱0. The balance is ₱${r.balance}.` }, 422);
+        if (r.error) return json(req, { error: "Enter an amount between −₱50,000 and ₱50,000 (not ₱0)." }, 422);
+        return json(req, r);
+      }
+      if (b.action === "wallet_review") { // a top-up HitPay paid with a different amount: add what HitPay received, or reject (money is then yours to sort out in HitPay)
+        if (!uuidOk(b.id) || !["credit", "reject"].includes(String(b.decision))) return json(req, { error: "Pick add or reject." }, 422);
+        const r = await W({ action: "review_topup", id: b.id, decision: b.decision, note: String(b.note || "").slice(0, 300) });
+        if (r.error === "not_held") return json(req, { error: "That top-up was already decided." }, 409);
+        return json(req, r);
+      }
+      if (b.action === "wallet_answer") {
+        if (!uuidOk(b.id)) return json(req, { error: "Pick a request." }, 422);
+        return json(req, await W({ action: "answer_request", id: b.id, note: String(b.note || "").slice(0, 500) }));
+      }
+      if (b.action === "wallet_pin_reset") {
+        if (!uuidOk(b.customer_id)) return json(req, { error: "Pick a customer." }, 422);
+        return json(req, await W({ action: "pin_reset", customer_id: b.customer_id }));
+      }
+      if (b.action === "wallet_settings") {
+        const set: Record<string, unknown> = {};
+        if (typeof b.set?.enabled === "boolean") set.enabled = b.set.enabled;
+        if (Array.isArray(b.set?.amounts)) set.amounts = [...new Set(b.set.amounts.map((x: unknown) => Math.round(Number(x))).filter((x: number) => Number.isFinite(x)))];
+        for (const k of ["max_balance", "daily_load", "first_day_load", "pin_over", "alert_topups", "alert_minutes", "alert_spend_day"]) {
+          if (b.set?.[k] !== undefined && b.set?.[k] !== "") set[k] = Math.round(Number(b.set[k]));
+        }
+        try { return json(req, await W({ action: "settings", set })); }
+        catch { return json(req, { error: "Check the numbers: top-ups ₱100 to ₱50,000 (up to 8), balance cap ₱500 to ₱100,000, daily and first-day limits at least ₱300." }, 422); }
+      }
+      if (b.action === "wallet_settle") { // a top-up HitPay shows paid that never reached the wallet (missed webhook): ask HitPay again, then the usual rules apply
+        const ref = String(b.ref || "").slice(0, 30);
+        const { data: tp } = await db.from("wallet_topups").select("ref, amount, status, hitpay_request_id").eq("ref", ref).maybeSingle();
+        if (!tp || tp.status !== "pending" || !tp.hitpay_request_id) return json(req, { error: "That top-up isn’t waiting." }, 409);
+        const ps = await paySettings(db);
+        const pr = await hitpayGet(ps, tp.hitpay_request_id);
+        if (!pr || String(pr.reference_number) !== tp.ref) return json(req, { error: "HitPay didn’t confirm this top-up." }, 409);
+        const ok = hitpayPaid(pr);
+        if (!ok.paid) return json(req, { error: "HitPay doesn’t show this top-up as paid." }, 409);
+        const t = String(ok.pay?.payment_type || "").toLowerCase();
+        const { data, error } = await db.rpc("wallet_api", { p: { action: "topup_paid", ref: tp.ref, amount: ok.amount, paid_with: /qr/.test(t) ? "qrph" : /card/.test(t) ? "card" : t.slice(0, 20) || "hitpay" } });
+        if (error) throw new Error(error.message);
+        return json(req, data);
+      }
+      if (b.action === "wallet_check_hitpay") { // read-only: compare each top-up in the range with HitPay's own record. Moves no money.
+        const from = new Date(String(b.from || "")), to = new Date(String(b.to || ""));
+        if (isNaN(+from) || isNaN(+to) || to <= from || +to - +from > 32 * 864e5) return json(req, { error: "Pick a date range of up to a month." }, 422);
+        const ps = await paySettings(db);
+        if (!ps.hitpay_api_key) return json(req, { error: "Add your HitPay key in Payments first." }, 409);
+        const { topups } = await W({ action: "topups", from: from.toISOString(), to: to.toISOString() });
+        const rows: Record<string, unknown>[] = [];
+        for (const t of (topups || []).slice(0, 300)) {
+          let hp: { status: string; amount?: number } | null = null;
+          if (t.hitpay_request_id) {
+            const pr = await hitpayGet(ps, t.hitpay_request_id);
+            if (pr && String(pr.reference_number) === t.ref) { const ok = hitpayPaid(pr); hp = { status: ok.paid ? "paid" : String(pr.status || "").toLowerCase(), amount: ok.amount }; }
+          }
+          const hpPaid = hp?.status === "paid";
+          const problem = t.credited && !hpPaid ? "Added to the wallet but HitPay doesn’t show it paid"
+            : hpPaid && !t.credited && t.status !== "rejected" ? (t.status === "held" ? "Held for you: amount differs" : "Paid at HitPay but not added yet")
+            : t.credited && hpPaid && hp?.amount !== t.amount && hp?.amount !== t.paid_amount ? "Amounts differ" : null;
+          rows.push({ ref: t.ref, customer: t.customer, created_at: t.created_at, amount: t.amount, status: t.status, credited: t.credited, hitpay: hp, problem, is_test: t.is_test });
+        }
+        return json(req, { rows, checked: rows.length, problems: rows.filter((r) => r.problem).length, more: (topups || []).length > 300 });
+      }
+      return json(req, { error: "Unknown action" }, 400);
     }
 
     /* ---------- settlement: payment ledger + discrepancy check (owner, or staff with CSV exports) ---------- */

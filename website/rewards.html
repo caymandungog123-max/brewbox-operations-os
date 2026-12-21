@@ -126,15 +126,27 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
         <p id="rw-gap"></p>
       </div>
       <section class="rw-wal" id="rw-wal" hidden aria-label="TBB Wallet">
-        <div class="rw-w-top"><div><div class="rw-kick">TBB WALLET</div><div class="rw-w-bal"><b id="rw-w-bal">₱0</b><span>store credit</span></div></div><span class="rw-w-ico" aria-hidden="true">👛</span></div>
-        <p class="rw-w-note" id="rw-w-note">Top up once, then pay any order in one tap. Use it only at The Brew Box.</p>
-        <div class="rw-w-top-ups" id="rw-w-ups" role="group" aria-label="Top up">
-          <button type="button" data-amt="500">+ ₱500</button><button type="button" data-amt="1000">+ ₱1,000</button><button type="button" data-amt="2000">+ ₱2,000</button>
-        </div>
-        <p class="rw-w-how">Pay with GCash, Maya, any bank app (QR Ph) or online banking on HitPay’s secure page.</p>
+        <div class="rw-w-top"><div><div class="rw-kick">TBB WALLET</div><div class="rw-w-bal"><b id="rw-w-bal">₱0</b><span>store credit</span></div></div></div>
+        <p class="rw-w-note" id="rw-w-note">Load once, then pay any app order in one tap. ₱1 loaded is ₱1 to spend, only at The Brew Box.</p>
+        <div class="rw-w-top-ups" id="rw-w-ups" role="group" aria-label="Load your wallet"></div>
+        <p class="rw-w-how" id="rw-w-how">Pay with GCash, Maya or any bank app (QR Ph) on HitPay’s secure page. No fee for you.</p>
         <p class="rw-w-msg" id="rw-w-msg" hidden aria-live="polite"></p>
+        <details class="rw-w-pin" id="rw-w-pin"><summary id="rw-w-pin-sum">Set your wallet PIN</summary>
+          <p class="rw-w-terms" id="rw-w-pin-why">Orders over ₱500 ask for this 4-digit PIN, so nobody else can spend your balance.</p>
+          <div class="rw-w-pinrow">
+            <label id="rw-w-cur-l" hidden>Current PIN<input id="rw-w-cur" type="password" inputmode="numeric" maxlength="4" autocomplete="off" pattern="\d{4}"></label>
+            <label>New PIN<input id="rw-w-new" type="password" inputmode="numeric" maxlength="4" autocomplete="off" pattern="\d{4}"></label>
+            <button type="button" id="rw-w-pin-save">Save PIN</button>
+          </div>
+          <p class="rw-w-terms">Forgot it? Ask our counter to reset it, then set a new one here.</p>
+        </details>
         <details class="rw-w-hist"><summary>Wallet history</summary><ul id="rw-w-list"></ul></details>
-        <p class="rw-w-terms">No cash refunds. A balance not used for 10 months expires. Cancelled wallet orders go straight back to your wallet.</p>
+        <details class="rw-w-pin" id="rw-w-ask"><summary>Questions about your balance</summary>
+          <p class="rw-w-terms">Your balance can’t be sent back to GCash, a bank or cash in the app. If you need help with it, write to us and the owner will get back to you.</p>
+          <textarea id="rw-w-ask-note" rows="3" maxlength="500" placeholder="What would you like to ask?"></textarea>
+          <button type="button" id="rw-w-ask-send">Send to the owner</button>
+        </details>
+        <p class="rw-w-terms" id="rw-w-terms">Your loaded pesos never expire. Use them only at The Brew Box; they can’t be cashed out or sent to someone else. Cancelled wallet orders go straight back to your wallet.</p>
       </section>
       <div class="rw-join" id="rw-join" hidden>
         <p>Earn points on every cup, unlock Gold and Platinum, and get member-only treats.</p>
