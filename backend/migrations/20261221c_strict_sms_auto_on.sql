@@ -1,0 +1,2 @@
+-- (pending approval) Backstop trigger: strict mode → web orders need a customer whose mobile was verified by SMS code.
+-- Plus a 15-minute watcher that turns strict mode on once Semaphore approves the sender name. See chat 2026-12-21.
