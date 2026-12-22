@@ -134,3 +134,26 @@ export async function isBlocked(db: SupabaseClient, f: { phone?: string; plate?:
   return false;
 }
 export const ipOf = (req: Request) => (req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 45) || "unknown";
+
+// ---- Easy first sign-in ----
+// A password that's easy to read out and type on a phone: a short Filipino word + 4 digits, e.g. "mangga4821".
+const WORDS = ["kape", "mangga", "saging", "niyog", "palay", "gatas", "tubig", "dagat", "bundok", "bituin", "buwan", "araw", "ulan", "isla", "ilog", "lakad", "sakay", "motor", "gulong", "kalsada"];
+export function simplePass() {
+  const r = crypto.getRandomValues(new Uint32Array(2));
+  return WORDS[r[0] % WORDS.length] + String(r[1] % 10000).padStart(4, "0");
+}
+// A one-time setup link for a rider (valid 3 days, until they choose a password). Older unused links stop working.
+export async function newSetupLink(db: SupabaseClient, riderId: string, by: string | null, site: string) {
+  const token = rand();
+  await db.from("rider_setup_links").update({ used_at: new Date().toISOString() }).eq("rider_id", riderId).is("used_at", null);
+  const { error } = await db.from("rider_setup_links").insert({ rider_id: riderId, token_hash: await sha(token + pepper() + "setup"), created_by: by, expires_at: new Date(Date.now() + 3 * 86400000).toISOString() });
+  if (error) throw error;
+  return `${site}/rider.html?setup=${token}`;
+}
+// Returns the link's row while it can still be used.
+export async function openSetupLink(db: SupabaseClient, token: string) {
+  if (!/^[0-9a-f]{48}$/.test(token)) return null;
+  const { data: o } = await db.from("rider_setup_links").select("*").eq("token_hash", await sha(token + pepper() + "setup")).maybeSingle();
+  if (!o || o.used_at || new Date(o.expires_at) < new Date()) return null;
+  return o;
+}

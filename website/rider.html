@@ -57,7 +57,15 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 <main id="v-login" class="wrap" hidden style="min-height:100vh;justify-content:center">
   <div class="card pad" style="display:flex;flex-direction:column;gap:16px;padding:28px">
     <div style="display:flex;align-items:center;gap:12px"><img src="assets/img/logo-mark.svg" alt="" width="46" height="46" style="border-radius:50%;background:#182D09;padding:4px"><div><h1 style="font-size:28px">Rider</h1><p style="color:#6B5A45;font-size:13px">The Brew Box deliveries</p></div></div>
-    <div id="sms-login" style="display:flex;flex-direction:column;gap:14px">
+    <form id="pl-form" style="display:flex;flex-direction:column;gap:14px" autocomplete="on">
+      <div class="field"><label for="pl-login">Your mobile number</label><input id="pl-login" name="username" type="text" inputmode="tel" autocomplete="username" placeholder="0917 123 4567" required></div>
+      <div class="field"><label for="pl-pass">Password</label><div style="position:relative"><input id="pl-pass" name="password" type="password" autocomplete="current-password" required style="width:100%;padding-right:76px"><button type="button" class="btn b-soft" data-show="pl-pass" style="position:absolute;right:5px;top:5px;min-height:40px;padding:0 12px;font-size:11px">SHOW</button></div></div>
+      <p id="pl-err" class="err" hidden role="alert"></p>
+      <button class="btn b-main" id="pl-btn" type="submit">SIGN IN</button>
+    </form>
+    <details id="forgot-box"><summary style="cursor:pointer;font-weight:800;font-size:14.5px;min-height:44px;display:flex;align-items:center;color:#B5562B">Forgot password or first time here? Get a text code</summary>
+    <div id="sms-login" style="display:flex;flex-direction:column;gap:14px;margin-top:8px">
+      <p style="font-size:13.5px;color:#4A3B2C">We text a 6-digit code to your mobile. Type it here and you’re in, then choose a new password.</p>
       <div class="field"><label for="sms-phone">Your mobile number</label><input id="sms-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"></div>
       <button class="btn b-main" id="sms-send" type="button">TEXT ME A SIGN-IN CODE</button>
       <div id="sms-codebox" hidden style="display:flex;flex-direction:column;gap:12px">
@@ -65,33 +73,56 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
         <button class="btn b-go" id="sms-verify" type="button">SIGN IN</button>
       </div>
       <p id="sms-msg" class="err" hidden role="alert"></p>
-    </div>
-    <details id="el-box"><summary style="cursor:pointer;font-weight:700;font-size:14px;min-height:40px;display:flex;align-items:center">✉ Sign in with a link to my email instead</summary>
-    <div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
+    </div></details>
+    <details><summary style="cursor:pointer;font-weight:700;font-size:13.5px;min-height:40px;display:flex;align-items:center;color:#6B5A45">More ways to sign in</summary>
+    <div id="el-box" style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
+      <p style="font-weight:700;font-size:14px">✉ A sign-in link to my email</p>
       <div class="field"><label for="el-email">Your email</label><input id="el-email" type="email" inputmode="email" autocomplete="email" placeholder="you@gmail.com"></div>
       <button class="btn b-main" id="el-send" type="button">EMAIL ME A SIGN-IN LINK</button>
       <p id="el-msg" class="err" hidden role="status"></p>
     </div>
-    </details>
-    <details open><summary style="cursor:pointer;font-weight:700;font-size:14px;min-height:40px;display:flex;align-items:center">Sign in with the email and password the store gave you</summary>
-    <form id="login-form" style="display:flex;flex-direction:column;gap:14px;margin-top:10px">
-      <div class="field"><label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" required></div>
+    <form id="login-form" style="display:flex;flex-direction:column;gap:14px;margin-top:18px">
+      <p style="font-weight:700;font-size:14px">The email and password the store gave you</p>
+      <div class="field"><label for="login-email">Email</label><input id="login-email" type="email" autocomplete="email" required></div>
       <div class="field"><label for="login-pass">Password</label><input id="login-pass" type="password" autocomplete="current-password" required></div>
       <p id="login-err" class="err" hidden role="alert"></p>
-      <button class="btn b-main" id="login-btn" type="submit">SIGN IN</button>
+      <button class="btn b-line" id="login-btn" type="submit">SIGN IN WITH EMAIL</button>
     </form></details>
     <p style="font-size:14px;color:#4A3B2C">Not a rider yet? <a href="rider-apply.html" style="font-weight:800">Apply to ride with us →</a></p>
   </div>
 </main>
-<!-- First sign-in: new password -->
+<!-- First sign-in: privacy, then their own password (2 steps) -->
 <main id="v-pass" class="wrap" hidden style="min-height:100vh;justify-content:center">
-  <form id="pass-form" class="card pad" style="display:flex;flex-direction:column;gap:14px;padding:28px">
-    <h1 style="font-size:26px">Set your own password</h1>
-    <p style="color:#4A3B2C">You signed in with a temporary password. Choose one only you know.</p>
-    <div class="field"><label for="pass-new">New password (at least 10 characters)</label><input id="pass-new" type="password" autocomplete="new-password"></div>
-    <div class="field"><label for="pass-new2">Type it again</label><input id="pass-new2" type="password" autocomplete="new-password"></div>
+  <section id="ob-privacy" class="card pad" style="display:flex;flex-direction:column;gap:14px;padding:26px" aria-labelledby="ob-p-h">
+    <p style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#B5562B">STEP 1 OF 2</p>
+    <h1 id="ob-p-h" style="font-size:26px">Welcome<span id="ob-name"></span>! Your privacy</h1>
+    <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14.5px">
+      <li>Your ID, driver’s license and face photos are private. Only the owner sees them, to check who you are.</li>
+      <li>Customers see only your first name, photo, motorcycle and stars, and only for the order you bring.</li>
+      <li>Your location is shared only while you’re On duty or delivering. Going Off duty deletes it.</li>
+      <li>Your pay, cash-outs and signatures are seen only by you and the owner.</li>
+      <li>Your password is yours. It’s stored scrambled, so nobody can read it, not even the store.</li>
+      <li>We keep your details while you ride with us and as the law requires (Data Privacy Act, RA 10173). To see, fix or delete them, ask the owner.</li>
+    </ul>
+    <label style="display:flex;gap:10px;align-items:flex-start;font-weight:700;font-size:15px;cursor:pointer"><input type="checkbox" id="ob-agree" style="width:22px;height:22px;flex:none;margin-top:2px"> I have read this and I agree.</label>
+    <p id="ob-p-err" class="err" hidden role="alert"></p>
+    <button class="btn b-main" id="ob-p-next" type="button">I AGREE · NEXT</button>
+  </section>
+  <form id="pass-form" class="card pad" hidden style="display:flex;flex-direction:column;gap:14px;padding:26px" aria-labelledby="ob-w-h" autocomplete="on">
+    <p style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#B5562B" id="ob-w-step">STEP 2 OF 2</p>
+    <h1 id="ob-w-h" style="font-size:26px">Your password</h1>
+    <p style="font-size:14.5px">From now on you sign in with your mobile number <b id="ob-login"></b> and this password.</p>
+    <input type="text" id="ob-user" name="username" autocomplete="username" hidden>
+    <div id="ob-sugg" style="border-radius:16px;background:#F5EEDF;padding:14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start">
+      <span style="font-size:12.5px;font-weight:700;color:#6B5A45">EASY PASSWORD FOR YOU</span>
+      <span id="ob-sugg-pw" style="font:600 28px/1.1 Manrope,system-ui,sans-serif;letter-spacing:.04em;color:#182D09"></span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn b-ok" id="ob-use" type="button">USE THIS PASSWORD</button><button class="btn b-soft" id="ob-another" type="button" style="min-height:44px">ANOTHER ONE</button></div>
+    </div>
+    <button class="btn b-line" id="ob-own" type="button" style="min-height:44px">I’LL TYPE MY OWN</button>
+    <div id="ob-own-box" hidden class="field"><label for="pass-new">My own password (at least 8 letters or numbers)</label><div style="position:relative"><input id="pass-new" name="new-password" type="password" autocomplete="new-password" style="width:100%;padding-right:76px"><button type="button" class="btn b-soft" data-show="pass-new" style="position:absolute;right:5px;top:5px;min-height:40px;padding:0 12px;font-size:11px">SHOW</button></div></div>
+    <p style="font-size:12.5px;color:#6B5A45">Write it down or let your phone save it. If you forget it, tap “Forgot password?” on the sign-in page.</p>
     <p id="pass-err" class="err" hidden role="alert"></p>
-    <button class="btn b-main" type="submit">SAVE PASSWORD</button>
+    <button class="btn b-main" type="submit" id="ob-save" hidden>SAVE MY PASSWORD</button>
   </form>
 </main>
 <!-- Portal -->
@@ -138,7 +169,7 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
-<script src="assets/rider.js?v=202612220110"></script>
+<script src="assets/rider.js?v=202612221630"></script>
 <script src="assets/rider-pay-app.js?v=202612221500"></script>
 </body>
 </html>

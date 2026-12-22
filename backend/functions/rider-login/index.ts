@@ -1,5 +1,6 @@
 import { admin, json, cors, siteFor } from "./shared.ts";
-import { clean, normPhone, sendCode, checkCode, ipOf, EMAIL_RE, sendLink, confirmLink, pollLink } from "./riderkit.ts";
+import { clean, normPhone, sendCode, checkCode, ipOf, EMAIL_RE, sendLink, confirmLink, pollLink, openSetupLink } from "./riderkit.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
 
 // Riders sign in without a password: a code texted to their mobile, OR a "Verify my email" link.
 // After either checks out we return a one-time sign-in token the rider app trades for a normal session.
@@ -41,6 +42,33 @@ Deno.serve(async (req) => {
       const r = await only(db, "email", p.row.email);
       if (!r) return json(req, { ok: true, state: "expired" });
       return json(req, { ok: true, state: "verified", token_hash: await signInToken(db, r.email) });
+    }
+
+    // The setup link the owner sent: signs the rider in, then the app asks for privacy agreement + their own password.
+    if (a === "setup_open") {
+      const o = await openSetupLink(db, clean(b.token, 60));
+      if (!o) return json(req, { error: "This setup link has expired or was already used. Ask the store for a new one, or sign in with a text code." }, 410);
+      const { data: r } = await db.from("admins").select("user_id, email, name, phone, active, role, blocked_at").eq("user_id", o.rider_id).maybeSingle();
+      if (!r || r.role !== "rider" || r.active === false || r.blocked_at) return json(req, { error: "This rider account is switched off. Please call the store." }, 403);
+      return json(req, { ok: true, token_hash: await signInToken(db, r.email), name: String(r.name || "").split(" ")[0], login: r.phone || r.email });
+    }
+
+    // Mobile number (or email) + password. 6 wrong tries for one login in 15 minutes, or 20 from one connection, pause it.
+    if (a === "password_login") {
+      const raw = clean(b.login, 120).toLowerCase(), pass = String(b.password || "").slice(0, 200);
+      const asPhone = normPhone(raw), key = /^09\d{9}$/.test(asPhone) ? asPhone : raw;
+      if (!key || !pass) return json(req, { error: "Type your mobile number and password." }, 422);
+      const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const { count: f1 } = await db.from("rider_login_fails").select("id", { count: "exact", head: true }).eq("login", key).gte("created_at", since);
+      const { count: f2 } = await db.from("rider_login_fails").select("id", { count: "exact", head: true }).eq("ip", ip).gte("created_at", since);
+      if ((f1 || 0) >= 6 || (f2 || 0) >= 20) return json(req, { error: "Too many wrong tries. Wait 15 minutes, or tap “Forgot password?” to get a text code." }, 429);
+      const r = await only(db, /^09\d{9}$/.test(key) ? "phone" : "email", key);
+      const fail = async () => { await db.from("rider_login_fails").insert({ login: key, ip }); return json(req, { error: "That mobile number and password don’t match. Check them, or tap “Forgot password?”." }, 401); };
+      if (!r) return await fail();
+      const c = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data: s, error } = await c.auth.signInWithPassword({ email: r.email, password: pass });
+      if (error || !s?.session) return await fail();
+      return json(req, { ok: true, access_token: s.session.access_token, refresh_token: s.session.refresh_token });
     }
 
     const phone = normPhone(clean(b.phone, 20));
