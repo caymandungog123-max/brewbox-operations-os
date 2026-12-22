@@ -1,5 +1,6 @@
 import { admin, json, cors } from "./shared.ts";
-import { clean } from "./riderkit.ts";
+import { clean, simplePass, newSetupLink } from "./riderkit.ts";
+const RIDER_SITE = "https://rider-tbb.onrender.com";
 
 // Owner-only review of rider applications: see the ID, license and live face, approve, reject, or block for good.
 const SIGNED = 600; // photo links last 10 minutes
@@ -45,8 +46,9 @@ Deno.serve(async (req) => {
       const { data: taken } = await db.from("admins").select("user_id").eq("phone", r.phone).limit(1);
       if (taken?.length) return json(req, { error: "Someone on the team already uses this mobile number." }, 409);
       const email = r.email && !(await db.from("admins").select("user_id").eq("email", r.email).limit(1)).data?.length ? r.email : `rider.${r.phone}@riders.thebrewbox.app`;
-      // Temporary password shown once to the owner, who gives it to the rider; the rider sets their own at first sign-in.
-      const password = "TBB-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[x % 31]).join("");
+      // Easy temporary password shown once to the owner, plus a one-time setup link. The rider taps the link, agrees to the
+      // privacy notice and picks their own password; we never keep passwords (Supabase stores only a scrambled hash).
+      const password = simplePass();
       const { data: cu, error: ce } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name: r.full_name } });
       if (ce) return json(req, { error: /already/i.test(ce.message) ? "That email already has an account. Ask the rider for another email or leave it blank." : ce.message }, 409);
       const uid = cu.user!.id;
@@ -58,7 +60,25 @@ Deno.serve(async (req) => {
         phone: r.phone, vehicle: "Motorcycle", vehicle_model: r.vehicle_model, vehicle_color: r.vehicle_color, plate_no: r.plate_no, photo_path, application_id: r.id });
       if (ie) { await db.auth.admin.deleteUser(uid); throw ie; }
       await db.from("rider_applications").update({ status: "approved", reviewed_by: me.user_id, reviewed_at: now, review_note: note, rider_user_id: uid }).eq("id", r.id);
-      return json(req, { ok: true, email, temp_password: password, name: r.full_name, phone: r.phone });
+      const setup_url = await newSetupLink(db, uid, me.user_id, RIDER_SITE);
+      return json(req, { ok: true, email, temp_password: password, setup_url, name: r.full_name, phone: r.phone });
+    }
+
+    // A rider forgot their password or never set it up: a new easy temporary password (shown once) and a new setup link.
+    // new_password false = only a new link (e.g. right after the owner created the rider by hand).
+    if (a === "reset_login" || a === "setup_link") {
+      const q = db.from("admins").select("user_id, name, phone, email, role");
+      const { data: t } = await (b.user_id ? q.eq("user_id", String(b.user_id)) : q.eq("email", clean(b.email, 120).toLowerCase())).maybeSingle();
+      if (!t || t.role !== "rider") return json(req, { error: "That rider no longer exists." }, 404);
+      let password: string | null = null;
+      if (a === "reset_login") {
+        password = simplePass();
+        const { error } = await db.auth.admin.updateUserById(t.user_id, { password });
+        if (error) throw error;
+        await db.from("admins").update({ must_change_password: true }).eq("user_id", t.user_id);
+      }
+      const setup_url = await newSetupLink(db, t.user_id, me.user_id, RIDER_SITE);
+      return json(req, { ok: true, email: t.email, phone: t.phone, name: t.name, temp_password: password, setup_url });
     }
 
     if (a === "reject") {

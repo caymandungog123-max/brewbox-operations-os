@@ -34,3 +34,16 @@
 2. Apply the migration `20261222c_rider_pay.sql`.
 3. Merge, then deploy `rider-pay` (new, verify_jwt off like the others), `rider-api`, `rider-login`, `rider-apply`, `rider-admin`.
 4. Riders open the new link once, sign in again (sign-in is per address), install, and turn on alerts.
+
+# Easy rider sign-in (Dec 22 2026)
+- **Approve or reset a rider** (Team or Rider applications): the back office shows a one-time **setup link** and an easy temporary password (word + 4 digits, e.g. `mangga4821`), and **COPY WELCOME MESSAGE** gives a ready Messenger text. Setup links last 3 days, work once, and making a new one cancels the old one.
+- **First sign-in from the link, 2 taps:** step 1 privacy notice (RA 10173) with I AGREE (saved with date and notice version in `admins.privacy_consent_at/_version`), step 2 USE THIS PASSWORD (or ANOTHER ONE, or type their own: 8+ characters, not a common one, not their mobile number).
+- **Every sign-in after:** mobile number + password (`rider-login` `password_login`), the number is remembered on the phone. 6 wrong tries per number or 20 per connection in 15 minutes pause sign-in.
+- **Forgot password:** "Forgot password or first time here? Get a text code" signs them in by SMS, then asks for a new password.
+- **Existing riders** see only the privacy step, once. Change `PRIVACY_VERSION` in `rider-api` when the notice text changes, so riders agree again.
+- **Nobody can see a rider's password**, not even the owner: Supabase keeps only a scrambled copy. If a rider is confused, the owner taps RESET PASSWORD, which makes a new easy temporary password (shown once) and a new setup link to send.
+- Tests: `test/run_rider_signin_fn.sh` (functions + DB), `node test/rider_signin_ui_jsdom.js .` (screens).
+
+## Go live (owner's yes)
+1. Apply the migration `20261222d_rider_easy_signin.sql` **first**: the new `rider-api` reads its columns.
+2. Merge, then deploy `rider-api`, `rider-login`, `rider-admin` and `rider-apply` (same `riderkit.ts`).

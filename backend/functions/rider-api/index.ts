@@ -6,6 +6,7 @@ import { googleEstimate } from "./eta.ts";
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, max);
 const ACTIVE = ["new", "preparing", "ready"];
 const STORE_PHONE = "09262886064";
+const PRIVACY_VERSION = "2026-12-22"; // change when the rider privacy notice in rider.html changes, so riders agree again
 const photoUrl = (p: string | null) => (p ? `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/rider-photos/${p}` : null);
 
 Deno.serve(async (req) => {
@@ -15,7 +16,7 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(jwt);
     if (!u?.user) return json(req, { error: "Please sign in again." }, 401);
-    const { data: me } = await db.from("admins").select("user_id, name, phone, vehicle, role, active, must_change_password, on_duty, duty_at, call_key, vehicle_model, vehicle_color, plate_no, photo_path").eq("user_id", u.user.id).maybeSingle();
+    const { data: me } = await db.from("admins").select("user_id, name, phone, email, vehicle, role, active, must_change_password, privacy_consent_at, privacy_consent_version, on_duty, duty_at, call_key, vehicle_model, vehicle_color, plate_no, photo_path").eq("user_id", u.user.id).maybeSingle();
     if (!me || me.role !== "rider" || me.active === false) return json(req, { error: "This account isn’t an active rider account." }, 403);
     db = admin(u.user.id, "Rider app"); // changes are credited to this rider in the activity log
     const b = await req.json().catch(() => ({}));
@@ -28,7 +29,8 @@ Deno.serve(async (req) => {
       let vapid: string | null = null; try { vapid = (await vapidKeys(db)).pub; } catch (_e) { /* push optional */ }
       const { data: rs } = await db.from("delivery_ratings").select("stars").eq("rider_id", me.user_id).limit(1000);
       const n = (rs || []).length;
-      return json(req, { name: me.name, phone: me.phone, vehicle: me.vehicle, must_change_password: me.must_change_password, vapid, on_duty: me.on_duty, call_key: me.call_key, store_phone: STORE_PHONE,
+      return json(req, { name: me.name, phone: me.phone, vehicle: me.vehicle, must_change_password: me.must_change_password, vapid, login: me.phone || me.email,
+        privacy_ok: !!me.privacy_consent_at && me.privacy_consent_version === PRIVACY_VERSION, privacy_version: PRIVACY_VERSION, on_duty: me.on_duty, call_key: me.call_key, store_phone: STORE_PHONE,
         model: me.vehicle_model, color: me.vehicle_color, plate: me.plate_no, photo: photoUrl(me.photo_path), rating: n ? Math.round((rs || []).reduce((t: number, x: any) => t + x.stars, 0) / n * 10) / 10 : null, ratings: n });
     }
 
@@ -66,6 +68,18 @@ Deno.serve(async (req) => {
       const endpoint = String(s.endpoint || ""), p256dh = String(s.keys?.p256dh || ""), auth = String(s.keys?.auth || "");
       if (!/^https:\/\/[^\s]{10,900}$/.test(endpoint) || !/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,30}$/.test(auth)) return json(req, { error: "This phone can’t receive notifications." }, 422);
       await db.from("push_subscriptions").upsert({ rider_id: me.user_id, order_id: null, endpoint, p256dh, auth, last_error: null }, { onConflict: "endpoint" });
+      return json(req, { ok: true });
+    }
+
+    // first sign-in (or after a reset): the rider agrees to the privacy notice, then picks their own password
+    if (a === "consent") {
+      if (b.agree !== true || b.version !== PRIVACY_VERSION) return json(req, { error: "Please read and tick “I agree”." }, 422);
+      await db.from("admins").update({ privacy_consent_at: new Date().toISOString(), privacy_consent_version: PRIVACY_VERSION }).eq("user_id", me.user_id);
+      return json(req, { ok: true });
+    }
+    if (a === "password_done") { // called after the app saved the new password with Supabase (we never see it)
+      await db.from("admins").update({ must_change_password: false }).eq("user_id", me.user_id);
+      await db.from("rider_setup_links").update({ used_at: new Date().toISOString() }).eq("rider_id", me.user_id).is("used_at", null);
       return json(req, { ok: true });
     }
 

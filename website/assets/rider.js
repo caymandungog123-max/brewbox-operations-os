@@ -88,15 +88,77 @@
       boot();
     });
   });
-  $('pass-form').addEventListener('submit', function (e) {
-    e.preventDefault(); var a = $('pass-new').value, b2 = $('pass-new2').value, er = $('pass-err');
-    if (a.length < 10) { er.textContent = 'Use at least 10 characters.'; er.hidden = false; return; }
-    if (a !== b2) { er.textContent = 'The two passwords don’t match.'; er.hidden = false; return; }
-    sb.auth.updateUser({ password: a }).then(function (r) {
-      if (r.error) { er.textContent = r.error.message; er.hidden = false; return; }
-      sb.from('admins').update({ must_change_password: false }).eq('user_id', me.id).then(function () { toast('Password saved.'); boot(); });
-    });
+  /* ---------- sign in with mobile number + password ---------- */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-show]'), function (b) {
+    b.addEventListener('click', function () { var i = $(b.dataset.show); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'SHOW' : 'HIDE'; });
   });
+  try { var lastLogin = localStorage.getItem('tbb-rider-login'); if (lastLogin && $('pl-login')) $('pl-login').value = lastLogin; } catch (e) {}
+  if ($('pl-form')) $('pl-form').addEventListener('submit', function (e) {
+    e.preventDefault(); var b = $('pl-btn'), er = $('pl-err'), login = $('pl-login').value.trim();
+    er.hidden = true; b.disabled = true;
+    smsPost({ action: 'password_login', login: login, password: $('pl-pass').value }).then(function (r) {
+      if (!r.access_token) { b.disabled = false; er.textContent = r.error || 'Sign-in failed. Try again.'; er.hidden = false; return; }
+      try { localStorage.setItem('tbb-rider-login', login); } catch (x) {}
+      return sb.auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token }).then(function (v) { b.disabled = false; if (v.error) { er.textContent = v.error.message; er.hidden = false; return; } boot(); });
+    }).catch(function () { b.disabled = false; er.textContent = 'No connection. Please try again.'; er.hidden = false; });
+  });
+  // "Forgot password? Get a text code" signs them in by SMS, then asks for a new password
+  if ($('sms-send')) $('sms-send').addEventListener('click', function () { if ($('forgot-box') && $('forgot-box').open) { try { sessionStorage.setItem('tbb-newpass', '1'); } catch (e) {} } });
+
+  /* ---------- first sign-in: privacy (1) then their own easy password (2) ---------- */
+  var WORDS = ['kape', 'mangga', 'saging', 'niyog', 'palay', 'gatas', 'tubig', 'dagat', 'bundok', 'bituin', 'buwan', 'araw', 'ulan', 'isla', 'ilog', 'lakad', 'sakay', 'motor', 'gulong', 'kalsada'];
+  function suggest() { var r = new Uint32Array(2); crypto.getRandomValues(r); return WORDS[r[0] % WORDS.length] + String(r[1] % 10000).padStart(4, '0'); }
+  var COMMON = ['12345678', '123456789', '1234567890', 'password', 'password1', '11111111', '00000000', '87654321', 'qwertyui', 'iloveyou', 'thebrewbox', 'brewbox1'];
+  function newPassFlag() { try { return sessionStorage.getItem('tbb-newpass') === '1'; } catch (e) { return false; } }
+  function onboard(r) { // returns true when the rider still has a step to do
+    var needPrivacy = !r.privacy_ok, needPass = !!r.must_change_password || newPassFlag();
+    if (!needPrivacy && !needPass) return false;
+    show('v-pass');
+    var first = String(r.name || '').split(' ')[0]; $('ob-name').textContent = first ? ', ' + first : '';
+    $('ob-login').textContent = r.login || ''; $('ob-user').value = r.login || '';
+    $('ob-privacy').hidden = !needPrivacy; $('pass-form').hidden = needPrivacy;
+    if (needPrivacy && needPass) r._two = true; // privacy first, then the password: label them 1 and 2
+    $('ob-w-step').textContent = r._two ? 'STEP 2 OF 2' : 'ONE QUICK STEP';
+    $('ob-privacy').querySelector('p').textContent = needPass ? 'STEP 1 OF 2' : 'ONE QUICK STEP';
+    $('ob-sugg-pw').textContent = suggest();
+    $('ob-p-next').onclick = function () {
+      if (!$('ob-agree').checked) { $('ob-p-err').textContent = 'Tick “I have read this and I agree” first.'; $('ob-p-err').hidden = false; return; }
+      var b = this; b.disabled = true;
+      api('consent', { agree: true, version: r.privacy_version }).then(function (j) {
+        b.disabled = false; if (j.error) { $('ob-p-err').textContent = j.error; $('ob-p-err').hidden = false; return; }
+        r.privacy_ok = true; if (!onboard(r)) boot();
+      });
+    };
+    return true;
+  }
+  function savePass(pw) {
+    var er = $('pass-err'); er.hidden = true;
+    var digits = String($('ob-user').value || '').replace(/\D/g, '');
+    if (pw.length < 8) { er.textContent = 'Use at least 8 letters or numbers.'; er.hidden = false; return; }
+    if (COMMON.indexOf(pw.toLowerCase()) > -1 || /^(.)\1+$/.test(pw) || (digits && pw.replace(/\D/g, '') === digits && pw.length <= digits.length + 1)) { er.textContent = 'That one is too easy to guess. Use the easy password above instead.'; er.hidden = false; return; }
+    $('ob-use').disabled = $('ob-save').disabled = true;
+    sb.auth.updateUser({ password: pw }).then(function (u) {
+      $('ob-use').disabled = $('ob-save').disabled = false;
+      if (u.error) { er.textContent = /same/i.test(u.error.message) ? 'Pick a password you haven’t used here before.' : u.error.message; er.hidden = false; return; }
+      try { sessionStorage.removeItem('tbb-newpass'); localStorage.setItem('tbb-rider-login', $('ob-user').value); } catch (e) {}
+      $('pass-new').value = pw; // lets the phone offer to save it
+      api('password_done', {}).then(function () { toast('Password saved ✓ Sign in next time with your mobile number and this password.'); boot(); });
+    });
+  }
+  $('ob-use').addEventListener('click', function () { savePass($('ob-sugg-pw').textContent); });
+  $('ob-another').addEventListener('click', function () { $('ob-sugg-pw').textContent = suggest(); });
+  $('ob-own').addEventListener('click', function () { $('ob-own-box').hidden = false; $('ob-save').hidden = false; $('ob-own').hidden = true; $('pass-new').focus(); });
+  $('pass-form').addEventListener('submit', function (e) { e.preventDefault(); savePass($('ob-own-box').hidden ? $('ob-sugg-pw').textContent : $('pass-new').value); });
+  (function () { // opened from the setup link the store sent
+    var t = new URLSearchParams(location.search).get('setup'); if (!t) return;
+    history.replaceState(null, '', location.pathname);
+    show('v-login');
+    smsPost({ action: 'setup_open', token: t }).then(function (r) {
+      if (!r.token_hash) { $('pl-err').textContent = r.error || 'This link has expired. Ask the store for a new one.'; $('pl-err').hidden = false; return; }
+      try { sessionStorage.setItem('tbb-newpass', '1'); } catch (e) {}
+      return sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' }).then(function (v) { if (v.error) { $('pl-err').textContent = v.error.message; $('pl-err').hidden = false; return; } boot(); });
+    }).catch(function () { $('pl-err').textContent = 'No connection. Open the link again when you’re online.'; $('pl-err').hidden = false; });
+  })();
   $('signout').addEventListener('click', function () { stopGps(); var off = onDuty ? api('duty', { on: false }).catch(function () {}) : Promise.resolve(); stopDuty(); off.then(function () { return sb.auth.signOut(); }).then(function () { location.reload(); }); });
 
   function boot() {
@@ -105,7 +167,7 @@
       me = s.data.session.user;
       api('me').then(function (r) {
         if (r.error) { show('v-login'); $('login-err').textContent = r.error; $('login-err').hidden = false; sb.auth.signOut(); return; }
-        prof = r; if (r.must_change_password) return show('v-pass');
+        prof = r; if (onboard(r)) return;
         $('r-name').textContent = r.name || 'Rider'; $('r-sub').textContent = [r.vehicle, r.phone].filter(Boolean).join(' · ') || 'Your deliveries';
         show('v-app'); setDuty(!!r.on_duty, true); storeLine(); meCard(); load(); live(); alertsCard(); try { document.dispatchEvent(new CustomEvent('tbb-rider-ready')); } catch (e) {} // my pay + messages (rider-pay-app.js)
         if (location.hash === '#call') { history.replaceState(null, '', '#'); toast('📞 The store is calling — answer on screen, or tap CALL STORE.'); }

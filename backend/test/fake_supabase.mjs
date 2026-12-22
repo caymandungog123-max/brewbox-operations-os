@@ -4,6 +4,7 @@
 import postgres from "postgres";
 
 export const storage = {}; // bucket -> { path: bytes }
+export const auth = { passwords: {} };
 export function makeSql(url) {
   return postgres(url, { host: process.env.PGSOCKET || "/tmp",
     max: 2, onnotice: () => {},
@@ -18,10 +19,10 @@ const ident = (s) => { if (!/^[a-z_][a-z0-9_]*$/i.test(s)) throw new Error("bad 
 
 export function fakeClient(sql) {
   function from(table) {
-    let op = "select", cols = "*", payload = null, returning = null, one = false, maybe = false, upsertOpt = null;
+    let op = "select", cols = "*", payload = null, returning = null, one = false, maybe = false, upsertOpt = null, head = false;
     const where = [], orders = []; let lim = null;
     const q = {
-      select(c = "*") { if (op === "select") cols = c; else returning = c; return q; },
+      select(c = "*", o) { if (op === "select") { cols = c; head = !!(o && o.head); } else returning = c; return q; },
       insert(p) { op = "insert"; payload = p; return q; },
       update(p) { op = "update"; payload = p; return q; },
       upsert(p, o) { op = "upsert"; payload = p; upsertOpt = o || {}; return q; },
@@ -50,6 +51,10 @@ export function fakeClient(sql) {
       try {
         const params = []; let text;
         const t = "public." + ident(table);
+        if (op === "select" && head) {
+          const rows = Array.from(await sql.unsafe("select count(*)::int as n from " + t + whereSql(params), params));
+          return { data: null, count: rows[0].n, error: null };
+        }
         if (op === "select") {
           text = "select " + colList(cols) + " from " + t + whereSql(params) + (orders.length ? " order by " + orders.join(", ") : "") + (lim ? " limit " + Number(lim) : "");
         } else if (op === "insert" || op === "upsert") {
@@ -83,7 +88,15 @@ export function fakeClient(sql) {
         return { data: Array.from(rows), error: null };
       } catch (e) { return { data: null, error: { message: e.message } }; }
     },
-    auth: { async getUser(jwt) { return jwt && /^[0-9a-f-]{36}$/.test(jwt) ? { data: { user: { id: jwt } } } : { data: { user: null } }; } },
+    auth: {
+      async getUser(jwt) { return jwt && /^[0-9a-f-]{36}$/.test(jwt) ? { data: { user: { id: jwt } } } : { data: { user: null } }; },
+      // passwords: a test-only map of email -> password; magic links: hashed_token is "magic:" + email
+      async signInWithPassword({ email, password }) { return auth.passwords[email] && auth.passwords[email] === password ? { data: { session: { access_token: "at:" + email, refresh_token: "rt:" + email } }, error: null } : { data: { session: null }, error: { message: "Invalid login credentials" } }; },
+      admin: {
+        async updateUserById(id, o) { const [r] = await sql`select email from public.admins where user_id = ${id}`; if (r && o.password) auth.passwords[r.email] = o.password; return { data: {}, error: null }; },
+        async generateLink({ email }) { return { data: { properties: { hashed_token: "magic:" + email } }, error: null }; },
+      },
+    },
     storage: {
       from(b) {
         const box = (storage[b] ||= {});

@@ -6,4 +6,5 @@ D=$(cd "$(dirname "$0")" && pwd); PORT=${PGPORT:-55432}; P="psql -h /tmp -p $POR
 $P -d postgres -c "drop database if exists tbbriderfn" -c "create database tbbriderfn" >/dev/null 2>&1
 $P -d tbbriderfn -f "$D/stub_rider_pay_fn.sql" >/dev/null
 $P -d tbbriderfn -c "set client_min_messages = warning" -f "$D/../migrations/20261222c_rider_pay.sql" >/dev/null
+$P -d tbbriderfn -c "set client_min_messages = warning" -f "$D/../migrations/20261222d_rider_easy_signin.sql" >/dev/null
 PGURL="postgres://postgres@localhost:$PORT/tbbriderfn" node "$D/rider_pay_fn_test.mjs"
