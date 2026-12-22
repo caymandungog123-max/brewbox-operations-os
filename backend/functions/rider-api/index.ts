@@ -69,6 +69,63 @@ Deno.serve(async (req) => {
       return json(req, { ok: true });
     }
 
+    /* ---------- my pay: earnings waiting / ready to collect, payouts (cash signatures, GCash receipts) ---------- */
+    if (a === "pay") {
+      const { data: earn } = await db.from("rider_earnings").select("id, ref, delivery_fee, share_pct, amount, earned_at, release_at, payout_id").eq("rider_id", me.user_id).eq("void", false).order("earned_at", { ascending: false }).limit(80);
+      const { data: pays } = await db.from("rider_payouts").select("id, amount, method, status, gcash_ref, receipt_path, signature_path, signed_at, created_at, paid_at, note").eq("rider_id", me.user_id).neq("status", "cancelled").order("created_at", { ascending: false }).limit(20);
+      const paths = (pays || []).flatMap((p: any) => [p.signature_path, p.receipt_path]).filter(Boolean);
+      const { data: s } = paths.length ? await db.storage.from("rider-pay").createSignedUrls(paths, 600) : { data: [] };
+      const url = (p: string | null) => (p ? (s || []).find((x: any) => x.path === p)?.signedUrl || null : null);
+      const { data: st } = await db.from("store_settings").select("rider_share_pct, rider_payout_days, rider_payout_time").order("id").limit(1).maybeSingle();
+      const t = Date.now(), open = (earn || []).filter((e: any) => !e.payout_id && Number(e.amount) > 0);
+      const sum = (l: any[]) => Math.round(l.reduce((n, e) => n + Number(e.amount), 0) * 100) / 100;
+      return json(req, {
+        waiting: sum(open.filter((e: any) => Date.parse(e.release_at) > t)), ready: sum(open.filter((e: any) => Date.parse(e.release_at) <= t)),
+        next_release: open.filter((e: any) => Date.parse(e.release_at) > t).map((e: any) => e.release_at).sort()[0] || null,
+        rule: { share_pct: st?.rider_share_pct ?? 100, days: st?.rider_payout_days ?? 1, time: String(st?.rider_payout_time ?? "13:00").slice(0, 5) },
+        earnings: (earn || []).slice(0, 40).map((e: any) => ({ ref: e.ref, fee: e.delivery_fee, pct: e.share_pct, amount: Number(e.amount), at: e.earned_at, release_at: e.release_at, paid: !!e.payout_id })),
+        payouts: (pays || []).map((p: any) => ({ id: p.id, amount: Number(p.amount), method: p.method, status: p.status, gcash_ref: p.gcash_ref, receipt_url: url(p.receipt_path), signature_url: url(p.signature_path), signed_at: p.signed_at, created_at: p.created_at, paid_at: p.paid_at, note: p.note })),
+      });
+    }
+
+    if (a === "pay_sign") { // the rider signs on their own phone for cash the owner handed over
+      const pid = Number(b.id);
+      const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.signature || ""));
+      const bytes = m ? Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0)) : null;
+      if (!bytes || bytes.length < 200 || bytes.length > 600 * 1024) return json(req, { error: "Please sign in the box first." }, 422);
+      const { data: p } = await db.from("rider_payouts").select("id, rider_id, status, method").eq("id", pid).maybeSingle();
+      if (!p || p.rider_id !== me.user_id || p.method !== "cash") return json(req, { error: "This cash-out isn’t yours." }, 403);
+      if (p.status !== "awaiting_signature") return json(req, { error: p.status === "paid" ? "You already signed for this." : "The store cancelled this cash-out." }, 409);
+      const path = `signatures/${me.user_id}/${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}.png`;
+      const up = await db.storage.from("rider-pay").upload(path, bytes, { contentType: "image/png", upsert: false });
+      if (up.error) throw up.error;
+      const at = new Date().toISOString();
+      const { data: done } = await db.from("rider_payouts").update({ status: "paid", signature_path: path, signed_at: at, signed_on: "rider_app", paid_at: at }).eq("id", pid).eq("status", "awaiting_signature").select("id");
+      if (!done?.length) { await db.storage.from("rider-pay").remove([path]); return json(req, { error: "This cash-out changed. Pull down to refresh." }, 409); }
+      return json(req, { ok: true });
+    }
+
+    /* ---------- messages from the owner: announcements, memos, updates ---------- */
+    if (a === "inbox") {
+      const { data: ms } = await db.from("rider_messages").select("id, kind, rider_id, title, body, needs_ack, created_at, created_by_name").is("deleted_at", null)
+        .or(`rider_id.is.null,rider_id.eq.${me.user_id}`).order("created_at", { ascending: false }).limit(50);
+      const ids = (ms || []).map((m: any) => m.id);
+      const { data: rd } = ids.length ? await db.from("rider_message_reads").select("message_id, read_at, ack_at").eq("rider_id", me.user_id).in("message_id", ids) : { data: [] };
+      const out = (ms || []).map((m: any) => { const r: any = (rd || []).find((x: any) => x.message_id === m.id); return { id: m.id, kind: m.kind, personal: !!m.rider_id, title: m.title, body: m.body, needs_ack: m.needs_ack, at: m.created_at, from: m.created_by_name, read: !!r, ack_at: r?.ack_at || null }; });
+      return json(req, { messages: out, unread: out.filter((m: any) => !m.read).length, to_ack: out.filter((m: any) => m.needs_ack && !m.ack_at).length });
+    }
+    if (a === "inbox_read" || a === "inbox_ack") {
+      const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).map(Number).filter((n: number) => Number.isInteger(n) && n > 0).slice(0, 60);
+      if (!ids.length) return json(req, { ok: true });
+      const { data: ms } = await db.from("rider_messages").select("id").in("id", ids).is("deleted_at", null).or(`rider_id.is.null,rider_id.eq.${me.user_id}`);
+      const mine = (ms || []).map((m: any) => m.id);
+      if (!mine.length) return json(req, { ok: true });
+      const at = new Date().toISOString();
+      await db.from("rider_message_reads").upsert(mine.map((id: number) => ({ message_id: id, rider_id: me.user_id })), { onConflict: "message_id,rider_id", ignoreDuplicates: true });
+      if (a === "inbox_ack") await db.from("rider_message_reads").update({ ack_at: at }).eq("rider_id", me.user_id).in("message_id", mine).is("ack_at", null);
+      return json(req, { ok: true });
+    }
+
     if (a === "list") {
       const since = new Date(Date.now() - 18 * 3600e3).toISOString();
       const { data: rows, error } = await db.from("orders").select("*").eq("rider_id", me.user_id).eq("order_type", "delivery")
