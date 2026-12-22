@@ -35,7 +35,7 @@
   function saveDraft() {
     try {
       var d = { step: CUR, at: Date.now(), check: CHECK, f: {} };
-      FIELDS.forEach(function (k) { d.f[k] = $(k).value; }); d.f.agree = $('agree').checked;
+      FIELDS.forEach(function (k) { d.f[k] = $(k).value; }); d.f.agree = $('agree').checked; d.f.agree_terms = $('agree_terms').checked;
       localStorage.setItem(DKEY, JSON.stringify(d));
     } catch (_e) {}
   }
@@ -45,7 +45,7 @@
     var d = null; try { d = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (_e) {}
     if (!d || Date.now() - d.at > 3 * 86400000) return;
     FIELDS.forEach(function (k) { if (d.f && d.f[k] != null && $(k)) $(k).value = d.f[k]; });
-    if (d.f) $('agree').checked = !!d.f.agree;
+    if (d.f) { $('agree').checked = !!d.f.agree; $('agree_terms').checked = !!d.f.agree_terms; }
     if (d.check) Object.keys(d.check).forEach(function (k) { CHECK[k] = d.check[k]; });
     var req; try { req = indexedDB.open('tbb_rider', 1); } catch (_e) { req = null; }
     if (req) {
@@ -65,8 +65,8 @@
     var n = Math.min(Math.max(Number(d.step) || 2, 2), 4);
     if (n > 2) { step(n); toast('Welcome back — your application is right where you left it.'); }
   }
-  document.addEventListener('input', function (e) { if (e.target && FIELDS.concat('agree').indexOf(e.target.id) > -1) saveDraft(); });
-  document.addEventListener('change', function (e) { if (e.target && FIELDS.concat('agree').indexOf(e.target.id) > -1) saveDraft(); });
+  document.addEventListener('input', function (e) { if (e.target && FIELDS.concat('agree', 'agree_terms').indexOf(e.target.id) > -1) saveDraft(); });
+  document.addEventListener('change', function (e) { if (e.target && FIELDS.concat('agree', 'agree_terms').indexOf(e.target.id) > -1) saveDraft(); });
   window.addEventListener('popstate', function (e) {
     if (!$('cam').hidden) { stopCam(); return; } // Back while the camera is open just closes the camera
     var n = e.state && e.state.rstep ? e.state.rstep : 2;
@@ -245,11 +245,12 @@
   $('submit').addEventListener('click', function () {
     clearErrs(); msg('m4', '');
     if (!$('agree').checked) return msg('m4', 'Please tick the box to agree to the privacy notice.', 'bad');
+    if (!$('agree_terms').checked) return msg('m4', 'Please read and tick the box to accept the Independent rider terms.', 'bad');
     var b = this; b.disabled = true; b.textContent = 'SENDING…';
     T.post('rider-apply', {
       action: 'submit', phone: normPhone($('phone').value), full_name: $('full_name').value.trim(), birthdate: $('birthdate').value, email: $('email').value.trim(), address: $('address').value.trim(),
       id_type: $('id_type').value, vehicle_model: $('vehicle_model').value.trim(), vehicle_color: $('vehicle_color').value.trim(), plate_no: $('plate_no').value,
-      id_photo: SHOT.id, license_photo: SHOT.license, selfie: SHOT.selfie, checks: CHECK, agree: true
+      id_photo: SHOT.id, license_photo: SHOT.license, selfie: SHOT.selfie, checks: CHECK, agree: true, agree_terms: true
     }).then(function (r) {
       b.disabled = false; b.textContent = 'SUBMIT APPLICATION';
       if (r.ok) { $('ref').textContent = r.ref; step(5); clearDraft(); return; }

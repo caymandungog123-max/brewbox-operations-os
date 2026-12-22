@@ -28,3 +28,7 @@ alter table public.payment_settings add column if not exists email_from text;
 
 -- 2026-12-22 13:10: Cayman dropped SMS/email checks from the rider application; the owner approves every rider.
 alter table public.rider_applications drop constraint if exists rider_applications_verified_chk;
+
+-- 2026-12-22 17:20: independent rider terms acceptance (required to apply)
+alter table public.rider_applications add column if not exists terms_version text;
+alter table public.rider_applications add column if not exists terms_at timestamptz;

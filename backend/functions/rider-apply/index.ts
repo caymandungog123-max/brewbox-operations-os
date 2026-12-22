@@ -4,6 +4,7 @@ import { clean, normPhone, normPlate, sendCode, checkCode, signTicket, readTicke
 // PUBLIC rider application (open link). Steps: details + mobile (no SMS/email check) + 3 live photos → owner reviews.
 // Photos go to the private rider-kyc bucket; nobody can read them except through the owner's back office.
 const CONSENT_VERSION = "2026-12-22";
+const TERMS_VERSION = "2026-12-22-independent-rider";
 const NAME_RE = /^[A-Za-zÑñÀ-ÿ][A-Za-zÑñÀ-ÿ .'-]{2,79}$/;
 
 function jpeg(data: unknown, label: string) {
@@ -89,6 +90,7 @@ Deno.serve(async (req) => {
       const vehicle_color = clean(b.vehicle_color, 30); if (vehicle_color.length < 2) errs.vehicle_color = "Enter its color.";
       const plate_no = normPlate(b.plate_no); if (!/^[A-Z0-9]{2,8}$/.test(plate_no) || !/\d/.test(plate_no)) errs.plate_no = "Enter the plate number as on the plate or OR/CR.";
       if (b.agree !== true) errs.agree = "Please read and agree to the privacy notice.";
+      if (b.agree_terms !== true) errs.agree_terms = "Please read and accept the Independent rider terms.";
       const idp = jpeg(b.id_photo, "ID"), lic = jpeg(b.license_photo, "driver’s license"), sel = jpeg(b.selfie, "face");
       if (idp.error) errs.id_photo = idp.error; if (lic.error) errs.license_photo = lic.error; if (sel.error) errs.selfie = sel.error;
       if (Object.keys(errs).length) return json(req, { error: "Please check the highlighted parts.", fields: errs }, 422);
@@ -122,7 +124,7 @@ Deno.serve(async (req) => {
       const { error } = await db.from("rider_applications").insert({
         ref, full_name, birthdate, phone, email,
         phone_verified_at: who?.via === "sms" ? new Date().toISOString() : null, email_verified_at: who?.via === "email" ? new Date().toISOString() : null, address, id_type, vehicle_model, vehicle_color, plate_no,
-        ...paths, checks, consent_version: CONSENT_VERSION, consent_at: new Date().toISOString(), ip, user_agent: clean(req.headers.get("user-agent"), 200),
+        ...paths, checks, consent_version: CONSENT_VERSION, consent_at: new Date().toISOString(), terms_version: TERMS_VERSION, terms_at: new Date().toISOString(), ip, user_agent: clean(req.headers.get("user-agent"), 200),
       });
       if (error) { await db.storage.from("rider-kyc").remove(Object.values(paths)); throw error; }
       return json(req, { ok: true, ref });
