@@ -167,6 +167,33 @@
   }
   Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.addEventListener('click', function () { tab(b.dataset.tab); }); });
 
+
+  /* ---------- keep the tablet signed in ----------
+     After the tablet sleeps, Android/Huawei pause timers, the sign-in token runs out and the app asks the
+     database as a guest ("permission denied for table orders"). Renew the sign-in quietly and try again;
+     only if it can't be renewed, show the sign-in screen once instead of a red error every 20 seconds. */
+  var healing = null;
+  function authErr(e) { return !!e && /permission denied|jwt|token|not authenticated|401|PGRST30/i.test((e.message || '') + ' ' + (e.code || '')); }
+  function heal() {
+    if (healing) return healing;
+    healing = sb.auth.getSession().then(function (r) {
+      var s = r.data && r.data.session;
+      if (s && s.expires_at && s.expires_at * 1000 > Date.now() + 30000) return true;
+      return sb.auth.refreshSession().then(function (x) { return !!(x.data && x.data.session); });
+    }).catch(function () { return false; }).then(function (ok) { healing = null; return ok; });
+    return healing;
+  }
+  function signedOutQuietly() {
+    show('v-login');
+    $('login-err').textContent = 'You were signed out because the tablet was asleep for a long time. Sign in again — your orders are safe.';
+    $('login-err').hidden = false;
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || !me) return;
+    try { sb.auth.startAutoRefresh(); } catch (e) {}
+    heal().then(function (ok) { if (ok) { try { loadOrders(); } catch (e) {} } else signedOutQuietly(); });
+  });
+  window.addEventListener('online', function () { if (me) heal().then(function (ok) { if (ok) try { loadOrders(); } catch (e) {} }); });
   /* ---------- orders ---------- */
   var PAYTXT = { paid: 'PAID', pending: 'AWAITING PAYMENT', pay_at_counter: 'PAY AT COUNTER', failed: 'PAYMENT FAILED', expired: 'EXPIRED', cancelled: 'PAYMENT CANCELLED', refunded: 'REFUNDED' };
   var PAYTONE = { paid: 'ok', pay_at_counter: 'wait', pending: 'wait' };
@@ -180,7 +207,12 @@
     if (filter === 'completed') q = q.eq('status', 'completed');
     if (filter === 'day' && $('o-day').value) { var d0 = new Date($('o-day').value + 'T00:00:00'); q = q.gte('created_at', d0.toISOString()).lt('created_at', new Date(d0.getTime() + 864e5).toISOString()); }
     q.then(function (r) {
-      if (r.error) { toast('Could not load orders: ' + r.error.message, true); return; }
+      if (r.error) {
+        if (authErr(r.error)) { if (!loadOrders.retry) { loadOrders.retry = 1; heal().then(function (ok) { if (ok) loadOrders(); else signedOutQuietly(); }); } else { loadOrders.retry = 0; signedOutQuietly(); } return; }
+        if (!loadOrders.lastErr || Date.now() - loadOrders.lastErr > 120000) { loadOrders.lastErr = Date.now(); toast('Orders didn’t refresh (' + r.error.message + '). Trying again…', true); }
+        return;
+      }
+      loadOrders.retry = 0;
       var fresh = r.data.filter(function (o) { return !knownIds[o.id] && o.entry_source !== 'backdated'; });
       if (Object.keys(knownIds).length && fresh.length) newOrderAlarm(fresh);
       r.data.forEach(function (o) {

@@ -37,6 +37,11 @@
   };
   $('l-pass').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('l-go').click(); });
 
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || !acct) return;
+    try { sb.auth.startAutoRefresh(); } catch (e) {}
+    try { load(); } catch (e) {}
+  });
   /* ---------- data ---------- */
   function start() {
     Promise.all([sb.from('products').select('id, category'), sb.from('store_settings').select('kds_food_categories').limit(1).maybeSingle()]).then(function (r) {
@@ -53,7 +58,13 @@
   function load() {
     sb.from('orders').select('id, ref, created_at, customer_name, order_type, table_no, notes, items, status, payment_status, is_test, archived_at, voided_at, parent_ref, batch_no, preparing_at, ready_at, kitchen_done_at')
       .gte('created_at', since()).order('created_at', { ascending: true }).limit(300).then(function (r) {
-        if (r.error) return toast('Can’t load orders: ' + r.error.message);
+        if (r.error) {
+          if (/permission denied|jwt|token|not authenticated|PGRST30/i.test(r.error.message + ' ' + (r.error.code || ''))) {
+            // the tablet slept and its sign-in ran out: renew it quietly, or ask to sign in again
+            return sb.auth.refreshSession().then(function (x) { if (x.data && x.data.session) load(); else { show('v-login'); err('You were signed out because the tablet was asleep for a long time. Sign in again.'); } });
+          }
+          return toast('Orders didn’t refresh. Trying again…');
+        }
         today = (r.data || []).filter(function (o) { return !o.archived_at && !o.voided_at && o.status !== 'cancelled'; });
         orders = today.filter(function (o) {
           if (PAYOK.indexOf(o.payment_status) < 0) return false;
