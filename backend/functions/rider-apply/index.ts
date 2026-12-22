@@ -63,6 +63,16 @@ Deno.serve(async (req) => {
       return json(req, { ok: true, state: "verified", email: r.row.email, phone: r.row.phone, ticket: await signTicket({ phone: r.row.phone, email: r.row.email, via: "email" }) });
     }
 
+    // Step 1 "Next": tell the rider right away if this mobile can't apply, before they take any photos.
+    if (a === "precheck") {
+      const phone = normPhone(clean(b.phone, 20));
+      if (!/^09\d{9}$/.test(phone)) return json(req, { error: "Enter your mobile number, e.g. 0917 123 4567.", field: "phone" }, 422);
+      if (await isBlocked(db, { phone })) return json(req, { error: "We can’t accept an application from this number.", field: "phone" }, 403);
+      const { data: open } = await db.from("rider_applications").select("ref, status").eq("phone", phone).in("status", ["pending", "approved"]).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (open) return json(req, { error: open.status === "approved" ? `${phone} is already an approved rider (${open.ref}). Sign in on the rider app, or use a different mobile number.` : `${phone} already has an application waiting for review (${open.ref}). We’ll contact you, or use a different mobile number.`, field: "phone", ref: open.ref }, 409);
+      return json(req, { ok: true });
+    }
+
     if (a === "status") { // applicant checks their application: ref + verified mobile ticket
       const who = await readTicket(b.ticket);
       if (!who) return json(req, { error: "Please verify again." }, 401);
@@ -95,10 +105,10 @@ Deno.serve(async (req) => {
       if (idp.error) errs.id_photo = idp.error; if (lic.error) errs.license_photo = lic.error; if (sel.error) errs.selfie = sel.error;
       if (Object.keys(errs).length) return json(req, { error: "Please check the highlighted parts.", fields: errs }, 422);
       if (await isBlocked(db, { phone, plate: plate_no, name: full_name, birthdate })) return json(req, { error: "We can’t accept this application." }, 403);
-      const { data: open } = await db.from("rider_applications").select("ref").eq("phone", phone).in("status", ["pending", "approved"]).maybeSingle();
-      if (open) return json(req, { error: `You already applied (${open.ref}).`, ref: open.ref }, 409);
+      const { data: open } = await db.from("rider_applications").select("ref, status").eq("phone", phone).in("status", ["pending", "approved"]).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (open) return json(req, { error: open.status === "approved" ? `${phone} is already an approved rider (${open.ref}). Use a different mobile number, or sign in on the rider app.` : `${phone} already applied (${open.ref}). Use a different mobile number, or wait for our call.`, ref: open.ref, fields: { phone: "This mobile number already applied (" + open.ref + ")." } }, 409);
       const { count: perIp } = await db.from("rider_applications").select("id", { count: "exact", head: true }).eq("ip", ip).gte("created_at", new Date(Date.now() - 86400000).toISOString());
-      if ((perIp || 0) >= 5) return json(req, { error: "Too many applications from this connection today." }, 429);
+      if ((perIp || 0) >= 12) return json(req, { error: "Too many applications from this connection today." }, 429);
 
       // Automatic flags for the owner (the phone read the ID; we re-check what we can here)
       const c = (b.checks && typeof b.checks === "object") ? b.checks : {};
