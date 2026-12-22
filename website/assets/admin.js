@@ -83,7 +83,7 @@
     });
   });
 
-  Array.prototype.forEach.call(document.querySelectorAll('.signout'), function (b) { b.addEventListener('click', function () { sb.auth.signOut().then(function () { location.reload(); }); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('.signout'), function (b) { b.addEventListener('click', function () { sb.auth.signOut({ scope: 'local' }).then(function () { location.reload(); }); }); });
 
   function boot() {
     sb.auth.getSession().then(function (s) {
@@ -96,8 +96,8 @@
       if (RECOVERY) { clearHash(); return show('v-reset'); }
       me = session.user;
       sb.from('admins').select('*').eq('user_id', me.id).maybeSingle().then(function (r) {
-        if (!r.data) { show('v-login'); $('login-err').textContent = 'This account has no back-office access.'; $('login-err').hidden = false; sb.auth.signOut(); return; }
-        if (r.data.active === false) { show('v-login'); $('login-err').textContent = 'This login has been switched off by the owner.'; $('login-err').hidden = false; sb.auth.signOut(); return; }
+        if (!r.data) { show('v-login'); $('login-err').textContent = 'This account has no back-office access.'; $('login-err').hidden = false; sb.auth.signOut({ scope: 'local' }); return; }
+        if (r.data.active === false) { show('v-login'); $('login-err').textContent = 'This login has been switched off by the owner.'; $('login-err').hidden = false; sb.auth.signOut({ scope: 'local' }); return; }
         if (r.data.role === 'rider') { location.replace('rider.html'); return; } // riders use their own portal
         if (r.data.role === 'purchaser') { location.replace('purchasing.html'); return; } // purchasers too
         if (r.data.must_change_password) return show('v-pass');

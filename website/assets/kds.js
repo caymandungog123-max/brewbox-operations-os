@@ -22,7 +22,7 @@
       var s = r.data.session; if (!s) return show('v-login');
       sb.from('admins').select('*').eq('user_id', s.user.id).maybeSingle().then(function (a) {
         acct = a.data;
-        if (!acct || acct.active === false || !can()) { show('v-login'); err('This login has no access to live orders. Ask the owner to tick “Live orders” for it in Team.'); sb.auth.signOut(); return; }
+        if (!acct || acct.active === false || !can()) { show('v-login'); err('This login has no access to live orders. Ask the owner to tick “Live orders” for it in Team.'); sb.auth.signOut({ scope: 'local' }); return; }
         show('v-kds'); start();
       });
     });
