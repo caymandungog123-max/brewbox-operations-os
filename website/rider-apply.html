@@ -37,12 +37,12 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 .shot.face img{width:72px;height:72px;border-radius:50%}
 .shot .t{flex:1;min-width:0}.shot .t b{display:block}.shot .t span{font-size:13px;color:#6B5A45}
 .shot.done{border-style:solid;border-color:#3F8A2C}
-.cam{position:fixed;inset:0;z-index:100;background:#000;display:flex;flex-direction:column}
-.cam video{flex:1;width:100%;object-fit:cover;background:#000}
-.cam .guide{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.9);border-radius:16px;pointer-events:none;background:transparent;box-shadow:0 0 0 200vmax rgba(0,0,0,.45)}
+.cam{position:fixed;left:0;right:0;top:0;height:100vh;height:100dvh;z-index:100;background:#000;overflow:hidden}
+.cam video{position:absolute;left:0;right:0;top:0;bottom:var(--camBar,180px);width:100%;height:calc(100% - var(--camBar,180px));object-fit:cover;background:#000}
+.cam .guide{position:absolute;left:50%;top:calc((100% - var(--camBar,180px)) / 2);transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.9);border-radius:16px;pointer-events:none;background:transparent;box-shadow:0 0 0 200vmax rgba(0,0,0,.45)}
 .cam .guide.idcard{width:86vw;max-width:520px;aspect-ratio:1.586}
 .cam .guide.face{width:62vw;max-width:320px;aspect-ratio:.78;border-radius:50%}
-.cam .bar{padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:#111;color:#fff;display:flex;flex-direction:column;gap:10px}
+.cam .bar{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:#111;color:#fff;display:flex;flex-direction:column;gap:10px}
 .cam .say{font-weight:800;font-size:16px;text-align:center}
 .cam .row{display:flex;gap:10px}.cam .row .btn{flex:1}
 .shutter{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#B5562B;align-self:center;cursor:pointer}
@@ -137,6 +137,6 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 </div>
 <div id="toast" hidden role="status"></div>
 <script src="assets/config.js?v=202612221200"></script>
-<script src="assets/rider-apply.js?v=202612221400"></script>
+<script src="assets/rider-apply.js?v=202612221410"></script>
 </body>
 </html>

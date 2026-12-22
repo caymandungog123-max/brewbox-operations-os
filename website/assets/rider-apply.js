@@ -104,12 +104,19 @@
   $('camx').addEventListener('click', function () { if (history.state && history.state.rcam) history.back(); else stopCam(); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'), function (b) { b.addEventListener('click', function () { openCam(b.dataset.cam); }); });
 
+  // Keep the shutter button on screen in in-app browsers (Messenger, Facebook) where 100vh is taller than what you see.
+  function fitCam() {
+    var c = $('cam'), h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+    c.style.height = h + 'px'; c.style.setProperty('--camBar', c.querySelector('.bar').offsetHeight + 'px');
+  }
+  window.addEventListener('resize', function () { if (!$('cam').hidden) fitCam(); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { if (!$('cam').hidden) fitCam(); });
   function openCam(kind) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('This browser can’t open the camera. Please use Chrome or Safari on your phone.');
     camKind = kind; blinkSeen = false; eyesOpenSeen = false; faceOk = false; oneFace = false;
     $('guide').className = 'guide ' + (kind === 'selfie' ? 'face' : 'idcard');
     try { history.pushState({ rstep: CUR, rcam: 1 }, '', location.pathname + location.search); } catch (_e) {}
-    $('say').textContent = 'Starting camera…'; $('snap').disabled = true; $('cam').hidden = false; document.body.style.overflow = 'hidden';
+    $('say').textContent = 'Starting camera…'; $('snap').disabled = true; $('cam').hidden = false; document.body.style.overflow = 'hidden'; fitCam();
     navigator.mediaDevices.getUserMedia({ video: { facingMode: kind === 'selfie' ? 'user' : { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (s) {
       stream = s; var v = $('vid'); v.srcObject = s; v.style.transform = kind === 'selfie' ? 'scaleX(-1)' : ''; return v.play();
     }).then(function () {
