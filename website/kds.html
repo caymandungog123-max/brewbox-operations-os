@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KDS — The Brew Box</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#101A08">
+<link rel="icon" href="assets/img/bo-icon-192.png">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:#101A08;color:#F5EEDF;font:500 16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer;border:0}
+.top{position:sticky;top:0;z-index:5;background:#182D09;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 2px 12px rgba(0,0,0,.4)}
+.brand{font-weight:800;letter-spacing:.12em;font-size:14px;color:#C9D9A8;margin-right:6px}
+.st{display:flex;gap:6px}
+.st button{background:#22380F;color:#E6D7BC;border-radius:12px;padding:10px 16px;font-weight:800;font-size:15px;min-height:48px;box-shadow:inset 0 0 0 2px #2F4A18}
+.st button[aria-pressed=true]{background:#F5EEDF;color:#182D09;box-shadow:none}
+.st small{display:block;font-weight:600;font-size:11.5px;opacity:.8}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.stat{background:#22380F;border-radius:12px;padding:6px 12px;min-width:86px}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:11px;letter-spacing:.08em;color:#C9D9A8;font-weight:700}
+.tbtn{background:#22380F;color:#F5EEDF;border-radius:12px;padding:10px 12px;min-height:48px;font-weight:700;font-size:13px}
+.tbtn.on{background:#3F6421}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;padding:14px;align-items:start}
+.tk{background:#F5EEDF;color:#1F1A12;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.tk .hd{padding:10px 12px;display:flex;justify-content:space-between;gap:8px;align-items:center;background:#3F6421;color:#fff}
+.tk.warn .hd{background:#B07A12}.tk.late .hd{background:#A3311A}
+.tk .ref{font-weight:800;font-size:19px;letter-spacing:.03em}
+.tk .tm{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.tk .sub{padding:8px 12px 0;display:flex;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:700}
+.pill{border-radius:999px;padding:3px 9px;background:#E6D7BC}
+.pill.dine{background:#DDEBCB}.pill.deliv{background:#FCE3C4}.pill.take{background:#E3E0F5}
+.pill.new{background:#182D09;color:#fff}.pill.food{background:#FFE7A3}.pill.ok{background:#2B6A1F;color:#fff}
+.lines{padding:8px 6px;display:flex;flex-direction:column}
+.ln{display:flex;gap:10px;padding:8px 6px;border-radius:10px;cursor:pointer;user-select:none;text-align:left;background:none;color:inherit;width:100%}
+.ln:active{background:#EADFC8}
+.ln .q{font-weight:800;font-size:20px;min-width:34px}
+.ln .n{font-weight:800;font-size:18px}
+.ln .m{display:block;font-weight:600;font-size:14px;color:#5B3A24}
+.ln.done{opacity:.4}.ln.done .n{text-decoration:line-through}
+.ln.dim .n{font-weight:600;font-size:15px;color:#6B5A45}
+.note{margin:0 12px 8px;background:#FFF1C9;color:#5A3C00;border-radius:10px;padding:8px 10px;font-weight:700;font-size:14px}
+.ft{padding:10px;display:flex;gap:8px;border-top:1px solid #E6D7BC;margin-top:auto}
+.ft button{flex:1;min-height:56px;border-radius:12px;font-weight:800;font-size:17px;letter-spacing:.04em}
+.go{background:#182D09;color:#fff}.rd{background:#2B6A1F;color:#fff}.fd{background:#B5562B;color:#fff}.gh{background:#E6D7BC;color:#1F1A12;flex:0 0 auto!important;padding:0 14px}
+.empty{grid-column:1/-1;text-align:center;padding:70px 20px;color:#C9D9A8;font-size:20px;font-weight:700}
+.box{max-width:420px;margin:12vh auto;padding:24px;background:#F5EEDF;color:#1F1A12;border-radius:18px;display:flex;flex-direction:column;gap:12px}
+.box input{font:inherit;padding:14px;border-radius:12px;border:2px solid #E6D7BC;width:100%}
+.box button{min-height:52px;border-radius:12px;background:#182D09;color:#fff;font-weight:800}
+.err{color:#A3311A;font-weight:700}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#F5EEDF;color:#182D09;font-weight:800;padding:12px 18px;border-radius:12px;z-index:20;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+dialog{border:0;border-radius:18px;max-width:440px;width:92vw;background:#F5EEDF;color:#1F1A12}
+dialog label{display:flex;gap:10px;align-items:center;padding:8px 0;font-weight:700}
+dialog input{width:22px;height:22px}
+</style>
+</head>
+<body>
+<div id="v-login" class="box" hidden>
+  <h2 style="margin:0">Kitchen display sign-in</h2>
+  <p style="margin:0;font-size:14px;color:#6B5A45">Use the back office email of the bar or kitchen team.</p>
+  <input id="l-email" type="email" autocomplete="username" placeholder="Email">
+  <input id="l-pass" type="password" autocomplete="current-password" placeholder="Password">
+  <button id="l-go" type="button">SIGN IN</button>
+  <p id="l-err" class="err" hidden></p>
+</div>
+<div id="v-kds" hidden>
+  <div class="top">
+    <span class="brand">THE BREW BOX · KDS</span>
+    <div class="st" role="group" aria-label="Station">
+      <button type="button" data-s="1" aria-pressed="true">KDS1<small>Bar · all items</small></button>
+      <button type="button" data-s="2" aria-pressed="false">KDS2<small>Kitchen · food only</small></button>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="s-open">0</b><span>OPEN</span></div>
+      <div class="stat"><b id="s-old">–</b><span>LONGEST WAIT</span></div>
+      <div class="stat"><b id="s-done">0</b><span>DONE TODAY</span></div>
+      <div class="stat"><b id="s-avg">–</b><span>AVG TIME</span></div>
+    </div>
+    <button class="tbtn" id="b-sound" type="button">🔕 SOUND OFF</button>
+    <button class="tbtn" id="b-undo" type="button" hidden>↩ UNDO</button>
+    <button class="tbtn" id="b-set" type="button" hidden>⚙ FOOD LIST</button>
+    <button class="tbtn" id="b-full" type="button">⛶</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+<dialog id="d-set">
+  <h3 style="margin:4px 0 6px">Which menu categories go to KDS2 (kitchen)?</h3>
+  <p style="margin:0 0 6px;font-size:14px;color:#6B5A45">Everything else shows on KDS1 only. KDS1 always shows every item.</p>
+  <div id="d-cats"></div>
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="tbtn" style="background:#E6D7BC;color:#1F1A12" id="d-no" type="button">CANCEL</button><button class="tbtn" style="background:#182D09;flex:1" id="d-ok" type="button">SAVE</button></div>
+</dialog>
+<div id="toast" hidden></div>
+<script src="assets/supabase-2.45.4.js?v=202612071640"></script>
+<script src="assets/config.js?v=202612081600"></script>
+<script src="assets/kds.js?v=202612222200"></script>
+</body>
+</html>
