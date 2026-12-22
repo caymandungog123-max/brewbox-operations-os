@@ -65,8 +65,10 @@ Deno.serve(async (req) => {
     const { data: claimed } = await db.from("orders").update({ pool_notified_at: new Date().toISOString() }).eq("id", o.id).is("rider_id", null).is("pool_notified_at", null).select("id");
     if (!claimed?.length) return json(req, { ok: true, already: true });
     const { data: riders } = await db.from("admins").select("user_id, on_duty").eq("role", "rider").eq("active", true);
-    const onDuty = (riders || []).filter((r: any) => r.on_duty);
-    const targets = onDuty.length ? onDuty : (riders || []); // nobody on duty → wake every active rider
+    const { data: no } = await db.from("delivery_events").select("rider_id").eq("order_id", o.id).eq("kind", "declined"); // don't ring riders who already passed on it
+    const rs = (riders || []).filter((r: any) => !(no || []).some((x: any) => x.rider_id === r.user_id));
+    const onDuty = rs.filter((r: any) => r.on_duty);
+    const targets = onDuty.length ? onDuty : rs; // nobody on duty → wake every active rider
     await Promise.allSettled(targets.map((r: any) => pushRider(db, r.user_id, {
       title: "📦 Delivery waiting — tap to accept", body: `${o.ref} · ${where} · ${collect}${onDuty.length ? "" : " · Go On duty to take it"}`, url: `/rider.html#${encodeURIComponent(o.ref)}`, tag: "job-" + o.ref,
     })));

@@ -200,6 +200,7 @@
   var NEXT = { new: ['preparing', 'START PREPARING'], preparing: ['ready', 'MARK READY'], ready: ['completed', 'COMPLETE'] };
   // A sale = paid, not cancelled, not voided, not a test. Cancelled and voided orders never count in Paid today or sales, archived or not.
   function isSale(o) { return o.payment_status === 'paid' && o.status !== 'cancelled' && !o.voided_at && !o.is_test; }
+  var knownBack = {};
   function startOfToday() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); }
   function loadOrders() {
     var q = sb.from('orders').select('*').order('created_at', { ascending: false }).limit(200);
@@ -221,6 +222,8 @@
           ringMessage(); toast('❌ ' + (o.customer_name || 'Customer') + ' cancelled ' + o.ref + (o.cancel_reason ? ' — ' + o.cancel_reason : '') + '. Stop making it.', true);
           sysNote('❌ Order ' + o.ref + ' cancelled', (o.customer_name || '') + (o.cancel_reason ? ' · ' + o.cancel_reason : ''), 'cxl-' + o.ref);
         }
+        if (knownIds[o.id] && o.backout_at && knownBack[o.id] !== o.backout_at && Date.now() - Date.parse(o.backout_at) < 600000) { ringMessage(); toast('⚠ ' + (o.backout_rider || 'The rider') + ' backed out of ' + o.ref + '. ' + (o.backout_reason || ''), true); sysNote('⚠ Rider backed out · ' + o.ref, o.backout_reason || '', 'backout-' + o.ref); }
+        knownBack[o.id] = o.backout_at;
         knownIds[o.id] = o.status;
       });
       orders = r.data; drawOrders(); loadMsgs(); silenceIfDone();
@@ -2140,6 +2143,7 @@
       (o.order_photo_path ? '<button type="button" class="abtn ghost" data-ophoto="' + esc(o.order_photo_path) + '">📷 ORDER PHOTO</button>' : '') +
       (rn ? '<span>🛵 ' + esc(rn.name) + '</span>' : '') +
       (o.out_at && t.rider_at ? '<span style="color:#4A3B2C">Rider GPS ' + ago(t.rider_at) + '</span>' : '') +
+      (open && !o.out_at && o.backout_at ? '<div style="flex-basis:100%;background:#F3D9D2;color:#7A1F0E;border-radius:12px;padding:10px 12px;line-height:1.45"><strong>⚠ ' + esc(o.backout_rider || 'The rider') + ' backed out</strong> · ' + new Date(o.backout_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '<br>Reason: ' + esc(o.backout_reason || '') + (o.backout_had_order ? '<br><strong>He had already picked it up. Check that the order is back at the store.</strong>' : '') + (o.rider_id || o.offline_rider_id ? '' : '<br>Looking for another rider. You can also pick one below.') + '</div>' : '') +
       '<span style="color:#4A3B2C">Customer GPS: ' + ({ sharing: 'shared ✓', declined: 'declined', stopped: 'stopped', blocked: 'blocked on phone' }[t.cust_sharing] || 'not shared') + '</span></div>' + sel +
       (!riders.length && open && !o.offline_rider_id ? '<span style="color:#8A2A14">' + (ridersErr ? 'App riders couldn’t load. Check the internet, they will show by themselves.' : 'No app riders yet. The owner can add one in the Team tab.') + '</span>' : '') +
       (riders.length && open && !o.rider_id && !o.offline_rider_id && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 ? '<span style="color:#8A5A00;font-weight:700">⚡ ' + (riders.some(function (r) { return r.on_duty; }) ? 'All On-duty riders are full — waiting in Open deliveries. Pick a rider above to assign now.' : 'No rider is On duty — riders were alerted to accept it. Pick one above to assign now.') + '</span>' : '') +

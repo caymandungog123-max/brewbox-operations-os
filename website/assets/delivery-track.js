@@ -146,6 +146,7 @@
     if (d.arrived_at) { t.textContent = (r.name || 'Your rider') + ' is here'; s.textContent = 'Your rider has arrived at your location.'; return; }
     if (d.out_at) { t.textContent = (dist != null && dist <= 300 ? 'Arriving soon' : 'On the way') + (dist != null ? ' · ' + TBBMap.fmtDist(dist) + ' away' : ''); s.textContent = (r.name || 'Your rider') + (r.vehicle ? ' · ' + r.vehicle : '') + (dist == null ? ' · share your location to see the distance' : ''); return; }
     var cd = (window.TBBCare && TBBCare.data()) || {};
+    if (!r.name && cd.backout) { t.textContent = 'Getting you another rider'; s.textContent = cd.backout.rider + ' can’t continue because of ' + cd.backout.why + '. Your order is safe with the store.'; return; }
     if (r.name && cd.picked_at) { t.textContent = r.name + ' has your order'; s.textContent = 'Picked up from the store. Leaving for you next.'; return; }
     if (r.name && cd.to_store_at) { t.textContent = r.name + ' is going to the store'; s.textContent = o.status === 'ready' ? 'Your order is ready and waiting for pick-up.' : 'We’re still preparing your order.'; return; }
     if (r.name) { t.textContent = r.name + ' is your rider'; s.textContent = (o.status === 'ready' ? 'Picking up your order now.' : 'Will pick up your order when it’s ready.'); return; }

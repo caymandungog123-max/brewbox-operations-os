@@ -13,7 +13,7 @@
     if (busy || (!force && Date.now() - at < 12000)) return; busy = true; at = Date.now();
     post({ action: 'status' }).then(function (r) {
       busy = false; if (!r || r.error) return; if (r.closed) return shut(r); d = r; draw();
-      var s = [r.to_store_at, r.picked_at, r.received_at, r.store_team].join('|'); if (s !== last) { last = s; if (window.TBBOrderPoll) window.TBBOrderPoll(); }
+      var s = [r.to_store_at, r.picked_at, r.received_at, r.store_team, r.backout && r.backout.why].join('|'); if (s !== last) { last = s; if (window.TBBOrderPoll) window.TBBOrderPoll(); }
     }).catch(function () { busy = false; });
   }
   // cancelled or voided: the order leaves this phone, stops sharing the location, and only a short note stays

@@ -14,7 +14,7 @@
     return sb.auth.getSession().then(function (s) {
       var tok = s.data.session && s.data.session.access_token;
       var body = { action: action }; for (var k in extra) body[k] = extra[k];
-      return fetch(['rider_steps', 'to_store', 'picked_up', 'rider_photo'].indexOf(action) > -1 ? T.fn('order-care') : FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) })
+      return fetch(['rider_steps', 'to_store', 'picked_up', 'rider_photo', 'back_out'].indexOf(action) > -1 ? T.fn('order-care') : FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) })
         .then(function (r) { return r.json().catch(function () { return { error: 'Server error (' + r.status + ')' }; }).then(function (j) { if (r.status === 401) { show('v-login'); } return j; }); });
     });
   }
@@ -312,6 +312,37 @@
       : o.out_at ? ['Papunta na po ako sa inyo 🛵', 'Malapit na po ako', 'Hindi ko po mahanap ang address. Pwede po ba akong tumawag?', 'Pasensya na po, medyo matatagalan nang kaunti dahil sa traffic.']
       : ['Good day po! Ako po ang rider ninyo.', 'Papunta na po ako sa store para kunin ang order ninyo.', 'Hinihintay ko na lang po ang order ninyo sa store.', 'Pwede po ba malaman ang landmark ninyo?'];
   }
+  var LINKB = 'border:0;background:none;cursor:pointer;min-height:44px;padding:0 6px;font:700 13.5px Manrope,system-ui,sans-serif;color:#8A2A14;text-decoration:underline';
+  var BACKWHY = [['vehicle', '🔧 Motorcycle problem'], ['emergency', '🚨 Emergency'], ['weather', '🌧 Bad weather or unsafe road'], ['far', '📍 Too far or can’t find the area'], ['busy', '🛵 I have another delivery'], ['other', '✏ Other reason']];
+  function backOut(o) { // 1) reason  2) are you sure  3) store and customer are told, the next rider is called
+    var kind = null, ov = document.createElement('div'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Pass this delivery to another rider');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:1700;background:rgba(20,16,10,.72);display:flex;align-items:flex-end;justify-content:center';
+    ov.innerHTML = '<div style="background:#fff;border-radius:24px 24px 0 0;width:100%;max-width:560px;max-height:92vh;overflow:auto;padding:22px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px"><div data-a style="display:flex;flex-direction:column;gap:12px"><h2 style="font-size:23px">Why can’t you continue?</h2><p style="font-size:14px;color:#4A3B2C">The store and the customer will be told.</p>' +
+      '<div role="radiogroup" aria-label="Reason" style="display:grid;gap:8px">' + BACKWHY.map(function (w) { return '<button type="button" role="radio" aria-checked="false" data-w="' + w[0] + '" class="btn b-soft" style="justify-content:flex-start;text-transform:none;letter-spacing:0;font-size:15.5px;min-height:50px;padding:0 16px">' + w[1] + '</button>'; }).join('') + '</div>' +
+      '<label for="bo-note" style="font-weight:700;font-size:14px">Details for the store</label><textarea id="bo-note" rows="2" maxlength="200" placeholder="e.g. Flat tire near the market" style="font:inherit;font-size:16px;border:1px solid #CDBF9F;border-radius:14px;padding:10px 14px;width:100%"></textarea>' +
+      (o.picked_at ? '<label style="display:flex;gap:10px;align-items:center;font-weight:700;font-size:15px;background:#FBF3E2;border-radius:14px;padding:12px"><input type="checkbox" id="bo-ret" style="width:24px;height:24px;flex:none;accent-color:#182D09"> I returned the order to the store</label>' : '') +
+      '<p data-err role="alert" hidden style="color:#8A2A14;font-weight:700;font-size:14px"></p><button type="button" class="btn b-main" data-next style="width:100%">NEXT</button><button type="button" class="btn b-line" data-x style="width:100%">KEEP THIS DELIVERY</button></div>' +
+      '<div data-b hidden style="display:flex;flex-direction:column;gap:12px"><h2 style="font-size:23px">Are you sure po?</h2><p data-sum style="font-size:15.5px"></p><p style="font-size:14px;color:#4A3B2C">You’ll lose this delivery and its pay. The customer’s order isn’t cancelled: another rider will bring it.</p><p data-err2 role="alert" hidden style="color:#8A2A14;font-weight:700;font-size:14px"></p>' +
+      '<button type="button" class="btn b-main" data-x style="width:100%;min-height:58px">NO, KEEP THIS DELIVERY</button><button type="button" class="btn" data-yes style="width:100%;background:#B3261E;color:#fff">YES, PASS IT TO ANOTHER RIDER</button></div></div>';
+    document.body.appendChild(ov);
+    var q = function (s) { return ov.querySelector(s); }, all = function (s, f) { Array.prototype.forEach.call(ov.querySelectorAll(s), f); }, err = function (s, t) { q(s).textContent = t; q(s).hidden = false; };
+    q('[data-b]').style.display = 'none';
+    all('[data-x]', function (b) { b.onclick = function () { ov.remove(); }; });
+    all('[data-w]', function (b) { b.onclick = function () { kind = b.dataset.w; all('[data-w]', function (x) { var on = x === b; x.setAttribute('aria-checked', String(on)); x.className = 'btn ' + (on ? 'b-main' : 'b-soft'); }); q('[data-err]').hidden = true; }; });
+    q('[data-next]').onclick = function () {
+      var n = q('#bo-note').value.trim(); if (!kind) return err('[data-err]', 'Pick a reason first.'); if (kind === 'other' && n.length < 3) return err('[data-err]', 'Please write the reason.');
+      if (o.picked_at && !q('#bo-ret').checked) return err('[data-err]', 'Return the order to the store first, then tick the box.');
+      q('[data-sum]').textContent = o.ref + ' for ' + String(o.customer).split(' ')[0] + '. Reason: ' + BACKWHY.filter(function (w) { return w[0] === kind; })[0][1].replace(/^\S+ /, '') + (n ? ' (' + n + ')' : '') + '.';
+      q('[data-a]').style.display = 'none'; q('[data-b]').hidden = false; q('[data-b]').style.display = 'flex';
+    };
+    q('[data-yes]').onclick = function () {
+      var b = this; b.disabled = true; b.textContent = 'ONE MOMENT…';
+      api('back_out', { ref: o.ref, kind: kind, note: q('#bo-note').value.trim(), returned: !!(q('#bo-ret') && q('#bo-ret').checked) }).then(function (r) {
+        if (r.error) { b.disabled = false; b.textContent = 'YES, PASS IT TO ANOTHER RIDER'; return err('[data-err2]', r.error); }
+        ov.remove(); hush(o.ref); ping(o, 'status'); open = null; history.replaceState(null, '', '#'); toast('Passed on. The store and the customer were told. Ingat po!'); load(true);
+      }).catch(function () { b.disabled = false; b.textContent = 'YES, PASS IT TO ANOTHER RIDER'; err('[data-err2]', 'No connection. You still have this delivery. Please try again.'); });
+    };
+  }
   function detail(o) {
     var items = (o.items || []).map(function (l) { var m = [l.size, l.bean, l.flavor].filter(Boolean).join(' · '); return '<div>' + l.qty + ' × ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">' + esc(m) + '</span>' : '') + '</div>'; }).join('');
     var act = '';
@@ -319,8 +350,7 @@
     if (!o.out_at) act = steps(o) + (!o.accepted ? '' : !o.to_store_at ? (readyWait(o) ? '' : '<div class="banner ' + (o.status === 'ready' ? 'b-info">✅ The order is ready.' : 'b-warn">☕ The store is preparing this. We’ll ring you when it’s ready.') + '</div><button class="btn b-main" data-act="to_store" ' + big + '>🏪 ON MY WAY TO THE STORE</button>')
       : !o.picked_at ? (o.status === 'ready' ? '<button class="btn b-main" data-act="picked_up" ' + big + '>📦 I PICKED UP THE ORDER</button>' : '<div class="banner b-warn">☕ Still being prepared. Pick it up once the store marks it ready.</div>')
       : '<div style="display:flex;flex-direction:column;gap:10px"><label class="btn b-line" style="width:100%;cursor:pointer">' + (o.has_photo ? '✓ PHOTO SENT · TAKE AGAIN' : '📷 TAKE A PHOTO OF THE ORDER') + '<input type="file" accept="image/*" capture="environment" data-photo style="position:absolute;opacity:0;width:1px;height:1px"></label>' + (o.has_photo ? '' : '<p style="font-size:13px;color:#6B5A45;text-align:center">The customer feels at ease when they see their order. You can skip this.</p>') + '</div>' +
-        '<button class="btn b-go" data-act="start" style="width:100%;min-height:66px;font-size:17px">🛵 GOING TO ' + who + '</button><p style="font-size:13px;color:#6B5A45;text-align:center">Tap when you leave the store. ' + who.charAt(0) + who.slice(1).toLowerCase() + ' will see you on the map and your delivery time starts.</p>') +
-      '<button class="btn b-soft" data-act="decline" style="width:100%;min-height:44px">✕ I CAN’T TAKE THIS ONE</button>';
+        '<button class="btn b-go" data-act="start" style="width:100%;min-height:66px;font-size:17px">🛵 GOING TO ' + who + '</button><p style="font-size:13px;color:#6B5A45;text-align:center">Tap when you leave the store. ' + who.charAt(0) + who.slice(1).toLowerCase() + ' will see you on the map and your delivery time starts.</p>');
     else {
       act = (o.arrive_by && !o.arrived_at ? '<div class="banner b-info">⏱ Arrive by <strong>' + new Date(o.arrive_by).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '</strong> · the promised time for this trip. Tap I’VE ARRIVED the moment you reach the customer.</div>' : '') +
         (o.arrived_at ? '' : '<button class="btn b-line" data-act="arrived" style="width:100%">📍 I’VE ARRIVED</button>') +
@@ -328,6 +358,8 @@
         '<button class="btn b-ok" data-act="delivered" style="width:100%">✓ DELIVERED</button>';
     }
     return '<div style="border-top:1px solid #F0E8D8">' +
+      // backing out sits above the map, far from the big step buttons
+      (o.accepted && !o.arrived_at ? '<div style="display:flex;justify-content:flex-end;padding:4px 14px">' + (!o.out_at ? '<button type="button" data-backout style="' + LINKB + '">↩ Pass to another rider</button>' : '<a href="tel:09262886064" style="' + LINKB + ';display:inline-flex;align-items:center">⚠ Problem on the road? Call the store</a>') + '</div>' : '') +
       '<div class="map" id="map-' + esc(o.ref) + '" role="region" aria-label="Delivery map"></div>' +
       '<div class="pad" style="display:flex;flex-direction:column;gap:12px">' +
       '<button class="btn locate" data-act="locate">📍 LOCATE CUSTOMER</button>' +
@@ -356,6 +388,7 @@
     if (m) { m.setDest(o.cust ? o.cust.lat : null, o.cust ? o.cust.lng : null, o.cust && o.cust.acc, 'Customer location'); if (myPos) m.setRider(myPos.lat, myPos.lng); m.invalidate(); }
     drawMsgs(o);
     card.querySelectorAll('[data-act]').forEach(function (b) { b.onclick = function () { act(o, b.dataset.act, b); }; });
+    var bo = card.querySelector('[data-backout]'); if (bo) bo.onclick = function () { backOut(o); };
     var pi = card.querySelector('[data-photo]');
     if (pi) pi.onchange = function () {
       var file = pi.files[0]; if (!file) return; toast('Sending the photo…');

@@ -4,6 +4,11 @@ import { pushOrder, pushStaff } from "./notify.ts";
 // The caring part of an order: where the rider is before leaving, the order photo, "I received my order", and problem reports.
 // Customers prove it's their order with the private link token; riders with their sign-in. Photos stay in a private bucket.
 const KINDS: Record<string, string> = { spill: "Spilled or damaged", wrong_item: "Wrong item", missing_item: "Missing item", quality: "Taste or quality", late: "Came late", other: "Other concern" };
+// why a rider passes a delivery on: [what the store reads, what the customer reads]
+const BACKOUT: Record<string, [string, string]> = {
+  vehicle: ["Motorcycle problem", "a motorcycle problem"], emergency: ["Emergency", "an emergency"], weather: ["Bad weather or unsafe road", "the weather on the road"],
+  far: ["Too far or can\u2019t find the area", "the distance"], busy: ["Has another delivery", "another delivery"], other: ["Other reason", "an unexpected reason"],
+};
 const REPORT_MS = 24 * 3600e3;
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, max);
 const first = (n: unknown) => String(n || "").trim().split(" ")[0];
@@ -31,7 +36,7 @@ Deno.serve(async (req) => {
 
     /* ---------- rider: steps before leaving the store, and the photo of the packed order ----------
        "On my way to the store" -> "I picked up the order" -> (optional photo) -> rider-api "start" = going to the customer, when the KPI clock starts. */
-    if (["rider_steps", "to_store", "picked_up", "rider_photo"].includes(a)) {
+    if (["rider_steps", "to_store", "picked_up", "rider_photo", "back_out"].includes(a)) {
       const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
       const { data: u } = await db.auth.getUser(jwt);
       if (!u?.user) return json(req, { error: "Please sign in again." }, 401);
@@ -42,10 +47,39 @@ Deno.serve(async (req) => {
         const { data: shut } = await db.from("orders").select("ref").eq("order_type", "delivery").not("voided_at", "is", null).is("rider_id", null).in("status", ["new", "preparing", "ready"]).limit(100);
         return json(req, { closed: (shut || []).map((r: any) => r.ref), steps: Object.fromEntries((rows || []).map((r: any) => [r.ref, { to_store_at: r.to_store_at, picked_at: r.rider_picked_at, has_photo: !!r.order_photo_path, voided: !!r.voided_at }])) });
       }
-      const { data: o } = await db.from("orders").select("id, ref, access_token, rider_id, status, out_at, delivered_at, to_store_at, rider_picked_at, rider_accepted_at, order_photo_path").eq("ref", clean(b.ref, 40)).maybeSingle();
+      const { data: o } = await db.from("orders").select("id, ref, access_token, rider_id, status, out_at, delivered_at, to_store_at, rider_picked_at, rider_accepted_at, order_photo_path, parent_ref, customer_name").eq("ref", clean(b.ref, 40)).maybeSingle();
       if (!o || o.rider_id !== me.user_id) return json(req, { error: "This delivery isn’t assigned to you." }, 403);
       if (o.delivered_at || !["new", "preparing", "ready"].includes(o.status)) return json(req, { error: "This delivery is already finished." }, 409);
       const log = (kind: string) => db.from("delivery_events").insert({ order_id: o.id, rider_id: me.user_id, actor: "rider", actor_id: me.user_id, kind });
+      if (a === "back_out") {
+        const why = String(b.kind || ""), note = clean(b.note, 200);
+        if (!BACKOUT[why]) return json(req, { error: "Pick a reason first." }, 422);
+        if (why === "other" && note.length < 3) return json(req, { error: "Please write the reason." }, 422);
+        if (o.out_at) return json(req, { error: "You already left the store with this order. Please call the store at 0926 288 6064." }, 409);
+        if (o.rider_picked_at && b.returned !== true) return json(req, { error: "Return the order to the store first, then tick the box." }, 409);
+        const reason = BACKOUT[why][0] + (note ? ": " + note : "");
+        // batches of the same delivery go together
+        const root = o.parent_ref || o.ref;
+        const { data: grp } = await db.from("orders").select("id, ref, access_token").eq("rider_id", me.user_id).is("out_at", null).is("delivered_at", null).is("voided_at", null).in("status", ["new", "preparing", "ready"]).or(`ref.eq.${root},parent_ref.eq.${root}`);
+        const at = new Date().toISOString(), done: any[] = [];
+        for (const g of (grp || []).sort((x: any, y: any) => (x.ref === root ? -1 : y.ref === root ? 1 : 0))) {
+          await db.from("delivery_events").insert({ order_id: g.id, rider_id: me.user_id, actor: "rider", actor_id: me.user_id, kind: "declined", meta: { reason, backed_out: true } }); // first: so auto-dispatch skips this rider
+          const { data: ok } = await db.from("orders").update({ rider_id: null, rider_notified_at: null, pool_notified_at: null, backout_at: at, backout_kind: why, backout_reason: reason, backout_rider: me.name, backout_had_order: !!o.rider_picked_at }).eq("id", g.id).eq("rider_id", me.user_id).is("out_at", null).select("id");
+          if (ok?.length) done.push(g);
+        }
+        if (!done.length) return json(req, { error: "This delivery changed. Please refresh." }, 409);
+        const tell = async () => {
+          const { data: st } = await db.from("admins").select("user_id, role, perms").eq("active", true).neq("role", "rider");
+          const ids = (st || []).filter((x: any) => x.role === "owner" || (Array.isArray(x.perms) && x.perms.includes("orders"))).map((x: any) => x.user_id);
+          await Promise.allSettled([
+            pushStaff(db, ids, { title: `\u26a0\ufe0f ${first(me.name)} backed out \u00b7 ${o.ref}`, body: `${reason}.${o.rider_picked_at ? " He says the order is back at the store: please check." : ""} Looking for another rider.`, url: "/admin.html#orders", tag: "backout-" + o.ref }),
+            pushOrder(db, done[0].id, { title: "We\u2019re getting you another rider", body: `${first(me.name)} can\u2019t continue because of ${BACKOUT[why][1]}. Your order ${o.ref} is safe with the store.`, url: custUrl(done[0]), tag: "rider-" + o.ref }),
+          ]);
+        };
+        // @ts-ignore EdgeRuntime is provided by Supabase
+        EdgeRuntime.waitUntil(tell().catch((e) => console.error(e)));
+        return json(req, { ok: true, passed: done.length });
+      }
       if (a !== "rider_photo") {
         if (o.out_at || (a === "to_store" ? o.to_store_at : o.rider_picked_at)) return json(req, { ok: true });
         if (a === "picked_up" && o.status !== "ready") return json(req, { error: "The order isn’t ready yet. Wait until the store marks it ready." }, 409);
@@ -78,7 +112,7 @@ Deno.serve(async (req) => {
     }
     const token = String(b.token || "");
     if (token.length < 16) return json(req, { error: "Order not found." }, 404);
-    const { data: o } = await db.from("orders").select("id, ref, access_token, customer_name, order_type, status, payment_status, voided_at, rider_id, offline_rider_id, offline_rider_name, to_store_at, rider_picked_at, order_photo_path, out_at, delivered_at, completed_at, updated_at, customer_received_at, cancelled_by").eq("ref", clean(b.ref, 40)).maybeSingle();
+    const { data: o } = await db.from("orders").select("id, ref, access_token, customer_name, order_type, status, payment_status, voided_at, rider_id, offline_rider_id, offline_rider_name, to_store_at, rider_picked_at, order_photo_path, out_at, delivered_at, completed_at, updated_at, customer_received_at, cancelled_by, backout_at, backout_kind, backout_rider").eq("ref", clean(b.ref, 40)).maybeSingle();
     if (!o || String(o.access_token) !== token) return json(req, { error: "Order not found." }, 404);
     const closed = o.voided_at ? "store" : o.status === "cancelled" ? (o.cancelled_by === "customer" ? "customer" : "store") : null;
     if (closed && a === "status") return json(req, { closed, paid: ["paid", "refunded"].includes(o.payment_status), problems: [] });
@@ -92,7 +126,7 @@ Deno.serve(async (req) => {
       const { data: signed } = paths.length ? await db.storage.from("order-photos").createSignedUrls(paths, 3600) : { data: [] };
       const url = (p: string | null) => (p ? (signed || []).find((x: any) => x.path === p)?.signedUrl || null : null);
       return json(req, {
-        to_store_at: o.to_store_at, picked_at: o.rider_picked_at, photo_url: url(o.order_photo_path), store_team: o.offline_rider_name || null, received_at: o.customer_received_at,
+        to_store_at: o.to_store_at, picked_at: o.rider_picked_at, photo_url: url(o.order_photo_path), store_team: o.offline_rider_name || null, backout: o.backout_at && !o.rider_id && !o.offline_rider_id ? { rider: first(o.backout_rider), why: (BACKOUT[o.backout_kind] || BACKOUT.other)[1] } : null, received_at: o.customer_received_at,
         // only for deliveries without an app rider: the customer's tap finishes the order
         can_receive: o.order_type === "delivery" && !!o.offline_rider_id && o.status === "ready" && !!o.out_at && !o.voided_at && !o.customer_received_at,
         can_report: canReport && (probs || []).length < 3, report_until: doneAt ? new Date(Date.parse(doneAt) + REPORT_MS).toISOString() : null,
