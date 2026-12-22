@@ -65,12 +65,16 @@ Deno.serve(async (req) => {
     const { data: claimed } = await db.from("orders").update({ pool_notified_at: new Date().toISOString() }).eq("id", o.id).is("rider_id", null).is("pool_notified_at", null).select("id");
     if (!claimed?.length) return json(req, { ok: true, already: true });
     const { data: riders } = await db.from("admins").select("user_id, on_duty").eq("role", "rider").eq("active", true);
-    const { data: no } = await db.from("delivery_events").select("rider_id").eq("order_id", o.id).eq("kind", "declined"); // don't ring riders who already passed on it
-    const rs = (riders || []).filter((r: any) => !(no || []).some((x: any) => x.rider_id === r.user_id));
+    const { data: no } = await db.from("delivery_events").select("rider_id, meta").eq("order_id", o.id).eq("kind", "declined"); // don't ring riders who already passed on it
+    const rs = (riders || []).filter((r: any) => !(no || []).some((x: any) => x.rider_id === r.user_id && !x.meta?.timeout));
     const onDuty = rs.filter((r: any) => r.on_duty);
-    const targets = onDuty.length ? onDuty : rs; // nobody on duty → wake every active rider
+    // one delivery at a time: riders who are still on a delivery aren't rung, they see it again once they're free
+    const { data: jobs } = await db.from("orders").select("rider_id").eq("order_type", "delivery").not("rider_id", "is", null).in("status", ACTIVE).is("delivered_at", null).is("voided_at", null).is("archived_at", null);
+    const free = (r: any) => !(jobs || []).some((x: any) => x.rider_id === r.user_id);
+    const anyDuty = (riders || []).some((r: any) => r.on_duty);
+    const targets = (anyDuty ? onDuty : rs).filter(free); // nobody on duty → wake every active rider
     await Promise.allSettled(targets.map((r: any) => pushRider(db, r.user_id, {
-      title: "📦 Delivery waiting — tap to accept", body: `${o.ref} · ${where} · ${collect}${onDuty.length ? "" : " · Go On duty to take it"}`, url: `/rider.html#${encodeURIComponent(o.ref)}`, tag: "job-" + o.ref,
+      title: "📦 Delivery waiting — tap to accept", body: `${o.ref} · ${where} · ${collect}${anyDuty ? "" : " · Go On duty to take it"}`, url: `/rider.html#${encodeURIComponent(o.ref)}`, tag: "job-" + o.ref,
     })));
     return json(req, { ok: true, notified: "pool", riders: targets.length });
   } catch (e) {

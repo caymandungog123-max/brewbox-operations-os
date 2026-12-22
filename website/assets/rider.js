@@ -14,7 +14,7 @@
     return sb.auth.getSession().then(function (s) {
       var tok = s.data.session && s.data.session.access_token;
       var body = { action: action }; for (var k in extra) body[k] = extra[k];
-      return fetch(['rider_steps', 'to_store', 'picked_up', 'rider_photo', 'back_out'].indexOf(action) > -1 ? T.fn('order-care') : FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) })
+      return fetch(['rider_steps', 'pass', 'to_store', 'picked_up', 'rider_photo', 'back_out'].indexOf(action) > -1 ? T.fn('order-care') : FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) })
         .then(function (r) { return r.json().catch(function () { return { error: 'Server error (' + r.status + ')' }; }).then(function (j) { if (r.status === 401) { show('v-login'); } return j; }); });
     });
   }
@@ -213,6 +213,7 @@
       (r.orders || []).forEach(function (o) { var old = orders.filter(function (x) { return x.ref === o.ref; })[0] || {}; Object.assign(o, st[o.ref] || { to_store_at: old.to_store_at, picked_at: old.picked_at, has_photo: old.has_photo }); });
       r.orders = (r.orders || []).filter(function (o) { return !o.voided; }); // voided by the store: off the rider's list, no ringing
       r.pool = (r.pool || []).filter(function (o) { return (rr[1].closed || []).indexOf(o.ref) < 0; });
+      if ((r.orders || []).some(function (o) { return !o.done; })) r.pool = []; // one delivery at a time: new ones show again after DELIVERED
       retryTaps();
       var before = orders.map(function (o) { return o.ref; }), poolBefore = pool.map(function (o) { return o.ref; });
       orders = r.orders || []; pool = r.pool || []; store = r.store || {};
@@ -501,25 +502,31 @@
 
   /* ---------- open deliveries: unassigned orders any rider can accept ---------- */
   function ago(t) { var m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
+  var claiming = false;
+  function quietJobs(ref) { if (navigator.serviceWorker) navigator.serviceWorker.ready.then(function (g) { return g.getNotifications(); }).then(function (l) { l.forEach(function (n) { if (ref ? n.tag === 'job-' + ref : /^job-/.test(n.tag || '')) n.close(); }); }).catch(function () {}); }
   function drawPool() {
     var box = $('pool');
     alarm();
     if (!pool.length) { box.innerHTML = ''; return; }
     box.innerHTML = '<section class="card pad" aria-label="Open deliveries" style="display:flex;flex-direction:column;gap:10px;border:2px solid #B5562B">' +
-      '<h2 style="font-size:20px">📦 Open deliveries</h2><p style="font-size:13px;color:#6B5A45">No rider has these yet. First to accept gets it.</p>' +
+      '<h2 style="font-size:20px">📦 Open deliveries</h2><p style="font-size:13px;color:#6B5A45">All free riders see this. First to accept gets it. One delivery at a time.</p>' +
       pool.map(function (o) {
-        return '<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid #F0E8D8;padding-top:10px">' +
+        return '<div style="display:flex;flex-direction:column;gap:10px;border-top:1px solid #F0E8D8;padding-top:10px">' +
           '<div style="min-width:0"><div style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#6B5A45">' + esc(o.ref) + ' · ' + esc(ago(o.created_at)) + '</div>' +
           '<div style="font-weight:700">' + esc(o.landmark || o.address) + '</div><div style="font-size:13px;color:#4A3B2C">' + esc(o.items) + ' item' + (o.items === 1 ? '' : 's') + ' · ' + (o.collect ? 'collect ' + peso(o.collect) : 'paid online') + (o.status === 'ready' ? ' · <b style="color:#2B6A1F">ready now</b>' : '') + '</div></div>' +
-          '<button class="btn b-go" data-claim="' + esc(o.ref) + '" style="min-height:48px;flex:none">ACCEPT</button></div>';
+          '<div style="display:grid;grid-template-columns:2fr 1fr;gap:10px"><button class="btn b-go" data-claim="' + esc(o.ref) + '" style="min-height:56px;width:100%;font-size:16px">✅ ACCEPT DELIVERY</button><button class="btn b-soft" data-pass="' + esc(o.ref) + '" style="min-height:56px">✕ CAN’T</button></div></div>';
       }).join('') + '</section>';
+    box.querySelectorAll('[data-pass]').forEach(function (b) {
+      b.onclick = function () { b.disabled = true; api('pass', { ref: b.dataset.pass }).then(function (r) { if (r.error) { b.disabled = false; return toast(r.error, true); } pool = pool.filter(function (p) { return p.ref !== b.dataset.pass; }); quietJobs(b.dataset.pass); drawPool(); draw(); toast('Okay po. The other riders can still take it.'); }).catch(function () { b.disabled = false; toast('No connection. Try again.', true); }); };
+    });
     box.querySelectorAll('[data-claim]').forEach(function (b) {
       b.onclick = function () {
+        if (claiming) return; claiming = true; setTimeout(function () { claiming = false; }, 6000);
         b.disabled = true; b.textContent = '…';
         api('claim', { ref: b.dataset.claim }).then(function (r) {
-          if (r.error) { toast(r.error, true); load(true); return; }
-          toast('It’s yours! ' + b.dataset.claim + ' — check the details below.'); open = b.dataset.claim; history.replaceState(null, '', '#' + open); load(true);
-        }).catch(function () { b.disabled = false; b.textContent = 'ACCEPT'; toast('No connection. Try again.', true); });
+          claiming = false; if (r.error) { toast(r.error, true); load(true); return; }
+          pool = []; quietJobs(); toast('It’s yours! ' + b.dataset.claim + ' — check the details below.'); open = b.dataset.claim; history.replaceState(null, '', '#' + open); load(true);
+        }).catch(function () { claiming = false; b.disabled = false; b.textContent = '✅ ACCEPT DELIVERY'; toast('No connection. Try again.', true); });
       };
     });
   }

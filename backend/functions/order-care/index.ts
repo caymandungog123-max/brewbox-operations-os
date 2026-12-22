@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
 
     /* ---------- rider: steps before leaving the store, and the photo of the packed order ----------
        "On my way to the store" -> "I picked up the order" -> (optional photo) -> rider-api "start" = going to the customer, when the KPI clock starts. */
-    if (["rider_steps", "to_store", "picked_up", "rider_photo", "back_out"].includes(a)) {
+    if (["rider_steps", "pass", "to_store", "picked_up", "rider_photo", "back_out"].includes(a)) {
       const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
       const { data: u } = await db.auth.getUser(jwt);
       if (!u?.user) return json(req, { error: "Please sign in again." }, 401);
@@ -45,7 +45,16 @@ Deno.serve(async (req) => {
       if (a === "rider_steps") {
         const { data: rows } = await db.from("orders").select("ref, to_store_at, rider_picked_at, order_photo_path, voided_at").eq("rider_id", me.user_id).in("status", ["new", "preparing", "ready"]).is("delivered_at", null).limit(20);
         const { data: shut } = await db.from("orders").select("ref").eq("order_type", "delivery").not("voided_at", "is", null).is("rider_id", null).in("status", ["new", "preparing", "ready"]).limit(100);
-        return json(req, { closed: (shut || []).map((r: any) => r.ref), steps: Object.fromEntries((rows || []).map((r: any) => [r.ref, { to_store_at: r.to_store_at, picked_at: r.rider_picked_at, has_photo: !!r.order_photo_path, voided: !!r.voided_at }])) });
+        // hide from this rider: deliveries they passed on, and add-on batches whose first order is still waiting (they travel together)
+        const { data: open } = await db.from("orders").select("id, ref, parent_ref").eq("order_type", "delivery").is("rider_id", null).is("offline_rider_id", null).is("delivered_at", null).in("status", ["new", "preparing", "ready"]).limit(100);
+        const { data: no } = open?.length ? await db.from("delivery_events").select("order_id, meta").eq("rider_id", me.user_id).eq("kind", "declined").in("order_id", open.map((r: any) => r.id)) : { data: [] };
+        const hide = (open || []).filter((r: any) => (no || []).some((n: any) => n.order_id === r.id && !n.meta?.timeout) || (r.parent_ref && (open || []).some((p: any) => p.ref === r.parent_ref)));
+        return json(req, { closed: [...(shut || []), ...hide].map((r: any) => r.ref), steps: Object.fromEntries((rows || []).map((r: any) => [r.ref, { to_store_at: r.to_store_at, picked_at: r.rider_picked_at, has_photo: !!r.order_photo_path, voided: !!r.voided_at }])) });
+      }
+      if (a === "pass") { // "can't take this one": stops ringing this rider only; the others still see it
+        const { data: p } = await db.from("orders").select("id").eq("ref", clean(b.ref, 40)).eq("order_type", "delivery").is("rider_id", null).is("delivered_at", null).maybeSingle();
+        if (p) await db.from("delivery_events").insert({ order_id: p.id, rider_id: me.user_id, actor: "rider", actor_id: me.user_id, kind: "declined", meta: { passed: true } });
+        return json(req, { ok: true });
       }
       const { data: o } = await db.from("orders").select("id, ref, access_token, rider_id, status, out_at, delivered_at, to_store_at, rider_picked_at, rider_accepted_at, order_photo_path, parent_ref, customer_name").eq("ref", clean(b.ref, 40)).maybeSingle();
       if (!o || o.rider_id !== me.user_id) return json(req, { error: "This delivery isn’t assigned to you." }, 403);
