@@ -67,6 +67,30 @@ a{color:#3F6421}
 .otype{display:inline-flex;align-items:center;gap:6px;font:800 14px Manrope,system-ui,sans-serif;letter-spacing:.08em;border-radius:999px;padding:6px 14px}
 .otype.dine{background:#182D09;color:#F5EEDF}.otype.deliv{background:#0E4A7A;color:#FFFFFF}.dbox{background:#EEF4FA;border-radius:12px;padding:10px 12px;font-size:14px;display:flex;flex-direction:column;gap:8px}.dbox select{font:inherit;min-height:40px;border:1px solid #9FB6CC;border-radius:10px;padding:4px 10px;background:#fff}.dlog{font-size:12.5px;color:#4A3B2C;border-left:2px solid #CDBF9F;padding-left:10px;display:flex;flex-direction:column;gap:3px}.otype.take{background:#B5562B;color:#FFFFFF}
 .cxl{font-size:14px;background:#FBEDE9;color:#8A2A14;border-radius:10px;padding:8px 10px}
+/* KDS: items easy to read, new orders highlighted; body.kds-big (per device, on by default) makes it bigger still */
+.oitems{border-top:1px solid #EFE6D3;padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.oline{display:flex;gap:10px;align-items:flex-start}
+.oline .oq{flex:none;min-width:44px;text-align:center;background:#182D09;color:#F5EEDF;border-radius:10px;font:800 18px Manrope,system-ui,sans-serif;padding:4px 8px}
+.oline .on{flex:1;font-weight:800;font-size:18px;line-height:1.25;color:#182D09}.oline .on small{display:block;font-weight:700;font-size:15px;color:#5B4A35;margin-top:2px}
+.oline .op{flex:none;color:#6B5A45;font-size:14px;padding-top:4px}
+.oline.cont .oq{background:#EFE6D3;color:#4A3B2C}.oline.cont .on{font-size:15px;font-weight:700}
+.onew{background:#FFD84D;color:#3A2A00;font:800 18px Manrope,system-ui,sans-serif;letter-spacing:.12em;text-align:center;border-radius:12px;padding:8px;animation:newglow 1.4s ease-in-out infinite}
+@keyframes newglow{50%{background:#FFE88F}}
+.ocard.isnew{background:#FFFBEA}
+.onote{font-size:16px;font-weight:700;background:#FFF4D6;color:#5A3D06;border-radius:10px;padding:8px 10px}
+.kds-big #orders{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))}
+.kds-big .ocard .oref{font-size:24px!important}
+.kds-big .ocard .otype{font-size:19px;padding:8px 18px}
+.kds-big .oline .oq{font-size:26px;min-width:58px;padding:6px 10px}
+.kds-big .oline .on{font-size:25px}.kds-big .oline .on small{font-size:18px}
+.kds-big .oline .op{font-size:15px;padding-top:8px}
+.kds-big .onew{font-size:22px;padding:10px}
+.kds-big .onote{font-size:19px}
+#kds-bar select{font:inherit;font-size:14px;min-height:40px;border:1px solid #CDBF9F;border-radius:10px;padding:4px 10px;background:#fff}
+.cxlbox{position:fixed;inset:0;z-index:95;background:rgba(20,16,10,.78);display:flex;align-items:center;justify-content:center;padding:16px}
+.cxlbox .card{width:100%;max-width:480px;display:flex;flex-direction:column;gap:12px;max-height:92vh;overflow:auto}
+.cxlbox .why{display:flex;flex-wrap:wrap;gap:8px}
+.cxlbox textarea{font:inherit;min-height:70px;border:1px solid #CDBF9F;border-radius:12px;padding:10px}
 .ccard{background:#FFFFFF;border:1px solid #EADFC9;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:10px;font-size:14px}
 .ccard.c-new{box-shadow:0 0 0 2px #B5562B}.ccard dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}.ccard dt{color:#6B5A45;font-weight:600}.ccard dd{margin:0}
 .ctag{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;background:#F5EEDF;font-size:12.5px;font-weight:600;margin:0 4px 4px 0}
@@ -244,6 +268,20 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <button class="abtn primary" id="past-open" type="button" style="margin-left:auto">+ ADD PAST ORDER</button>
       </div>
       <p style="font-size:13px;color:#6B5A45;margin-top:-10px">Live · new orders chime and appear here automatically. Pick a day on the calendar to see any past date.</p>
+      <div id="kds-bar" class="card" hidden style="padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+          <label class="switch"><input type="checkbox" id="kds-big"> 🔍 Big order cards</label>
+          <label class="switch"><input type="checkbox" id="kds-auto"> 🖨 Print new orders automatically on this device</label>
+          <button type="button" id="kds-flush" class="abtn primary" hidden>🖨 PRINT WAITING</button>
+        </div>
+        <div id="kds-print-set" hidden style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <select id="kds-way" aria-label="Printer on this device"><option value="bt">Bluetooth printer (direct)</option><option value="rawbt">RawBT app (Android)</option><option value="dialog">Print dialog</option></select>
+          <select id="kds-what" aria-label="What prints"><option value="ticket">Kitchen ticket (big items, no prices)</option><option value="slip">Order slip (with prices)</option></select>
+          <button type="button" id="kds-pair" class="abtn">PAIR PRINTER</button>
+          <button type="button" id="kds-test" class="abtn ghost">TEST PRINT</button>
+        </div>
+        <span id="kds-st" style="font-size:13px;color:#4A3B2C"></span>
+      </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:-6px"><p id="orders-hint" style="font-size:13px;color:#3F6421;font-weight:600"></p><button type="button" id="o-archive-all" class="abtn ghost" hidden>🗄 ARCHIVE ALL SHOWN</button></div>
       <form id="past-form" class="card" hidden style="display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:26px">Add a past order</h2><span class="pill wait">BACKDATED ENTRY</span></div>
@@ -906,14 +944,15 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612201600"></script>
-<script src="assets/admin.js?v=202612221500"></script>
+<script src="assets/admin.js?v=202612221700"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
 <script src="assets/rider-pay-admin.js?v=202612221500"></script>
 <script src="assets/crm.js?v=202612201730"></script>
 <script src="assets/activity.js?v=202612211500"></script>
-<script src="assets/btprint.js?v=202612211200"></script>
-<script src="assets/reports.js?v=202612211200"></script>
+<script src="assets/btprint.js?v=202612221700"></script>
+<script src="assets/reports.js?v=202612221700"></script>
+<script src="assets/kds-print.js?v=202612221700"></script>
 <script src="assets/wallet-admin.js?v=202612211600"></script>
 <div id="bo-bar" hidden role="region" aria-label="Install the back office app" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#F5EEDF;border-top:1px solid #CDBF9F;box-shadow:0 -6px 24px rgba(24,45,9,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom))">
   <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap">

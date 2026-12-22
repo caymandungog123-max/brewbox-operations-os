@@ -190,6 +190,7 @@
         knownIds[o.id] = o.status;
       });
       orders = r.data; drawOrders(); loadMsgs(); silenceIfDone();
+      if (window.TBBKds) try { window.TBBKds.orders(orders); } catch (e) {}
       if (orders.some(function (x) { return x.order_type === 'delivery'; })) { loadRiders().then(function () { loadTracks().then(function () { drawOrders(); if (!$('t-delivery').hidden) dDraw(); }); }); dWatch(); }
     });
   }
@@ -227,10 +228,11 @@
       var canWork = ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 && !o.voided_at;
       var card = document.createElement('article'); card.className = 'ocard' + (o.status === 'new' && canWork ? ' isnew' : '');
       card.innerHTML =
-        '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong style="font-size:18px;letter-spacing:.03em">' + esc(o.ref) + '</strong><span class="otype ' + (o.order_type === 'dine_in' ? 'dine">🍽 DINE-IN' + (o.table_no ? ' · TABLE ' + esc(o.table_no) : '') : o.order_type === 'delivery' ? 'deliv">🛵 DELIVERY' : 'take">🥡 TAKE-OUT') + '</span></span><span style="color:#6B5A45;font-size:13px">' + time + '</span></div>' +
+        (o.status === 'new' && canWork ? '<div class="onew">🔔 NEW ORDER</div>' : '') +
+        '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong class="oref" style="font-size:18px;letter-spacing:.03em">' + esc(o.ref) + '</strong><span class="otype ' + (o.order_type === 'dine_in' ? 'dine">🍽 DINE-IN' + (o.table_no ? ' · TABLE ' + esc(o.table_no) : '') : o.order_type === 'delivery' ? 'deliv">🛵 DELIVERY' : 'take">🥡 TAKE-OUT') + '</span></span><span style="color:#6B5A45;font-size:13px">' + time + '</span></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ' + tone + '">' + (o.status === 'cancelled' && o.payment_status === 'paid' ? 'PAID, THEN CANCELLED' : (o.pay_ref || o.paid_with === 'qrph') && o.payment_status === 'pay_at_counter' ? 'CHECK QR PAYMENT' : PAYTXT[o.payment_status] || o.payment_status) + '</span><span class="pill st-' + o.status + '">' + o.status.toUpperCase() + '</span>' + (o.is_test ? '<span class="pill bad">TEST</span>' : '') + (payWith(o) ? '<span class="pill">' + payWith(o) + '</span>' : '') + (o.entry_source === 'backdated' ? '<span class="pill wait">PAST ENTRY</span>' : '') + (o.parent_ref ? '<span class="pill batch">BATCH ' + esc(o.batch_no || 2) + ' OF ' + esc(o.parent_ref) + '</span>' : '') + batchKids(o) + (o.archived_at ? '<span class="pill">ARCHIVED</span>' : '') + (o.voided_at ? '<span class="pill bad">VOIDED</span>' : '') + '</div>' +
         '<div style="font-size:15px"><strong>' + esc(o.customer_name) + '</strong> · <a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + '</a></div>' +
-        '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:8px">' + (o.items || []).map(function (l) { var m = l.kind === 'container' ? (l.source === 'team' ? 'added by ' + (l.by || 'team') : 'take-out container') : [l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); if (l.kind === 'container') l = Object.assign({}, l, { name: '📦 ' + l.name }); return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + l.qty + '× ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">(' + esc(m) + ')</span>' : '') + '</span><span>' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
+        '<div class="oitems">' + (o.items || []).map(function (l) { var m = l.kind === 'container' ? (l.source === 'team' ? 'added by ' + (l.by || 'team') : 'take-out container') : [l.size, l.bean, l.flavor, l.coffee_based ? 'Coffee-based' : null].filter(Boolean).join(' · '); var cont = l.kind === 'container'; if (cont) l = Object.assign({}, l, { name: '📦 ' + l.name }); return '<div class="oline' + (cont ? ' cont' : '') + '"><span class="oq">' + esc(l.qty) + '×</span><span class="on">' + esc(l.name) + (m ? '<small>' + esc(m) + '</small>' : '') + '</span><span class="op">' + T.peso(l.total) + '</span></div>'; }).join('') + '</div>' +
         (o.maya_error && o.payment_status !== 'paid' ? '<div style="font-size:13px;background:#F3D9D2;color:#8A2A14;border-radius:10px;padding:8px 10px">' + (o.gateway === 'xendit' ? '' : 'Maya: ') + esc(o.maya_error) + '</div>' : '') +
         (o.cash_tendered && o.payment_status === 'pay_at_counter' && !o.pay_ref ? '<div style="font-size:14px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px;font-weight:700">💵 Customer pays with ' + T.peso(o.cash_tendered) + (o.cash_tendered > o.total ? ' — prepare ' + T.peso(o.cash_tendered - o.total) + ' change' + (o.order_type === 'delivery' ? ' for the rider' : '') : ' (exact amount)') + '</div>' : '') +
         (o.pay_ref ? '<div style="font-size:14px;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px">QR payment ref: <strong>' + esc(o.pay_ref) + '</strong>' + (o.payment_status === 'pay_at_counter' ? ' · check it in your Maya app, then MARK PAID' : '') + '</div>' : '') +
@@ -238,7 +240,7 @@
         (o.voided_at ? '<div class="cxl"><strong>Voided by ' + esc(o.voided_by_name || 'admin') + '</strong> · ' + new Date(o.voided_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + (o.void_reason ? '<br>Reason: ' + esc(o.void_reason) : '') + '<br>Not counted in Paid today or sales. Only the Owner (or someone allowed to void) can change it.</div>' : '') +
         (o.receipt_path ? '<button type="button" class="orcpt" data-rcpt="' + esc(o.ref) + '" style="all:unset;cursor:pointer;display:flex;gap:10px;align-items:center;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px;font-size:13.5px"><img alt="Customer payment receipt" data-rp="' + esc(o.receipt_path) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="width:56px;height:72px;object-fit:cover;border-radius:8px;background:#C9D9F2;flex:none"><span><strong>🧾 Customer receipt</strong><br>' + (o.receipt_uploaded_at ? 'Sent ' + new Date(o.receipt_uploaded_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ' : '') + 'tap to view' + (o.payment_status === 'pay_at_counter' ? ', check it matches your Maya app, then MARK PAID' : '') + '</span></button>' : '') +
         (o.order_type === 'delivery' ? dBox(o) : '') +
-        (o.notes ? '<div style="font-size:13px;background:#F5EEDF;border-radius:10px;padding:8px 10px">Note: ' + esc(o.notes) + '</div>' : '') +
+        (o.notes ? '<div class="onote">📝 Note: ' + esc(o.notes) + '</div>' : '') +
         '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:17px"><span>Total</span><span>' + T.peso(o.total) + '</span></div>' +
         (o.converted_at ? '<div style="font-size:13px;background:#E8F1DD;color:#2E4A17;border-radius:10px;padding:8px 10px">🥡 Changed from dine-in to take-out' + (o.converted_by ? ' by ' + esc(o.converted_by) : '') + ' · ' + new Date(o.converted_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '</div>' : '') +
         (o.parent_ref ? '<div style="font-size:13px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px">➕ Extra batch from the same customer — ' + (o.order_type === 'dine_in' ? 'serve to ' + (o.table_no ? 'table ' + esc(o.table_no) : 'the same table') : o.order_type === 'delivery' ? 'goes with ' + esc(o.parent_ref) + ' to the same drop, same rider' : 'hand over together with ' + esc(o.parent_ref)) + '.</div>' : '') +
@@ -266,13 +268,48 @@
       btn('EXPORT', function () { exportOrder(o); }, 'ghost');
       if (window.TBBReports && (can('orders') || can('void'))) btn('🧾 PRINT SLIP', function () { TBBReports.slip(o); }, 'ghost');
       if (window.TBBReports && can('void')) btn(o.voided_at ? 'UN-VOID' : 'VOID', function () { TBBReports.voidOrder(o, function (row) { orders = orders.map(function (x) { return x.id === row.id ? row : x; }); drawOrders(); }); }, 'ghost');
-      if (o.status !== 'cancelled' && o.status !== 'completed' && !o.voided_at) btn('CANCEL', function () { if (confirmBox('Cancel order ' + o.ref + '?' + (o.payment_status === 'paid' && o.payment_method === 'online' ? ' It was paid online — refund it in ' + gwName(o) + '.' : ''))) upd(o, { status: 'cancelled', cancelled_by: 'store' }); }, 'ghost');
+      if (o.status !== 'cancelled' && o.status !== 'completed' && !o.voided_at) btn('CANCEL', function () { cxlOpen(o); }, 'ghost');
       box.appendChild(card);
       if (openChats[o.id]) toggleChat(card, o, true);
     });
     tick();
   }
   function confirmBox(msg) { return window.confirm(msg); }
+  /* ---------- cancel from the KDS: pick a reason, then confirm a second time. Saved on the order and in the Activity log.
+     Cancelling never refunds money here; any refund is the Owner's to do. ---------- */
+  var CXL_WHY = ['Customer changed their mind', 'Customer did not pay / did not show up', 'Item out of stock', 'Wrong or duplicate order', 'Test order'];
+  function cxlOpen(o) {
+    var ov = document.createElement('div'); ov.className = 'cxlbox'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Cancel order ' + o.ref);
+    var paid = o.payment_status === 'paid', wallet = paid && o.paid_with === 'wallet';
+    ov.innerHTML = '<div class="card"><div data-s1 style="display:flex;flex-direction:column;gap:12px">' +
+      '<h2 style="font-size:24px">Cancel order ' + esc(o.ref) + '?</h2>' +
+      '<p style="margin:0;font-size:14px;color:#4A3B2C">' + esc(o.customer_name || '') + ' · ' + T.peso(o.total) + ' · ' + (o.items || []).filter(function (l) { return l.kind !== 'container'; }).map(function (l) { return l.qty + '× ' + esc(l.name); }).join(', ') + '</p>' +
+      '<strong>Why is it being cancelled? (required)</strong><div class="why">' + CXL_WHY.map(function (w) { return '<button type="button" class="fbtn" data-w="' + esc(w) + '" aria-pressed="false">' + esc(w) + '</button>'; }).join('') + '<button type="button" class="fbtn" data-w="" aria-pressed="false">Other</button></div>' +
+      '<textarea data-t maxlength="200" placeholder="Add details (required for Other)"></textarea>' +
+      '<p style="margin:0;font-size:13px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px">' + (wallet ? 'This order was paid from the customer’s Brew Box wallet. Cancelling puts that amount back in their Brew Box wallet automatically. No other money moves.' : paid ? 'This order is already PAID. Cancelling does NOT refund any money. Tell the Owner, who decides on any refund.' : 'Cancelling does not move any money.') + ' Your name and reason are saved on the order and in the Activity log.</p>' +
+      '<span data-err class="err" hidden></span>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="abtn primary" data-next>NEXT</button><button type="button" class="abtn ghost" data-x>KEEP THE ORDER</button></div></div>' +
+      '<div data-s2 hidden style="display:flex;flex-direction:column;gap:12px"><h2 style="font-size:24px;color:#8A2A14">Are you sure?</h2><p data-sum style="margin:0;font-size:15px"></p><p style="margin:0;font-size:13px;color:#6B5A45">This can’t be undone from the KDS.</p>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="abtn" data-yes style="background:#B3261E;color:#FFFFFF">YES, CANCEL ' + esc(o.ref) + '</button><button type="button" class="abtn ghost" data-back>GO BACK</button><button type="button" class="abtn ghost" data-x>KEEP THE ORDER</button></div></div></div>';
+    document.body.appendChild(ov);
+    var pick = null, q = function (sel) { return ov.querySelector(sel); };
+    function close() { ov.remove(); }
+    Array.prototype.forEach.call(ov.querySelectorAll('[data-x]'), function (b) { b.addEventListener('click', close); });
+    Array.prototype.forEach.call(ov.querySelectorAll('[data-w]'), function (b) { b.addEventListener('click', function () { pick = b.dataset.w; Array.prototype.forEach.call(ov.querySelectorAll('[data-w]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); q('[data-err]').hidden = true; }); });
+    function reason() { var t = q('[data-t]').value.trim(); if (pick === null) return ''; if (!pick) return t.length >= 3 ? t : ''; return t ? pick + ': ' + t : pick; }
+    q('[data-next]').addEventListener('click', function () {
+      var r = reason();
+      if (!r) { q('[data-err]').textContent = pick === '' ? 'Write the reason for Other.' : 'Pick a reason first.'; q('[data-err]').hidden = false; return; }
+      q('[data-sum]').textContent = 'Cancel ' + o.ref + ' for ' + (o.customer_name || 'this customer') + ' (' + T.peso(o.total) + '). Reason: ' + r;
+      q('[data-s1]').hidden = true; q('[data-s2]').hidden = false;
+    });
+    q('[data-back]').addEventListener('click', function () { q('[data-s2]').hidden = true; q('[data-s1]').hidden = false; });
+    q('[data-yes]').addEventListener('click', function () {
+      var by = acct && (acct.name || (acct.email && String(acct.email).split('@')[0])) || 'staff';
+      this.disabled = true; close();
+      upd(o, { status: 'cancelled', cancelled_by: 'store', cancel_reason: (reason() + ' (by ' + by + ')').slice(0, 300) });
+    });
+  }
   /* ---------- customer payment receipts (Maya / InstaPay QR): kept for good in the private "receipts" folder, one folder per order ---------- */
   var rcptUrl = {};
   function signed(path) {

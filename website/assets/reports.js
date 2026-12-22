@@ -295,5 +295,7 @@
   }
   function open() { init(); load(); drawPrinter(); }
 
-  window.TBBReports = { init: init, open: open, slip: function (o) { if (!ready) init(); return slip(o); }, voidOrder: function (o, done) { if (!ready) init(); voidOrder(o, done); }, state: state, _slipDoc: slipDoc, _reportDoc: reportDoc, _sums: sums };
+  // For the KDS auto-print: receipt details loaded once, then the order slips and the paper width.
+  function withRS() { if (!ready) init(); return RS ? Promise.resolve(RS) : loadRS().then(function () { return RS; }); }
+  window.TBBReports = { withRS: withRS, paperMm: function () { return (RS && RS.paper_mm) || 58; }, init: init, open: open, slip: function (o) { if (!ready) init(); return slip(o); }, voidOrder: function (o, done) { if (!ready) init(); voidOrder(o, done); }, state: state, _slipDoc: slipDoc, _reportDoc: reportDoc, _sums: sums };
 })();
