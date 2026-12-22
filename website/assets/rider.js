@@ -5,7 +5,7 @@
   var T = window.TBB, $ = function (id) { return document.getElementById(id); };
   var sb = window.supabase.createClient(T.SUPABASE_URL, T.SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var FN = T.SUPABASE_URL + '/functions/v1/rider-api';
-  var lastSig = '', me = null, prof = null, orders = [], open = null, maps = {}, chans = {}, calls = {}, watchId = null, lastFix = null, lastSent = 0, wake = null, rt = null, poll = null, myPos = null, pool = [], store = {}, onDuty = false, dutyWatch = null, dutyPos = null, beat = null, loaded = false, storeCall = null, storeChan = null;
+  var nav = null, lastSig = '', me = null, prof = null, orders = [], open = null, maps = {}, chans = {}, calls = {}, watchId = null, lastFix = null, lastSent = 0, wake = null, rt = null, poll = null, myPos = null, pool = [], store = {}, onDuty = false, dutyWatch = null, dutyPos = null, beat = null, loaded = false, storeCall = null, storeChan = null;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function peso(n) { return '₱' + Number(n || 0).toLocaleString('en-PH'); }
   function toast(m, bad) { var t = $('toast'); t.textContent = m; t.style.background = bad ? '#A3341C' : '#182D09'; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(function () { t.hidden = true; }, 3800); }
@@ -325,16 +325,15 @@
   function act(o, a, btn) {
     if (a === 'locate') {
       btn.disabled = true; btn.textContent = 'LOCATING…';
-      // open the window first (pop-up blockers), then point it at the destination
-      var w = window.open('about:blank', '_blank');
       api('locate', { ref: o.ref }).then(function (r) {
         btn.disabled = false; btn.textContent = '📍 LOCATE CUSTOMER';
-        if (r.error) { if (w) w.close(); return toast(r.error, true); }
-        var url = r.cust ? TBBMap.navUrl(r.cust.lat, r.cust.lng) : 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent([r.address, r.landmark].filter(Boolean).join(', ')) + '&travelmode=driving&dir_action=navigate';
+        if (r.error) return toast(r.error, true);
         if (r.cust) { o.cust = r.cust; var c = $('cl-' + o.ref); if (c) c.innerHTML = custLine(o); if (maps[o.ref]) maps[o.ref].setDest(r.cust.lat, r.cust.lng, r.cust.acc); }
-        else toast('No GPS from the customer — navigating to the typed address.', true);
-        if (w) w.location.href = url; else location.href = url;
-      }).catch(function () { if (w) w.close(); btn.disabled = false; btn.textContent = '📍 LOCATE CUSTOMER'; toast('No connection. Try again.', true); });
+        var g = r.cust ? TBBMap.navUrl(r.cust.lat, r.cust.lng) : 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent([r.address, r.landmark].filter(Boolean).join(', ')) + '&travelmode=driving&dir_action=navigate';
+        // The Brew Box's own navigation screen (Google Maps stays only as a small backup link)
+        nav = TBBNav.open({ dest: r.cust ? { lat: r.cust.lat, lng: r.cust.lng, acc: r.cust.acc } : null, name: o.customer, ref: o.ref, address: r.address || o.address, landmark: r.landmark || o.landmark, googleUrl: g,
+          onCall: function () { act(o, 'call'); } });
+      }).catch(function () { btn.disabled = false; btn.textContent = '📍 LOCATE CUSTOMER'; toast('No connection. Try again.', true); });
       return;
     }
     if (a === 'call') { var c = calls[o.ref]; if (!c) return toast('Connecting… try again in a moment.', true); if (!c.supported) { location.href = 'tel:' + o.phone; return; } c.call(); return; }
