@@ -866,7 +866,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
             <div class="field"><label for="tm-model">Motorcycle model</label><input id="tm-model" maxlength="60" placeholder="e.g. Honda Click 125"></div>
             <div class="field"><label for="tm-color">Color</label><input id="tm-color" maxlength="30" placeholder="e.g. Matte black"></div>
             <div class="field"><label for="tm-plate">Plate number</label><input id="tm-plate" maxlength="15" placeholder="e.g. 123 ABC"></div>
-            <p style="grid-column:1/-1;font-size:13px;color:#4A3B2C">Riders sign in at <strong>thebrewbox.onrender.com/rider.html</strong> and only ever see deliveries you assign to them.</p>
+            <p style="grid-column:1/-1;font-size:13px;color:#4A3B2C">Riders sign in at <strong>rider-tbb.onrender.com</strong> with their mobile number and only ever see deliveries you assign to them. You get a setup link to send them.</p>
           </div>
           <span class="err" id="tm-err" hidden></span>
           <div><button class="btn" id="tm-create" type="submit">CREATE LOGIN</button></div>
@@ -875,6 +875,8 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <strong id="tm-r-title">Login ready</strong>
           <p style="font-size:14px">Give these to <strong id="tm-r-email"></strong>. They sign in at <code>backoffice-tbb.onrender.com/admin.html</code> and must choose their own password right away. This temporary password is shown only once.</p>
           <div class="secret" id="tm-r-pass"></div>
+          <div id="tm-r-rider" hidden style="display:flex;flex-direction:column;gap:6px;font-size:13.5px"><span>Easiest for the rider: send this <b>setup link</b>. They tap it, tap I AGREE, then USE THIS PASSWORD. Two steps, and you never handle their real password. It works once, for 3 days.</span><code id="tm-r-link" style="word-break:break-all"></code>
+            <span style="color:#6B5A45">Passwords are stored scrambled, so nobody (you included) can see a rider’s password. If they forget it, they tap “Forgot password?” in the app, or you press RESET PASSWORD on their row to get a new temporary password and link.</span></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn primary" id="tm-copy" type="button">COPY LOGIN DETAILS</button><button class="abtn ghost" id="tm-done" type="button">DONE</button></div>
         </div>
       </div>

@@ -1299,17 +1299,21 @@
         if (d.error) { err.textContent = d.error; err.hidden = false; return; }
         $('tm-name').value = ''; $('tm-email').value = ''; $('tm-phone').value = ''; $('tm-vehicle').value = ''; $('tm-model').value = ''; $('tm-color').value = ''; $('tm-plate').value = '';
         showSecret((isRider ? 'Rider login ready for ' : 'Login ready for ') + body.name, d.email, d.temp_password, isRider);
+        if (isRider && d.email) raApi('setup_link', { email: d.email }).then(function (l) { if (l.setup_url) showSecret('Rider login ready for ' + body.name, d.email, d.temp_password, true, l.setup_url, l.phone); }).catch(function () {});
         loadTeam();
       }).catch(function () { btn.disabled = false; btn.textContent = 'CREATE LOGIN'; err.textContent = 'Could not reach the server. Try again.'; err.hidden = false; });
     });
     $('tm-copy').addEventListener('click', function () {
       var rider = $('tm-result').dataset.rider === '1';
+      var link = $('tm-result').dataset.link, ph = $('tm-result').dataset.phone;
+      if (rider && link) { var tp = $('tm-r-pass').textContent; var txt = 'Welcome to The Brew Box riders! 🛵\n\n1. Tap this link: ' + link + '\n2. Tap I AGREE, then USE THIS PASSWORD.\n\nNext time, open the TBB Rider app and sign in with your mobile number ' + ph + ' and your password.' + (/^[a-z]+\d{4}$/.test(tp) ? '\n\nIf the link doesn’t open: sign in with ' + ph + ' and temporary password ' + tp + '.' : '') + '\nForgot your password? Tap “Forgot password?” in the app to get a text code.';
+        (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast('Copied. Send it to the rider in Messenger.'); }, function () { toast('Select the link and copy it by hand.', true); }); return; }
       var txt = (rider ? 'TBB Rider app (open it in Chrome or Safari, then tap INSTALL APP)\nLink: https://rider-tbb.onrender.com/rider.html' : 'The Brew Box back office (BACK OFFICE TBB app)\nLink: https://backoffice-tbb.onrender.com/admin.html') + '\nEmail: ' + $('tm-r-email').textContent + '\nTemporary password: ' + $('tm-r-pass').textContent + '\nYou will set your own password when you first sign in.';
       (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast('Copied. Send it to them privately.'); }, function () { toast('Select the password and copy it by hand.', true); });
     });
     $('tm-done').addEventListener('click', function () { $('tm-result').hidden = true; $('tm-r-pass').textContent = ''; });
   }
-  function showSecret(title, email, pass, rider) { $('tm-result').dataset.rider = rider ? '1' : ''; $('tm-r-title').textContent = title; $('tm-r-email').textContent = email; $('tm-r-pass').textContent = pass; $('tm-result').hidden = false; $('tm-result').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  function showSecret(title, email, pass, rider, link, phone) { $('tm-result').dataset.rider = rider ? '1' : ''; $('tm-result').dataset.link = link || ''; $('tm-result').dataset.phone = phone || ''; $('tm-r-rider').hidden = !link; $('tm-r-link').textContent = link || ''; $('tm-r-title').textContent = title; $('tm-r-email').textContent = rider && phone ? phone + ' (mobile number)' : email; $('tm-r-pass').textContent = pass || '(no change)'; $('tm-copy').textContent = link ? 'COPY WELCOME MESSAGE' : 'COPY LOGIN DETAILS'; $('tm-result').hidden = false; $('tm-result').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   /* ---------- rider applications (owner) ---------- */
   var raStatus = 'pending', raData = null;
   function raApi(action, extra) {
@@ -1366,12 +1370,12 @@
       else body.id = b.dataset.id;
       if (act === 'block') { var why = window.prompt('Why are you blocking? (kept on the block list, not sent to them)'); if (why === null) return; body.note = why; if (!confirmBox('Block for good? Their mobile, plate and name can’t apply or sign in again until you unblock.')) return; }
       if (act === 'reject') { var nt = window.prompt('Reason (optional). Tick OK to text them a polite “not approved” message.'); if (nt === null) return; body.note = nt; }
-      if (act === 'approve' && !confirmBox('Approve this rider? You’ll get their sign-in email and a temporary password to give them.')) return;
+      if (act === 'approve' && !confirmBox('Approve this rider? You’ll get a setup link to send them in Messenger (2 taps to start).')) return;
       b.disabled = true;
       raApi(act, body).then(function (r) {
         b.disabled = false; if (r.error) return toast(r.error, true);
-        if (act === 'approve' && r.temp_password) showSecret('Rider login ready for ' + r.name + ' · ' + r.phone, r.email, r.temp_password, true);
-        toast(act === 'approve' ? 'Approved. Give the rider the sign-in below.' : act === 'reject' ? 'Rejected.' : act === 'block' ? 'Blocked.' : (r.note || 'Unblocked.'));
+        if (act === 'approve' && r.temp_password) showSecret('Rider login ready for ' + r.name + ' · ' + r.phone, r.email, r.temp_password, true, r.setup_url, r.phone);
+        toast(act === 'approve' ? 'Approved. Copy the welcome message below and send it to the rider.' : act === 'reject' ? 'Rejected.' : act === 'block' ? 'Blocked.' : (r.note || 'Unblocked.'));
         raLoad(); if (act === 'approve' || act === 'block') loadTeam();
       }).catch(function () { b.disabled = false; toast('No connection.', true); });
     });
@@ -1427,6 +1431,7 @@
     }
     if (act === 'reset') {
       if (!confirmIn(row, 'Make a new temporary password for ' + who + '? Their old password stops working.', b)) return;
+      if (m.role === 'rider') { raApi('reset_login', { user_id: id }).then(function (d) { if (done(d)) showSecret('New temporary password and setup link for ' + who, d.email, d.temp_password, true, d.setup_url, d.phone); }); return; } // riders: easy password + setup link
       api('team_reset', { user_id: id }).then(function (d) { if (done(d)) showSecret('New temporary password for ' + who, d.email, d.temp_password); });
       return;
     }
