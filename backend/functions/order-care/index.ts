@@ -38,8 +38,8 @@ Deno.serve(async (req) => {
       const { data: me } = await db.from("admins").select("user_id, name, role, active").eq("user_id", u.user.id).maybeSingle();
       if (!me || me.role !== "rider" || me.active === false) return json(req, { error: "This account isn’t an active rider account." }, 403);
       if (a === "rider_steps") {
-        const { data: rows } = await db.from("orders").select("ref, to_store_at, rider_picked_at, order_photo_path").eq("rider_id", me.user_id).in("status", ["new", "preparing", "ready"]).is("delivered_at", null).limit(20);
-        return json(req, { steps: Object.fromEntries((rows || []).map((r: any) => [r.ref, { to_store_at: r.to_store_at, picked_at: r.rider_picked_at, has_photo: !!r.order_photo_path }])) });
+        const { data: rows } = await db.from("orders").select("ref, to_store_at, rider_picked_at, order_photo_path, voided_at").eq("rider_id", me.user_id).in("status", ["new", "preparing", "ready"]).is("delivered_at", null).limit(20);
+        return json(req, { steps: Object.fromEntries((rows || []).map((r: any) => [r.ref, { to_store_at: r.to_store_at, picked_at: r.rider_picked_at, has_photo: !!r.order_photo_path, voided: !!r.voided_at }])) });
       }
       const { data: o } = await db.from("orders").select("id, ref, access_token, rider_id, status, out_at, delivered_at, to_store_at, rider_picked_at, rider_accepted_at, order_photo_path").eq("ref", clean(b.ref, 40)).maybeSingle();
       if (!o || o.rider_id !== me.user_id) return json(req, { error: "This delivery isn’t assigned to you." }, 403);
