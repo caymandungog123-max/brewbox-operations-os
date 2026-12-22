@@ -109,7 +109,8 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
     <div class="consent" id="consent" tabindex="0">
       <p><b>What we collect:</b> your name, birthdate, mobile, email (if given), address, photos of your ID and driver’s license, a live face photo, and your motorcycle’s make, color and plate.</p>
       <p style="margin-top:8px"><b>Why:</b> to confirm who you are, that you are 18 or older and allowed to drive, and to keep our customers and team safe. Your phone reads the text on your ID to help us check your name and birthdate. The owner of The Brew Box reviews every application.</p>
-      <p style="margin-top:8px"><b>If you’re approved:</b> your face photo, first name, motorcycle and plate are shown to customers you deliver to, so they know who’s coming. Your delivery record (on-time rate, ratings) is kept for our team.</p>
+      <p style="margin-top:8px"><b>If you’re approved:</b> your face photo, first name, motorcycle and plate are shown to customers you deliver to, so they know who’s coming. Your delivery record (on-time rate, ratings) is kept for our team. Your location is shared only while you’re On duty or delivering, and going Off duty deletes it. Your pay and signatures are seen only by you and the owner.</p>
+      <p style="margin-top:8px"><b>Your password:</b> it’s stored scrambled, so nobody can read it, not even the store.</p>
       <p style="margin-top:8px"><b>Where it’s kept:</b> ID, license and face photos are stored privately. Only the owner can open them, through short-lived links. They are never sold or shared outside The Brew Box, except when the law requires it.</p>
       <p style="margin-top:8px"><b>Your rights</b> (Data Privacy Act of 2012): you can ask to see, correct or delete your application by calling the store at 0926 288 6064. If we find a fake ID, or details that don’t match, we may block the mobile, plate and name from applying again.</p>
     </div>
@@ -125,19 +126,16 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
       <p style="margin-top:8px"><b>7. Others.</b> I hold The Brew Box Coffee free from claims by other people for anything I do while riding. These terms follow Philippine law.</p>
     </div>
     <label class="chk" id="f-agree_terms"><input type="checkbox" id="agree_terms"><span>I have read and I accept the Independent rider terms. I understand I am not an employee and I ride at my own risk.</span></label>
+    <h3 style="font-size:18px">Create your password</h3>
+    <div class="field" id="f-password"><label for="password">Your password for the rider app</label>
+      <div style="position:relative"><input id="password" type="password" autocomplete="new-password" maxlength="72" style="width:100%;padding-right:84px"><button class="btn b-soft" id="pw-show" type="button" style="position:absolute;right:5px;top:5px;min-height:40px;padding:0 12px;font-size:12px;width:auto">SHOW</button></div>
+      <span class="hint">At least 6 letters or numbers. Make it easy for you to remember, like kape2468. You’ll sign in with your mobile number and this password.</span><span class="bad" hidden></span></div>
     <p id="who4" style="margin:0;font-size:14px;background:#F5EEDF;border-radius:12px;padding:10px 12px"></p>
     <p id="m4" class="msg" hidden role="status"></p>
     <button class="btn b-main" id="submit" type="button">SUBMIT APPLICATION</button>
   </section>
 
-  <!-- Done -->
-  <section class="card" id="s5" hidden aria-labelledby="h5" style="text-align:center;align-items:center">
-    <div style="font-size:56px" aria-hidden="true">🛵</div>
-    <h2 id="h5">Application sent!</h2>
-    <p>Your reference: <b id="ref" style="font-size:20px;letter-spacing:.06em"></b></p>
-    <p>The owner reviews every application. Once you’re approved, the store will contact you with your rider sign-in.</p>
-    <a class="btn b-dark" href="rider.html">OPEN THE RIDER APP</a>
-  </section>
+  <section id="s5" hidden></section>
 </main>
 
 <div class="cam" id="cam" hidden role="dialog" aria-modal="true" aria-label="Camera">
@@ -151,6 +149,6 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 </div>
 <div id="toast" hidden role="status"></div>
 <script src="assets/config.js?v=202612221200"></script>
-<script src="assets/rider-apply.js?v=202612222215"></script>
+<script src="assets/rider-apply.js?v=202612230330"></script>
 </body>
 </html>

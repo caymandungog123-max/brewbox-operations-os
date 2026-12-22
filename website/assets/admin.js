@@ -1335,14 +1335,14 @@
   if ($('tm-form')) {
     areaBoxes($('tm-areas'), PRESETS.manager, 'tm-a-');
     $('tm-role').addEventListener('change', function () {
-      var rider = $('tm-role').value === 'rider'; $('tm-areas-wrap').hidden = rider; $('tm-rider').hidden = !rider;
+      var rider = $('tm-role').value === 'rider'; $('tm-areas-wrap').hidden = rider; $('tm-rider').hidden = !rider; $('tm-create').hidden = rider; $('tm-name').closest('.field').hidden = $('tm-email').closest('.field').hidden = rider;
       if (!rider && $('tm-role').value !== 'custom') areaBoxes($('tm-areas'), PRESETS[$('tm-role').value], 'tm-a-');
     });
     $('tm-areas').addEventListener('change', function () { $('tm-role').value = roleFor(picked($('tm-areas')), $('tm-role').value); });
     $('tm-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var err = $('tm-err'); err.hidden = true;
-      var isRider = $('tm-role').value === 'rider';
+      var isRider = $('tm-role').value === 'rider'; if (isRider) return; // riders apply by themselves
       var body = { name: $('tm-name').value.trim(), email: $('tm-email').value.trim(), role: $('tm-role').value, perms: isRider ? ['deliver'] : picked($('tm-areas')) };
       if (isRider) { body.phone = $('tm-phone').value.trim(); body.vehicle = $('tm-vehicle').value.trim(); body.vehicle_model = $('tm-model').value.trim(); body.vehicle_color = $('tm-color').value.trim(); body.plate_no = $('tm-plate').value.trim(); }
       if (!body.name) { err.textContent = 'Enter the person’s name.'; err.hidden = false; return; }
@@ -1386,6 +1386,7 @@
       raData = d; var n = d.counts.pending || 0; $('ra-badge').hidden = !n; $('ra-badge').textContent = n + ' waiting';
       $('ra-list').innerHTML = d.applications.length ? d.applications.map(function (a) {
         var c = a.checks || {}, chips = [
+          raChip(!!a.has_password, a.has_password ? 'Made their own password' : 'No password yet', true),
           raChip(!!a.terms_at, a.terms_at ? 'Accepted rider terms' : 'Rider terms not accepted', !a.terms_at),
           a.phone_verified_at ? raChip(true, 'Mobile verified') : a.email_verified_at ? raChip(true, 'Email verified') : raChip(false, 'Not verified — call to confirm', true),
           raChip(c.age >= 18, 'Age ' + c.age),
@@ -1418,6 +1419,7 @@
       var b = e.target.closest('[data-ra]'); if (!b) return; raStatus = b.dataset.ra;
       Array.prototype.forEach.call(this.querySelectorAll('[data-ra]'), function (x) { x.className = 'abtn ' + (x === b ? 'primary' : 'ghost'); }); raLoad();
     });
+    if ($('tm-ra-copy')) $('tm-ra-copy').addEventListener('click', function () { $('ra-copy').click(); });
     $('ra-copy').addEventListener('click', function () { var u = 'https://rider-tbb.onrender.com/rider-apply.html'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('Apply link copied. Share it on Messenger or Gmail: it opens the TBB Rider app page, where riders apply and install the app.'); }).catch(function () { toast(u); }); });
     $('ra-box').addEventListener('click', function (e) {
       var b = e.target.closest('[data-raact],[data-raunblock],[data-rablockrider]'); if (!b) return;
@@ -1427,12 +1429,13 @@
       else body.id = b.dataset.id;
       if (act === 'block') { var why = window.prompt('Why are you blocking? (kept on the block list, not sent to them)'); if (why === null) return; body.note = why; if (!confirmBox('Block for good? Their mobile, plate and name can’t apply or sign in again until you unblock.')) return; }
       if (act === 'reject') { var nt = window.prompt('Reason (optional). Tick OK to text them a polite “not approved” message.'); if (nt === null) return; body.note = nt; }
-      if (act === 'approve' && !confirmBox('Approve this rider? You’ll get a setup link to send them in Messenger (2 taps to start).')) return;
+      var ap = act === 'approve' && raData ? raData.applications.filter(function (x) { return x.id === body.id; })[0] : null, own = !!(ap && ap.has_password);
+      if (act === 'approve' && !confirmBox(own ? 'Approve ' + ap.full_name + '? They can start right away with the password they made. Nothing to send.' : 'Approve this rider? This older application has no password yet, so you’ll get a setup link to send them.')) return;
       b.disabled = true;
       raApi(act, body).then(function (r) {
         b.disabled = false; if (r.error) return toast(r.error, true);
-        if (act === 'approve' && r.temp_password) showSecret('Rider login ready for ' + r.name + ' · ' + r.phone, r.email, r.temp_password, true, r.setup_url, r.phone);
-        toast(act === 'approve' ? 'Approved. Copy the welcome message below and send it to the rider.' : act === 'reject' ? 'Rejected.' : act === 'block' ? 'Blocked.' : (r.note || 'Unblocked.'));
+        if (act === 'approve' && !own && r.temp_password) showSecret('Rider login ready for ' + r.name + ' · ' + r.phone, r.email, r.temp_password, true, r.setup_url, r.phone);
+        toast(act === 'approve' && own ? 'Approved ✓ ' + r.name + ' is signed in automatically on their phone. Nothing to send.' : act === 'approve' ? 'Approved. Copy the welcome message below and send it to the rider.' : act === 'reject' ? 'Rejected.' : act === 'block' ? 'Blocked.' : (r.note || 'Unblocked.'));
         raLoad(); if (act === 'approve' || act === 'block') loadTeam();
       }).catch(function () { b.disabled = false; toast('No connection.', true); });
     });

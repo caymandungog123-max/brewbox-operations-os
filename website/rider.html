@@ -57,6 +57,7 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 #panel summary::after{content:"▾";margin-left:auto;padding-left:10px;color:#6B5A45;font-size:16px}#panel details[open]>summary::after{content:"▴"}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#182D09;color:#F5EEDF;padding:12px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:9000;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:92vw;text-align:center}
 @media (prefers-reduced-motion: reduce){.sk{animation:none}.btn{transition:none}}
+.wt-spin{width:58px;height:58px;border-radius:50%;border:6px solid #EFE6D3;border-top-color:#B5562B;animation:wts 1.1s linear infinite}@keyframes wts{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.wt-spin{animation-duration:6s}}
 #toast{width:max-content!important;max-width:min(92vw,520px)!important;border-radius:20px!important}
 </style>
 </head>
@@ -71,7 +72,7 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
       <p id="pl-err" class="err" hidden role="alert"></p>
       <button class="btn b-main" id="pl-btn" type="submit">SIGN IN</button>
     </form>
-    <details id="forgot-box"><summary style="cursor:pointer;font-weight:800;font-size:14.5px;min-height:44px;display:flex;align-items:center;color:#B5562B">Forgot password or first time here? Get a text code</summary>
+    <details id="forgot-box"><summary style="cursor:pointer;font-weight:800;font-size:14.5px;min-height:44px;display:flex;align-items:center;color:#B5562B">Forgot your password? Get a text code</summary>
     <div id="sms-login" style="display:flex;flex-direction:column;gap:14px;margin-top:8px">
       <p style="font-size:13.5px;color:#4A3B2C">We text a 6-digit code to your mobile. Type it here and you’re in, then choose a new password.</p>
       <div class="field"><label for="sms-phone">Your mobile number</label><input id="sms-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"></div>
@@ -98,6 +99,17 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
     </form></details>
     <p style="font-size:14px;color:#4A3B2C">Not a rider yet? <a href="rider-apply.html" style="font-weight:800">Apply to ride with us →</a></p>
   </div>
+</main>
+<!-- Applied, waiting for the owner's approval -->
+<main id="v-wait" class="wrap" hidden style="min-height:100vh;justify-content:center">
+  <section class="card pad" style="display:flex;flex-direction:column;gap:14px;padding:30px 24px;text-align:center;align-items:center" aria-labelledby="wt-h">
+    <div id="wt-icon" class="wt-spin" aria-hidden="true"></div>
+    <h1 id="wt-h" style="font-size:27px" aria-live="polite">We’re checking your account</h1>
+    <p id="wt-p" style="font-size:15.5px;color:#4A3B2C;line-height:1.55"></p>
+    <p id="wt-ref" style="font-size:13.5px;color:#6B5A45"></p>
+    <a class="btn b-line" href="tel:09262886064" style="width:100%">☎ CALL THE STORE</a>
+    <button class="btn b-soft" id="wt-other" type="button" style="width:100%;min-height:46px">USE ANOTHER NUMBER</button>
+  </section>
 </main>
 <!-- First sign-in: privacy, then their own password (2 steps) -->
 <main id="v-pass" class="wrap" hidden style="min-height:100vh;justify-content:center">

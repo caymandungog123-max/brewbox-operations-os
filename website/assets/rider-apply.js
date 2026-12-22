@@ -87,6 +87,7 @@
     if (fields && (fields.id_photo || fields.license_photo || fields.selfie)) msg('m4', 'Please take the photos in step 3 again.', 'bad');
     if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
+  $('pw-show').addEventListener('click', function () { var i = $('password'); i.type = i.type === 'password' ? 'text' : 'password'; this.textContent = i.type === 'password' ? 'SHOW' : 'HIDE'; });
   function normPhone(v) { var d = String(v || '').replace(/\D/g, ''); if (d.indexOf('63') === 0 && d.length === 12) d = '0' + d.slice(2); if (d.length === 10 && d[0] === '9') d = '0' + d; return d; }
 
   /* ---------- 2. about you ---------- */
@@ -173,9 +174,7 @@
           $('snap').disabled = !(oneFace && blinkSeen);
         }
         raf = requestAnimationFrame(tick);
-        try { history.replaceState({ rstep: 2 }, '', location.pathname + location.search); } catch (_e) {}
-  restoreDraft();
-})();
+      })();
     }).catch(function () {
       // face check couldn't load on this phone: still allow the live photo; the owner sees it was not checked
       $('say').textContent = 'Face check unavailable on this phone. Look straight at the camera and tap the button.'; $('snap').disabled = false;
@@ -261,14 +260,22 @@
     clearErrs(); msg('m4', '');
     if (!$('agree').checked) return msg('m4', 'Please tick the box to agree to the privacy notice.', 'bad');
     if (!$('agree_terms').checked) return msg('m4', 'Please read and tick the box to accept the Independent rider terms.', 'bad');
+    var pw = $('password').value, dg = pw.replace(/\D/g, '');
+    if (pw.length < 6) { fieldErr('password', 'Use at least 6 letters or numbers.'); $('password').focus(); return; }
+    if (/^(.)\1+$/.test(pw) || (dg === pw && normPhone($('phone').value).indexOf(dg) > -1)) { fieldErr('password', 'That one is too easy to guess. Mix a word and numbers, like kape2468.'); $('password').focus(); return; }
     var b = this; b.disabled = true; b.textContent = 'SENDING…';
     T.post('rider-apply', {
       action: 'submit', phone: normPhone($('phone').value), full_name: $('full_name').value.trim(), birthdate: $('birthdate').value, email: $('email').value.trim(), address: $('address').value.trim(),
       id_type: $('id_type').value, vehicle_model: $('vehicle_model').value.trim(), vehicle_color: $('vehicle_color').value.trim(), plate_no: $('plate_no').value,
-      id_photo: SHOT.id, license_photo: SHOT.license, selfie: SHOT.selfie, checks: CHECK, agree: true, agree_terms: true
+      id_photo: SHOT.id, license_photo: SHOT.license, selfie: SHOT.selfie, checks: CHECK, password: pw, agree: true, agree_terms: true
     }).then(function (r) {
       b.disabled = false; b.textContent = 'SUBMIT APPLICATION';
-      if (r.ok) { $('ref').textContent = r.ref; step(5); clearDraft(); return; }
+      if (r.ok) {
+        clearDraft(); try { localStorage.setItem('tbb-rider-login', normPhone($('phone').value)); localStorage.setItem('tbb_rider_wait', JSON.stringify({ ref: r.ref, wait: r.wait })); } catch (_e) {}
+        // the rider app shows the waiting screen, and signs them in by itself once approved
+        var home = /onrender\.com$/.test(location.hostname) ? 'https://rider-tbb.onrender.com' : '';
+        location.replace(home + '/rider.html#wait=' + encodeURIComponent(r.ref + '.' + r.wait)); return;
+      }
       if (r.fields) {
         var f = r.fields;
         if (f.phone || f.full_name || f.birthdate || f.email || f.address) step(2); else if (f.id_type || f.id_photo || f.license_photo || f.selfie) step(3);

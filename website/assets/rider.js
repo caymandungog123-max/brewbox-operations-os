@@ -9,7 +9,7 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function peso(n) { return '₱' + Number(n || 0).toLocaleString('en-PH'); }
   function toast(m, bad) { var t = $('toast'); t.textContent = m; t.style.background = bad ? '#A3341C' : '#182D09'; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(function () { t.hidden = true; }, 3800); }
-  function show(v) { ['v-login', 'v-pass', 'v-app'].forEach(function (x) { $(x).hidden = x !== v; }); }
+  function show(v) { ['v-login', 'v-wait', 'v-pass', 'v-app'].forEach(function (x) { $(x).hidden = x !== v; }); }
   function api(action, extra) {
     return sb.auth.getSession().then(function (s) {
       var tok = s.data.session && s.data.session.access_token;
@@ -97,6 +97,13 @@
     e.preventDefault(); var b = $('pl-btn'), er = $('pl-err'), login = $('pl-login').value.trim();
     er.hidden = true; b.disabled = true;
     smsPost({ action: 'password_login', login: login, password: $('pl-pass').value }).then(function (r) {
+      if (!r.access_token) { // maybe they applied and are still being checked
+        var fail = function () { b.disabled = false; er.textContent = r.error || 'Sign-in failed. Try again.'; er.hidden = false; };
+        return T.post('rider-apply', { action: 'waiting_login', phone: login, password: $('pl-pass').value }).then(function (w) {
+          if (w.status === 'pending' && w.wait) { b.disabled = false; try { localStorage.setItem('tbb-rider-login', login); } catch (x) {} setWait({ ref: w.ref, wait: w.wait }); return; }
+          if (w.status === 'rejected') { b.disabled = false; er.textContent = 'Your application (' + w.ref + ') wasn’t approved. Please call the store at 0926 288 6064.'; er.hidden = false; return; }
+          fail();
+        }, fail); }
       if (!r.access_token) { b.disabled = false; er.textContent = r.error || 'Sign-in failed. Try again.'; er.hidden = false; return; }
       try { localStorage.setItem('tbb-rider-login', login); } catch (x) {}
       return sb.auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token }).then(function (v) { b.disabled = false; if (v.error) { er.textContent = v.error.message; er.hidden = false; return; } boot(); });
@@ -104,6 +111,38 @@
   });
   // "Forgot password? Get a text code" signs them in by SMS, then asks for a new password
   if ($('sms-send')) $('sms-send').addEventListener('click', function () { if ($('forgot-box') && $('forgot-box').open) { try { sessionStorage.setItem('tbb-newpass', '1'); } catch (e) {} } });
+
+  /* ---------- applied: wait here until the owner approves, then sign in by itself ---------- */
+  var WAIT = null, waitT = 0;
+  function getWait() { try { return JSON.parse(localStorage.getItem('tbb_rider_wait') || 'null'); } catch (e) { return null; } }
+  function setWait(w) { WAIT = w; try { if (w) localStorage.setItem('tbb_rider_wait', JSON.stringify(w)); else localStorage.removeItem('tbb_rider_wait'); } catch (e) {} clearTimeout(waitT); if (w) { show('v-wait'); waitText('pending', {}); waitPoll(); } }
+  function waitText(st, r) {
+    var ok = st === 'approved', no = st === 'rejected' || st === 'blocked'; $('wt-icon').className = ok || no ? '' : 'wt-spin'; $('wt-icon').style.fontSize = '54px'; $('wt-icon').textContent = ok ? '✅' : no ? '📄' : '';
+    $('wt-h').textContent = ok ? 'You’re approved!' : no ? 'Not approved this time' : 'We’re checking your account';
+    $('wt-p').textContent = ok ? 'Opening your rider app…' : no ? 'Thank you for applying. Please call the store if you have questions.' : 'Salamat po' + (r.name ? ', ' + r.name : '') + '! The store is reviewing your details. Keep this page open: once you’re approved, you’ll be signed in automatically. You can also come back later and sign in with your number and password.';
+    $('wt-ref').textContent = 'Application ' + WAIT.ref + (r.phone ? ' · ' + r.phone : '');
+  }
+  function waitPoll() {
+    clearTimeout(waitT); if (!WAIT) return; var w = WAIT;
+    T.post('rider-apply', { action: 'wait_status', ref: w.ref, wait: w.wait }).then(function (r) {
+      if (WAIT !== w) return;
+      if (r.status === 'gone') { setWait(null); return show('v-login'); }
+      if (!r.status) { waitT = setTimeout(waitPoll, 15000); return; }
+      waitText(r.status, r); if (r.phone) try { localStorage.setItem('tbb-rider-login', r.phone); $('pl-login').value = r.phone; } catch (e) {}
+      if (r.status === 'pending') { waitT = setTimeout(waitPoll, document.hidden ? 30000 : 8000); return; }
+      if (r.status !== 'approved') return;
+      ding('new');
+      var toLogin = function () { setWait(null); show('v-login'); toast('You’re approved ✓ Sign in with your number and password.'); };
+      if (!r.token_hash) return toLogin(); // already used once on another phone
+      return sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' }).then(function (v) { if (v.error) return toLogin(); setWait(null); boot(); toast('Welcome po! Tap GO ON DUTY when you’re ready to deliver.'); }, toLogin);
+    }).catch(function () { waitT = setTimeout(waitPoll, 12000); });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && WAIT) waitPoll(); });
+  $('wt-other').addEventListener('click', function () { setWait(null); show('v-login'); });
+  (function () { // arrived from the application page
+    var m = /^#wait=([A-Z0-9-]+)\.([0-9a-f]{48})$/.exec(decodeURIComponent(location.hash)); if (!m) return;
+    history.replaceState(null, '', location.pathname); try { localStorage.setItem('tbb_rider_wait', JSON.stringify({ ref: m[1], wait: m[2] })); } catch (e) {} WAIT = { ref: m[1], wait: m[2] };
+  })();
 
   /* ---------- first sign-in: privacy (1) then their own easy password (2) ---------- */
   var WORDS = ['kape', 'mangga', 'saging', 'niyog', 'palay', 'gatas', 'tubig', 'dagat', 'bundok', 'bituin', 'buwan', 'araw', 'ulan', 'isla', 'ilog', 'lakad', 'sakay', 'motor', 'gulong', 'kalsada'];
@@ -182,7 +221,8 @@
 
   function boot() {
     sb.auth.getSession().then(function (s) {
-      if (!s.data.session) return show('v-login');
+      if (!s.data.session) { var w = WAIT || getWait(); return w && w.ref && w.wait ? setWait(w) : show('v-login'); }
+      if (WAIT || getWait()) setWait(null);
       me = s.data.session.user;
       api('me').then(function (r) {
         if (r.error) { show('v-login'); $('login-err').textContent = r.error; $('login-err').hidden = false; sb.auth.signOut(); return; }

@@ -3,7 +3,8 @@ import { clean, normPhone, normPlate, sendCode, checkCode, signTicket, readTicke
 
 // PUBLIC rider application (open link). Steps: details + mobile (no SMS/email check) + 3 live photos → owner reviews.
 // Photos go to the private rider-kyc bucket; nobody can read them except through the owner's back office.
-const CONSENT_VERSION = "2026-12-22";
+const CONSENT_VERSION = "2026-12-23"; // the notice now also covers using the rider app
+const RIDER_PRIVACY_VERSION = "2026-12-22"; // same as PRIVACY_VERSION in rider-api: approved riders don't have to agree twice
 const TERMS_VERSION = "2026-12-22-independent-rider";
 const NAME_RE = /^[A-Za-zÑñÀ-ÿ][A-Za-zÑñÀ-ÿ .'-]{2,79}$/;
 
@@ -30,6 +31,15 @@ function jpeg(data: unknown, label: string) {
   const bytes = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
   if (bytes.length < 15000 || bytes.length > 2500000 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return { error: `The ${label} photo didn’t come through. Please take it again.` };
   return { bytes };
+}
+// easy is fine, guessable is not: a rider login shows customers' names and addresses
+const COMMON = ["123456", "1234567", "12345678", "123456789", "1234567890", "654321", "password", "qwerty", "iloveyou", "brewbox", "thebrewbox", "abc123", "123123", "112233"];
+function weakPass(pw: string, phone: string) {
+  if (pw.length < 6) return "Use at least 6 letters or numbers.";
+  if (pw.length > 72) return "That password is too long.";
+  const d = pw.replace(/\D/g, "");
+  if (COMMON.includes(pw.toLowerCase()) || /^(.)\1+$/.test(pw) || (d.length >= 6 && d === pw && phone.includes(d))) return "That one is too easy to guess. Mix a word and numbers, like kape2468.";
+  return "";
 }
 function ageOn(birth: string, now = new Date()) {
   const d = new Date(birth + "T00:00:00+08:00"); let a = now.getFullYear() - d.getFullYear();
@@ -90,6 +100,25 @@ Deno.serve(async (req) => {
       return json(req, { ok: true });
     }
 
+    // The applicant's phone waits here. Approved = it gets a one-time sign-in and opens the rider app by itself.
+    if (a === "wait_status") {
+      const { data: w } = await db.rpc("rider_join_poll", { p_ref: clean(b.ref, 12), p_wait: clean(b.wait, 60) });
+      if (!w) return json(req, { ok: true, status: "gone" });
+      let token_hash: string | null = null;
+      if (w.fresh && w.email) { const { data: l } = await db.auth.admin.generateLink({ type: "magiclink", email: w.email }); token_hash = l?.properties?.hashed_token || null; }
+      return json(req, { ok: true, status: w.status, name: w.name, phone: w.phone, token_hash });
+    }
+    if (a === "waiting_login") { // number + password typed on the sign-in page while the application is still being checked
+      const phone = normPhone(clean(b.phone, 20)), since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      if (!/^09\d{9}$/.test(phone)) return json(req, { ok: true });
+      const { count: f1 } = await db.from("rider_login_fails").select("id", { count: "exact", head: true }).eq("login", "wait:" + phone).gte("created_at", since);
+      const { count: f2 } = await db.from("rider_login_fails").select("id", { count: "exact", head: true }).eq("ip", ip).gte("created_at", since);
+      if ((f1 || 0) > 6 || (f2 || 0) > 20) return json(req, { ok: true });
+      await db.from("rider_login_fails").insert({ login: "wait:" + phone, ip });
+      const { data: w } = await db.rpc("rider_join_login", { p_phone: phone, p_password: String(b.password || "").slice(0, 200) });
+      return json(req, { ok: true, ...(w || {}) });
+    }
+
     if (a === "status") { // applicant checks their application: ref + verified mobile ticket
       const who = await readTicket(b.ticket);
       if (!who) return json(req, { error: "Please verify again." }, 401);
@@ -116,6 +145,7 @@ Deno.serve(async (req) => {
       const vehicle_model = clean(b.vehicle_model, 60); if (vehicle_model.length < 2) errs.vehicle_model = "Enter your motorcycle’s make and model.";
       const vehicle_color = clean(b.vehicle_color, 30); if (vehicle_color.length < 2) errs.vehicle_color = "Enter its color.";
       const plate_no = normPlate(b.plate_no); if (!/^[A-Z0-9]{2,8}$/.test(plate_no) || !/\d/.test(plate_no)) errs.plate_no = "Enter the plate number as on the plate or OR/CR.";
+      const password = String(b.password || ""), weak = weakPass(password, phone); if (weak) errs.password = weak;
       if (b.agree !== true) errs.agree = "Please read and agree to the privacy notice.";
       if (b.agree_terms !== true) errs.agree_terms = "Please read and accept the Independent rider terms.";
       const idp = jpeg(b.id_photo, "ID"), lic = jpeg(b.license_photo, "driver’s license"), sel = jpeg(b.selfie, "face");
@@ -148,13 +178,15 @@ Deno.serve(async (req) => {
         const up = await db.storage.from("rider-kyc").upload(p, bytes, { contentType: "image/jpeg", upsert: false });
         if (up.error) { await db.storage.from("rider-kyc").remove(Object.values(paths)); throw up.error; }
       }
-      const { error } = await db.from("rider_applications").insert({
+      const { data: made, error } = await db.from("rider_applications").insert({
         ref, full_name, birthdate, phone, email,
         phone_verified_at: who?.via === "sms" ? new Date().toISOString() : null, email_verified_at: who?.via === "email" ? new Date().toISOString() : null, address, id_type, vehicle_model, vehicle_color, plate_no,
         ...paths, checks, consent_version: CONSENT_VERSION, consent_at: new Date().toISOString(), terms_version: TERMS_VERSION, terms_at: new Date().toISOString(), ip, user_agent: clean(req.headers.get("user-agent"), 200),
-      });
+      }).select("id").single();
       if (error) { await db.storage.from("rider-kyc").remove(Object.values(paths)); throw error; }
-      return json(req, { ok: true, ref });
+      const { data: wait, error: we } = await db.rpc("rider_join_set", { p_app: made.id, p_password: password, p_privacy: RIDER_PRIVACY_VERSION });
+      if (we) { await db.from("rider_applications").delete().eq("id", made.id); await db.storage.from("rider-kyc").remove(Object.values(paths)); throw we; }
+      return json(req, { ok: true, ref, wait });
     }
     return json(req, { error: "Unknown action" }, 400);
   } catch (e) {

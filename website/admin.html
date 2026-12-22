@@ -846,7 +846,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <div class="card" id="ra-box" style="display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><h2 style="font-size:26px;margin-right:auto">🛵 Rider applications <span id="ra-badge" style="font:800 13px Manrope,sans-serif;background:#B5562B;color:#fff;border-radius:999px;padding:2px 10px;vertical-align:middle" hidden></span></h2>
           <button class="abtn ghost" type="button" id="ra-copy">🔗 COPY APPLY LINK</button></div>
-        <p style="color:#4A3B2C;font-size:14px;margin:0">Anyone can apply at <b>rider-tbb.onrender.com/rider-apply.html</b> (the TBB Rider app’s own address, so riders can install it). They verify their mobile by SMS and take live photos of their ID, driver’s license and face. Their phone reads the ID, and the chips below flag anything that doesn’t match. <b>You decide.</b> Approved riders sign in on the rider app with a code texted to their mobile.</p>
+        <p style="color:#4A3B2C;font-size:14px;margin:0">Anyone can apply at <b>rider-tbb.onrender.com/rider-apply.html</b> (the TBB Rider app’s own address, so riders can install it). They fill in their details, take live photos of their ID, driver’s license and face, and make their own password. The chips below flag anything that doesn’t match. <b>You decide.</b> When you approve, their phone signs in by itself with nothing for you to send.</p>
         <div role="tablist" style="display:flex;gap:8px;flex-wrap:wrap" id="ra-tabs">
           <button class="abtn primary" data-ra="pending" type="button">Waiting</button><button class="abtn ghost" data-ra="approved" type="button">Approved</button><button class="abtn ghost" data-ra="rejected" type="button">Rejected</button><button class="abtn ghost" data-ra="blocked" type="button">Blocked</button>
         </div>
@@ -867,13 +867,11 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
             <div class="field"><label for="tm-role">Role</label><select id="tm-role"><option value="manager">Manager</option><option value="cashier">Cashier</option><option value="marketing">Marketing</option><option value="purchaser">Purchaser (purchasing page only)</option><option value="custom">Custom</option><option value="rider">🛵 Rider (delivery portal only)</option></select></div>
           </div>
           <div id="tm-areas-wrap"><span class="flabel">What they can do</span><div class="areas" id="tm-areas" style="margin-top:8px"></div></div>
-          <div id="tm-rider" hidden class="grid2" style="background:#FBF8F2;border-radius:14px;padding:14px">
-            <div class="field"><label for="tm-phone">Rider’s mobile (customers can call it)</label><input id="tm-phone" type="tel" inputmode="tel" placeholder="0917 123 4567"></div>
-            <div class="field"><label for="tm-vehicle">Vehicle (shown to customers)</label><input id="tm-vehicle" maxlength="60" placeholder="e.g. Red Honda Click · ABC 1234"></div>
-            <div class="field"><label for="tm-model">Motorcycle model</label><input id="tm-model" maxlength="60" placeholder="e.g. Honda Click 125"></div>
-            <div class="field"><label for="tm-color">Color</label><input id="tm-color" maxlength="30" placeholder="e.g. Matte black"></div>
-            <div class="field"><label for="tm-plate">Plate number</label><input id="tm-plate" maxlength="15" placeholder="e.g. 123 ABC"></div>
-            <p style="grid-column:1/-1;font-size:13px;color:#4A3B2C">Riders sign in at <strong>rider-tbb.onrender.com</strong> with their mobile number and only ever see deliveries you assign to them. You get a setup link to send them.</p>
+          <div id="tm-rider" hidden style="background:#FBF8F2;border-radius:14px;padding:16px">
+            <strong style="font-size:16px">Riders sign themselves up</strong>
+            <p style="font-size:14px;color:#4A3B2C;margin:6px 0 12px">Send them the apply link. They fill in their details, make their own password and wait. When you tap APPROVE above, their phone signs in by itself. No password or link to send.</p>
+            <button class="abtn primary" type="button" id="tm-ra-copy">🔗 COPY APPLY LINK</button>
+            <input id="tm-phone" hidden><input id="tm-vehicle" hidden><input id="tm-model" hidden><input id="tm-color" hidden><input id="tm-plate" hidden>
           </div>
           <span class="err" id="tm-err" hidden></span>
           <div><button class="btn" id="tm-create" type="submit">CREATE LOGIN</button></div>
