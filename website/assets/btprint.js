@@ -76,6 +76,7 @@
         }
         if (l.t === 'hr') { push(0x1B, 0x61, 0); txt(new Array(W + 1).join(l.ch || '-')); push(0x0A); return; }
         if (l.t === 'feed') { push(0x1B, 0x64, l.n || 1); return; }
+        if (l.t === 'cut') { push(0x1B, 0x61, 0, 0x1B, 0x64, 4, 0x1D, 0x56, 0x42, 0x00); return; } // between tickets printed together
         if (l.t === 'row') {
           var w = l.big ? Math.floor(W / 2) : W, r = ascii(l.r), left = wrap(ascii(l.l), Math.max(8, w - r.length - 1));
           push(0x1B, 0x61, 0, 0x1B, 0x45, l.bold ? 1 : 0, 0x1D, 0x21, l.big ? 0x11 : 0);
@@ -100,6 +101,7 @@
       if (l.t === 'logo') return '<div style="text-align:center"><img src="assets/img/logo-mark.svg" alt="" style="width:34%;filter:brightness(0);margin:2px auto 4px"></div>';
       if (l.t === 'hr') return '<div style="border-top:1px dashed #000;margin:4px 0"></div>';
       if (l.t === 'feed') return '<div style="height:' + (l.n || 1) * 0.9 + 'em"></div>';
+      if (l.t === 'cut') return '<div style="break-after:page;border-top:1px dashed #000;margin:10px 0"></div>';
       if (l.t === 'row') return '<div style="display:flex;justify-content:space-between;gap:8px;' + st + '"><span>' + esc(l.l) + '</span><span style="white-space:nowrap">' + esc(l.r) + '</span></div>';
       return '<div style="' + st + 'white-space:pre-wrap">' + esc(l.s) + '</div>';
     }).join('');
@@ -129,12 +131,23 @@
     if (!hasBt) return Promise.reject(new Error(ios ? 'iPhone and iPad can’t print over Bluetooth from a web page. Use the print dialog instead.' : 'This browser can’t use Bluetooth. Open the back office in Chrome.'));
     if (chr && dev && dev.gatt && dev.gatt.connected && !pick) return Promise.resolve(chr);
     var get = (!pick && dev) ? Promise.resolve(dev)
-      : navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
+      : (!pick && navigator.bluetooth.getDevices) ? remembered().catch(pickNew)
+      : pickNew();
     return get.then(function (d) {
       dev = d; try { localStorage.setItem('tbb-bt-name', d.name || 'Bluetooth printer'); } catch (e) {}
       d.addEventListener('gattserverdisconnected', function () { chr = null; });
       return d.gatt.connect();
     }).then(findChar).then(function (c) { chr = c; return c; });
+  }
+  function pickNew() { return navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES }); }
+  // After a reload, Chrome may still allow the printer paired before (no tap needed). If not, a tap on PAIR is needed again.
+  function remembered() {
+    var want = ''; try { want = localStorage.getItem('tbb-bt-name') || ''; } catch (e) {}
+    return navigator.bluetooth.getDevices().then(function (list) {
+      var d = list.filter(function (x) { return !want || x.name === want; })[0] || list[0];
+      if (!d) { var er = new Error('Tap PAIR PRINTER once to connect the printer again.'); er.name = 'NeedTap'; throw er; }
+      return d;
+    });
   }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function send(bytes) {
@@ -148,10 +161,20 @@
   }
 
   /* ---------- RawBT (Android app) ---------- */
-  function rawbt(bytes) {
+  function rawbtUrl(bytes) {
     var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-    location.href = 'intent:base64,' + btoa(s) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
-    return Promise.resolve('rawbt');
+    return 'intent:base64,' + btoa(s) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+  }
+  function rawbt(bytes) { location.href = rawbtUrl(bytes); return Promise.resolve('rawbt'); }
+  // Silent printing with no tap: the "Server for RawBT" app listens on this phone at ws://127.0.0.1:40213.
+  // Android only opens another app (RawBT) after a tap, so without that server app an automatic print waits for one tap.
+  function rawbtSilent(bytes) {
+    return new Promise(function (res, rej) {
+      var ws, t = setTimeout(function () { try { ws.close(); } catch (e) {} rej(new Error('RawBT server not reachable')); }, 2500);
+      try { ws = new WebSocket('ws://127.0.0.1:40213/'); } catch (e) { clearTimeout(t); return rej(e); }
+      ws.onerror = function () { clearTimeout(t); rej(new Error('RawBT server not reachable')); };
+      ws.onopen = function () { try { ws.send(rawbtUrl(bytes)); setTimeout(function () { try { ws.close(1000, 'done'); } catch (e) {} }, 300); clearTimeout(t); res('rawbt-server'); } catch (e) { clearTimeout(t); rej(e); } };
+    });
   }
 
   /* ---------- public ---------- */
@@ -166,6 +189,15 @@
   function printerName() { try { return dev ? (dev.name || 'Bluetooth printer') : (localStorage.getItem('tbb-bt-name') || ''); } catch (e) { return ''; } }
   function connected() { return !!(dev && dev.gatt && dev.gatt.connected); }
 
-  window.TBBPrint = { print: print, connect: function () { return connect(true); }, way: way, setWay: setWay, printerName: printerName, connected: connected,
+  // For automatic printing (no tap): 'bt' prints only if the printer can connect without a tap; 'rawbt' only through the RawBT server app.
+  function printSilent(doc, opts) {
+    opts = opts || {}; var w = way(), mm = opts.mm === 80 ? 80 : 58;
+    if (w === 'dialog') { var e = new Error('The print dialog needs a tap.'); e.name = 'NeedTap'; return Promise.reject(e); }
+    return escpos(doc, mm).then(function (bytes) {
+      if (w === 'bt') return send(bytes).then(function () { return 'bt'; }).catch(function (er) { if (er && (er.name === 'SecurityError' || er.name === 'NotFoundError')) er.name = 'NeedTap'; throw er; });
+      return rawbtSilent(bytes).catch(function () { var er = new Error('Tap to print with RawBT.'); er.name = 'NeedTap'; throw er; });
+    });
+  }
+  window.TBBPrint = { print: print, printSilent: printSilent, connect: function () { return connect(true); }, way: way, setWay: setWay, printerName: printerName, connected: connected,
     canBluetooth: hasBt, android: android, ios: ios, ascii: ascii, wrap: wrap, cols: cols, _escpos: escpos, _html: html };
 })();
