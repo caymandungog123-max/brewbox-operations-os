@@ -384,10 +384,26 @@
   function alB64(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
   function alDraw(on) { var b = $('al-pill'); b.textContent = on ? '🔔 ORDER ALERTS ON · TEST' : '🔕 ORDER ALERTS OFF'; b.style.background = on ? '#3F6421' : '#8A2A14'; b.style.borderColor = 'transparent'; }
   function alReg() { return navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function () { return navigator.serviceWorker.ready; }); }
+  /* Tablet alarm: for browsers with no phone push (Huawei Browser and other tablets without Google services).
+     The back office page itself rings loudly for each new order while it stays open on screen. */
+  var TAB_KEY = 'tbb_tablet_alarm', tabPoll = 0;
+  function noPush() { return !('serviceWorker' in navigator) || !('PushManager' in window); }
+  function tabOn() { try { return localStorage.getItem(TAB_KEY) === '1'; } catch (e) { return false; } }
+  function tabDraw() {
+    var b = $('al-pill'), on = tabOn(), armed = on && soundOk;
+    b.textContent = !on ? '🔕 TABLET ALARM OFF' : armed ? '🔔 TABLET ALARM ON · TEST' : '🔔 TAP TO ARM ALARM';
+    b.style.background = armed ? '#3F6421' : on ? '#B07A12' : '#8A2A14'; b.style.borderColor = 'transparent';
+  }
+  function tabStart() {
+    clearInterval(tabPoll);
+    // backup check every 20 s in case the live connection drops (Wi-Fi blips, tablet sleeping)
+    tabPoll = setInterval(function () { if (tabOn() && document.visibilityState === 'visible') { try { loadOrders(); } catch (e) {} } }, 20000);
+    keepAwake();
+  }
   function alInit() {
     var b = $('al-pill'); if (!b || !can('orders')) return;
     b.hidden = false;
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) { alDraw(false); return; }
+    if (noPush()) { tabDraw(); if (tabOn()) tabStart(); setInterval(function () { if (tabOn()) tabDraw(); }, 3000); return; }
     alReg().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
       alDraw(!!sub && Notification.permission === 'granted');
       if (sub && Notification.permission === 'granted') alApi('push_subscribe', { sub: sub.toJSON() }).catch(function () {}); // keep this phone on the list
@@ -395,7 +411,14 @@
   }
   if ($('al-pill')) $('al-pill').addEventListener('click', function () {
     var b = this;
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast(/iPhone|iPad/.test(navigator.userAgent) ? 'On iPhone: tap Share → Add to Home Screen, open The Brew Box from the Home Screen, sign in, then tap this again.' : 'This browser can’t receive alerts. Use Chrome on Android or the Home Screen app on iPhone.', true);
+    if (noPush()) {
+      if (/iPhone|iPad/.test(navigator.userAgent) && !tabOn()) toast('Tip: on iPhone, Add to Home Screen gives alerts even when closed. Turning on the on-screen alarm for now.');
+      if (tabOn() && soundOk) { ringOrder(); return toast('🔔 Test ring. Keep this page open on screen — it rings like this for every new order until someone taps STOP.'); }
+      try { localStorage.setItem(TAB_KEY, '1'); } catch (e) {}
+      unlockAlerts(); tabStart();
+      setTimeout(function () { soundCheck(); tabDraw(); ringOrder(); }, 450);
+      return toast('🔔 Tablet alarm ON. Keep this back office page open on screen and the volume up. Set the tablet’s screen sleep to “Never”.');
+    }
     b.disabled = true;
     alReg().then(function (reg) {
       return reg.pushManager.getSubscription().then(function (sub) {
