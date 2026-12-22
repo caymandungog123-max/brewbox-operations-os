@@ -435,7 +435,7 @@
   function subscribe() {
     if (channel) return;
     channel = sb.channel('orders-live').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, function () { loadOrders(); loadClub(); }).subscribe();
-    setInterval(loadOrders, 20000);
+    setInterval(loadOrders, 20000); loadProblems(true); setInterval(function () { loadProblems(); }, 60000);
   }
   var actx = null;
   function chime() {
@@ -1721,7 +1721,7 @@
         sysNote('💬 ' + (o ? o.customer_name + ' · ' + o.ref : 'Customer message'), m.body.slice(0, 120), 'msg-' + m.id);
         toast('💬 New message' + (o ? ' from ' + o.customer_name + ' (' + o.ref + ')' : '') + ': ' + m.body.slice(0, 80));
       }
-      loadMsgs();
+      loadMsgs(); if (m.sender === 'customer' && /^⚠/.test(m.body)) loadProblems(true);
     }).subscribe();
   }
   /* ---------- team email alerts (owner) ---------- */
@@ -2042,7 +2042,8 @@
     if (!force && Date.now() - ridersAt < 30000) return Promise.resolve();
     ridersAt = Date.now();
     sb.from('offline_riders').select('*').order('name').then(function (r) { if (!r.error) { offRiders = r.data || []; if (!$('t-delivery').hidden) dDraw(); } });
-    return api('riders').then(function (d) { if (d && d.riders) { riders = d.riders; riderLines(); if (!$('t-delivery').hidden) dDraw(); } });
+    sb.from('store_settings').select('store_delivery_staff').eq('id', 1).maybeSingle().then(function (r) { if (r.data) storeStaff = !!r.data.store_delivery_staff; });
+    return api('riders').catch(function () { return null; }).then(function (d) { ridersErr = !(d && d.riders); if (ridersErr) ridersAt = 0; if (d && d.riders) { riders = d.riders; riderLines(); if (!$('t-delivery').hidden) dDraw(); } });
   }
   /* store ↔ rider calls: one private channel per rider; a rider calling the store rings this page wherever you are */
   var rLines = {};
@@ -2068,21 +2069,65 @@
     if (o.delivered_at || o.status === 'completed') return 'Delivered';
     if (o.arrived_at) return 'Rider arrived';
     if (o.out_at) return 'On the way';
+    if (o.offline_rider_id && (storeRow() || {}).id === o.offline_rider_id) return 'Store delivery · ' + (o.status === 'ready' ? 'ready to go' : 'preparing');
     if (o.offline_rider_id) return 'No-app rider · ' + (o.status === 'ready' ? 'ready for pickup' : 'store preparing');
+    if (o.rider_picked_at) return 'Rider has the order';
+    if (o.to_store_at) return 'Rider going to store';
     if (o.rider_id) return o.status === 'ready' ? 'Assigned · ready for pickup' : 'Assigned · store preparing';
     return o.status === 'ready' ? 'Ready · needs a rider' : 'Needs a rider';
+  }
+  /* who delivers this? every choice is a button. "Store will deliver" is the owner's, or the team's when the owner switches it on */
+  var pickOpen = {}, storeStaff = false, ridersErr = false;
+  function storeRow() { return offRiders.filter(function (x) { return x.is_store; })[0]; }
+  function canStore() { return !!storeRow() && (isOwner() || storeStaff); }
+  function picker(o, rs) {
+    var cur = o.rider_id || (o.offline_rider_id ? 'off:' + o.offline_rider_id : ''), sr = storeRow();
+    function chip(v, label, kind) { var on = v === cur; return '<button type="button" class="abtn ' + (on ? 'primary' : kind === 'store' ? '' : 'ghost') + '" data-pick="' + esc(v) + '" data-oid="' + o.id + '" aria-pressed="' + on + '" style="min-height:46px;letter-spacing:0;text-transform:none">' + (on ? '✓ ' : '') + label + '</button>'; }
+    if (cur && !pickOpen[o.id]) return '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="abtn ghost" data-pickopen="' + o.id + '">↔ CHANGE WHO DELIVERS</button></span>';
+    var h = '<div style="display:flex;flex-direction:column;gap:8px"><strong>Who will deliver this?</strong>';
+    if (sr && canStore()) h += '<span style="display:flex;gap:8px;flex-wrap:wrap">' + chip('off:' + sr.id, '🏪 Store will deliver', 'store') + '</span>';
+    if (rs.length) h += '<span style="font-size:13px;color:#4A3B2C">Riders with the app (tap one, their phone rings)</span><span style="display:flex;gap:8px;flex-wrap:wrap">' + rs.map(function (r) { return chip(r.id, (r.on_duty ? '🟢 ' : '⚪ ') + esc(r.name) + (r.deliveries ? ' · ' + r.deliveries + ' active' : r.on_duty ? '' : ' · off duty')); }).join('') + '</span>';
+    var off = offRiders.filter(function (x) { return !x.is_store && (x.active || x.id === o.offline_rider_id); });
+    if (off.length) h += '<span style="font-size:13px;color:#4A3B2C">Riders without the app (you tap the updates)</span><span style="display:flex;gap:8px;flex-wrap:wrap">' + off.map(function (x) { return chip('off:' + x.id, '📵 ' + esc(x.name)); }).join('') + '</span>';
+    if (cur) h += '<span><button type="button" class="abtn ghost" data-pick="" data-oid="' + o.id + '">✕ REMOVE FROM THIS ORDER</button></span>';
+    return h + '</div>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-pick],[data-pickopen],[data-ophoto]'); if (!b) return; e.stopPropagation();
+    if (b.hasAttribute('data-ophoto')) { sb.storage.from('order-photos').createSignedUrl(b.dataset.ophoto, 600).then(function (r) { if (r.error) return toast('Could not open the photo.', true); photoBox(r.data.signedUrl); }); return; }
+    if (b.hasAttribute('data-pickopen')) { pickOpen[b.dataset.pickopen] = 1; drawOrders(); if (!$('t-delivery').hidden) dDraw(); return; }
+    var o = orders.filter(function (y) { return y.id === b.dataset.oid; })[0]; if (!o || b.getAttribute('aria-pressed') === 'true') return;
+    b.disabled = true; delete pickOpen[o.id]; assign(o, b.dataset.pick);
+  });
+  function photoBox(u) {
+    var ov = document.createElement('div'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Photo'); ov.style.cssText = 'position:fixed;inset:0;z-index:95;background:rgba(20,16,10,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px';
+    ov.innerHTML = '<img alt="Order photo" src="' + esc(u) + '" style="max-width:100%;max-height:82vh;border-radius:14px"><button type="button" class="abtn" style="min-height:48px">CLOSE</button>'; ov.onclick = function () { ov.remove(); }; document.body.appendChild(ov); ov.querySelector('button').focus();
+  }
+  /* ---------- customer problem reports (photo + what happened), store team only ---------- */
+  var PROBKIND = { spill: '💧 Spilled or damaged', wrong_item: '🔁 Wrong item', missing_item: '❓ Missing item', quality: '👎 Taste or quality', late: '⏱ Came late', other: '💬 Other concern' }, probAt = 0;
+  function loadProblems(force) {
+    var box = $('o-problems'); if (!box || !can('orders') || (!force && Date.now() - probAt < 15000)) return; probAt = Date.now();
+    sb.from('order_problems').select('*, orders(ref, customer_name, phone, total)').is('resolved_at', null).order('created_at', { ascending: false }).limit(20).then(function (r) {
+      if (r.error) return; var l = r.data || []; box.hidden = !l.length; if (!l.length) { box.innerHTML = ''; return; }
+      box.innerHTML = '<h2 style="font-size:22px">⚠ Customer reports to settle · ' + l.length + '</h2>' + l.map(function (p) { var o = p.orders || {}; return '<div style="border-top:1px solid #EFE6D3;padding-top:10px;display:flex;flex-direction:column;gap:6px;font-size:14.5px"><span><strong>' + esc(o.ref || '') + ' · ' + esc(o.customer_name || '') + '</strong> · <a href="tel:' + esc(o.phone || '') + '">' + esc(o.phone || '') + '</a></span><span><strong>' + (PROBKIND[p.kind] || esc(p.kind)) + '</strong>' + (p.note ? ': ' + esc(p.note) : '') + '</span><span style="color:#6B5A45;font-size:13px">' + new Date(p.created_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</span><span style="display:flex;gap:8px;flex-wrap:wrap">' + (p.photo_path ? '<button type="button" class="abtn" data-ophoto="' + esc(p.photo_path) + '">📷 VIEW PHOTO</button>' : '') + '<button type="button" class="abtn primary" data-solve="' + p.id + '">✓ SETTLED</button></span></div>'; }).join('');
+      box.querySelectorAll('[data-solve]').forEach(function (b) { b.onclick = function () {
+        var n = window.prompt('How was it settled? The customer will see this (optional). This does not refund any money.', ''); if (n === null) return; b.disabled = true;
+        sb.from('order_problems').update({ resolved_at: new Date().toISOString(), resolved_by: me.id, resolved_note: n.trim().slice(0, 300) || null }).eq('id', +b.dataset.solve).then(function (r) { if (r.error) { b.disabled = false; return toast('Could not save: ' + r.error.message, true); } toast('Settled ✓'); loadProblems(true); });
+      }; });
+    });
   }
   function dBox(o) {
     var t = tracks[o.id] || {}, open = ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && !o.delivered_at;
     var rs = riders.filter(function (r) { return r.active || r.id === o.rider_id; });
-    var sel = open && can('orders') && !o.out_at ? '<label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>Rider</strong><select data-assign aria-label="Assign rider"><option value="">— choose a rider —</option>' + '<optgroup label="🛵 App riders">' + rs.map(function (r) { return '<option value="' + r.id + '"' + (r.id === o.rider_id ? ' selected' : '') + '>' + esc(r.name) + (r.deliveries ? ' (' + r.deliveries + ' active)' : '') + '</option>'; }).join('') + '</optgroup>' + (offRiders.some(function (x) { return x.active || x.id === o.offline_rider_id; }) ? '<optgroup label="📵 No-app riders (store taps the updates)">' + offRiders.filter(function (x) { return x.active || x.id === o.offline_rider_id; }).map(function (x) { return '<option value="off:' + x.id + '"' + (x.id === o.offline_rider_id ? ' selected' : '') + '>' + esc(x.name) + ' · no app</option>'; }).join('') + '</optgroup>' : '') + '</select></label>' : '';
+    var sel = open && can('orders') && !o.out_at ? picker(o, rs) : '';
     var rn = riders.filter(function (r) { return r.id === o.rider_id; })[0];
     return '<div class="dbox"><div><strong>📍 ' + esc(o.delivery_address || '') + '</strong>' + (o.delivery_landmark ? '<br><span style="color:#4A3B2C">Landmark: ' + esc(o.delivery_landmark) + '</span>' : '') + (o.delivery_zone_flag ? '<br><span style="color:#A12B1F;font-weight:700">⚠ ' + esc(o.delivery_zone_flag) + ' — check the fee with the rider</span>' : '') + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pill">' + esc(dStage(o)).toUpperCase() + '</span>' + (o.delivery_fee ? '<span class="pill">FEE ' + T.peso(o.delivery_fee) + '</span>' : '') +
-      (rn && !sel ? '<span>🛵 ' + esc(rn.name) + '</span>' : '') +
+      (o.order_photo_path ? '<button type="button" class="abtn ghost" data-ophoto="' + esc(o.order_photo_path) + '">📷 ORDER PHOTO</button>' : '') +
+      (rn ? '<span>🛵 ' + esc(rn.name) + '</span>' : '') +
       (o.out_at && t.rider_at ? '<span style="color:#4A3B2C">Rider GPS ' + ago(t.rider_at) + '</span>' : '') +
       '<span style="color:#4A3B2C">Customer GPS: ' + ({ sharing: 'shared ✓', declined: 'declined', stopped: 'stopped', blocked: 'blocked on phone' }[t.cust_sharing] || 'not shared') + '</span></div>' + sel +
-      (!riders.length && open ? '<span style="color:#8A2A14">No riders yet — add one in the Team tab.</span>' : '') +
+      (!riders.length && open && !o.offline_rider_id ? '<span style="color:#8A2A14">' + (ridersErr ? 'App riders couldn’t load. Check the internet, they will show by themselves.' : 'No app riders yet. The owner can add one in the Team tab.') + '</span>' : '') +
       (riders.length && open && !o.rider_id && !o.offline_rider_id && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 ? '<span style="color:#8A5A00;font-weight:700">⚡ ' + (riders.some(function (r) { return r.on_duty; }) ? 'All On-duty riders are full — waiting in Open deliveries. Pick a rider above to assign now.' : 'No rider is On duty — riders were alerted to accept it. Pick one above to assign now.') + '</span>' : '') +
       (rn && o.rider_id && !o.rider_accepted_at && !o.delivered_at ? '<span style="color:#8A5A00;font-weight:700">🔔 Ringing ' + esc(String(rn.name).split(' ')[0]) + ' — waiting for them to ACCEPT (moves to the next rider after 3 min)</span>' : '') +
       offBox(o, open) +
@@ -2093,9 +2138,10 @@
   function offBox(o, open) {
     if (!o.offline_rider_id) return '';
     var x = offRiders.filter(function (r) { return r.id === o.offline_rider_id; })[0] || {}, nm = o.offline_rider_name || x.name || 'Rider';
-    var h = '<div style="background:#FBF3E2;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px"><span><strong>📵 ' + esc(x.name || nm) + '</strong> · no app. The customer sees “' + esc(nm) + ' is your rider” and an estimated arrival. Other riders’ alerts were switched off.</span>';
+    var h = '<div style="background:#FBF3E2;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px"><span>' + (x.is_store ? '<strong>🏪 The store is delivering this.</strong> The customer sees “Our store team” and an estimated arrival. Riders’ alerts are off.' : '<strong>📵 ' + esc(x.name || nm) + '</strong> · no app. The customer sees “' + esc(nm) + ' is your rider” and an estimated arrival. Other riders’ alerts were switched off.') + '</span>';
+    if (open && o.customer_received_at) h += '<span style="background:#E4F2DC;color:#2B6A1F;border-radius:10px;padding:8px 10px;font-weight:700">✅ The customer tapped “I received my order” at ' + new Date(o.customer_received_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '. Tap DELIVERED once you have the cash.</span>';
     if (open && can('orders')) {
-      if (!o.out_at) h += '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select data-off-eta data-oid="' + o.id + '" aria-label="Estimated trip time">' + [10, 15, 20, 25, 30, 45, 60].map(function (m) { return '<option value="' + m + '"' + (m === 15 ? ' selected' : '') + '>~' + m + ' min trip</option>'; }).join('') + '</select><button type="button" class="abtn primary" data-off-out="' + o.id + '">🛵 ON THE WAY</button></span>';
+      if (!o.out_at) h += '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select data-off-eta data-oid="' + o.id + '" aria-label="Estimated trip time">' + [10, 15, 20, 25, 30, 45, 60].map(function (m) { return '<option value="' + m + '"' + (m === 15 ? ' selected' : '') + '>~' + m + ' min trip</option>'; }).join('') + '</select><button type="button" class="abtn primary" data-off-out="' + o.id + '">🛵 ON THE WAY</button><button type="button" class="abtn" data-off-done="' + o.id + '">✓ ALREADY DELIVERED</button></span>';
       else h += '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pill wait">LEFT ' + new Date(o.out_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ~' + (o.offline_eta_min || 15) + ' MIN</span><button type="button" class="abtn primary" data-off-done="' + o.id + '">✓ DELIVERED</button></span>';
     }
     if (x.phone) h += '<a class="abtn ghost" style="align-self:flex-start;text-decoration:none" href="tel:' + esc(x.phone) + '">☎ CALL ' + esc(String(x.name || nm).split(' ')[0]).toUpperCase() + ' · ' + esc(x.phone) + '</a>';
@@ -2118,7 +2164,7 @@
       var upd = { status: 'completed', delivered_at: new Date().toISOString() };
       if (o.payment_status !== 'paid') {
         if (o.payment_status !== 'pay_at_counter') { toast(o.ref + ' isn’t paid yet. Settle the payment first.', true); return; }
-        if (!confirm('Did the rider collect ' + T.peso(o.total) + ' cash for ' + o.ref + '? Tap OK only if the cash is in hand.')) return;
+        if (!confirm('Is the cash in hand? ' + T.peso(o.total) + ' for ' + o.ref + '. Tap OK only if you already have it. This marks the order PAID and COMPLETED.')) return;
         Object.assign(upd, { payment_status: 'paid', paid_with: o.paid_with === 'qrph' ? 'qrph' : 'cash', paid_at: new Date().toISOString(), cod_collected: true });
       }
       offSave(o, upd, o.ref + ' delivered ✓');
@@ -2126,10 +2172,12 @@
   });
   function offList() {
     var box = $('d-off'); if (!box) return;
-    if (!offRiders.length && !isOwner()) { box.innerHTML = ''; return; }
-    box.innerHTML = '<h3 style="font-size:17px;margin-top:6px">📵 No-app riders</h3><p style="font-size:13px;color:#6B5A45">Riders without the app. Pick them on a delivery; the store taps ON THE WAY and DELIVERED. Their pay is handled outside the app.</p>' +
-      offRiders.map(function (x) { return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #EFE6D3;font-size:14px"><span><strong>' + esc(x.name) + '</strong>' + (x.phone ? ' · ' + esc(x.phone) : '') + (x.active ? '' : ' <span class="pill bad">OFF</span>') + '</span>' + (isOwner() ? '<button type="button" class="abtn ghost" data-off-toggle="' + x.id + '">' + (x.active ? 'SWITCH OFF' : 'SWITCH ON') + '</button>' : '') + '</div>'; }).join('') +
+    var offs = offRiders.filter(function (x) { return !x.is_store; });
+    if (!offs.length && !isOwner()) { box.innerHTML = ''; return; }
+    box.innerHTML = (isOwner() && storeRow() ? '<label class="toggle" style="margin-top:8px"><input type="checkbox" id="sd-staff"' + (storeStaff ? ' checked' : '') + '><span><strong>🏪 Let the store team use “Store will deliver”</strong><small>Off: only you, the owner, can use it. On: staff with Live orders can too.</small></span></label>' : '') + '<h3 style="font-size:17px;margin-top:6px">📵 No-app riders</h3><p style="font-size:13px;color:#6B5A45">Riders without the app. Pick them on a delivery; the store taps ON THE WAY and DELIVERED. Their pay is handled outside the app.</p>' +
+      offs.map(function (x) { return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #EFE6D3;font-size:14px"><span><strong>' + esc(x.name) + '</strong>' + (x.phone ? ' · ' + esc(x.phone) : '') + (x.active ? '' : ' <span class="pill bad">OFF</span>') + '</span>' + (isOwner() ? '<button type="button" class="abtn ghost" data-off-toggle="' + x.id + '">' + (x.active ? 'SWITCH OFF' : 'SWITCH ON') + '</button>' : '') + '</div>'; }).join('') +
       (isOwner() ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #EFE6D3;padding-top:10px"><input id="off-name" maxlength="60" placeholder="Name, e.g. Kuya Loloc" style="flex:1;min-width:160px"><input id="off-phone" type="tel" inputmode="tel" placeholder="0917 123 4567 (optional)" style="flex:1;min-width:150px"><button type="button" class="abtn primary" id="off-add">+ ADD</button></div>' : '');
+    var sw = $('sd-staff'); if (sw) sw.onchange = function () { var on = sw.checked; sw.disabled = true; sb.from('store_settings').update({ store_delivery_staff: on }).eq('id', 1).select('store_delivery_staff').single().then(function (r) { sw.disabled = false; if (r.error) { sw.checked = !on; return toast('Could not save: ' + r.error.message, true); } storeStaff = on; toast(on ? 'The store team can now use Store will deliver.' : 'Only you can use Store will deliver now.'); }); };
     var add = $('off-add'); if (add) add.onclick = function () {
       var nm = $('off-name').value.trim(), ph = $('off-phone').value.replace(/[\s-]/g, '').replace(/^\+63/, '0');
       if (!nm) return toast('Type the rider’s name.', true);
@@ -2143,7 +2191,7 @@
   }
   function assign(o, riderId) {
     if (riderId === (o.rider_id || '') && !o.offline_rider_id) return;
-    if (riderId.indexOf('off:') === 0) { offSave(o, { offline_rider_id: riderId.slice(4) }, 'No-app rider set for ' + o.ref + '. Other riders’ alerts were switched off.'); return; }
+    if (riderId.indexOf('off:') === 0) { offSave(o, { offline_rider_id: riderId.slice(4) }, ((storeRow() || {}).id === riderId.slice(4) ? 'The store will deliver ' : 'No-app rider set for ') + o.ref + '. Riders’ alerts were switched off.'); return; }
     if (!riderId && o.offline_rider_id) { offSave(o, { offline_rider_id: null }, 'Rider removed from ' + o.ref + '.'); return; }
     sb.from('orders').update({ rider_id: riderId || null }).eq('id', o.id).select().single().then(function (r) {
       if (r.error) { toast('Could not assign: ' + r.error.message.replace(/^.*?: /, ''), true); drawOrders(); return; }
@@ -2223,7 +2271,7 @@
     Object.keys(dMarks).forEach(function (k) { if (!seen[k]) { dMap.removeLayer(dMarks[k]); delete dMarks[k]; } });
     if (pts.length && !dMap._fitted) { if (storePin) pts.push([storePin.lat, storePin.lng]); dMap.fitBounds(pts, { padding: [40, 40], maxZoom: 16 }); dMap._fitted = true; }
   }
-  var KIND = { auto_assigned: 'Auto-assigned to the nearest On-duty rider (ringing)', accepted: 'Rider accepted the delivery', declined: 'Rider declined — offered to the next rider', assigned: 'Rider assigned', reassigned: 'Rider changed', unassigned: 'Rider removed', out_for_delivery: 'Rider left the store', arrived: 'Rider arrived', delivered: 'Delivered', locate: 'Rider opened navigation', location_shared: 'Customer shared GPS', location_declined: 'Customer declined GPS', location_stopped: 'Customer stopped GPS', location_blocked: 'GPS blocked on customer phone', tracking_stopped: 'Tracking stopped, GPS deleted', call_ring: 'Call started ringing', call_connected: 'Call connected', call_ended: 'Call ended', call_missed: 'Missed call', call_declined: 'Call declined', call_failed: 'Call couldn’t connect' };
+  var KIND = { to_store: 'Rider on the way to the store', picked_up: 'Rider picked up the order', order_photo: 'Rider sent a photo of the order', customer_received: 'Customer tapped “I received my order”', auto_assigned: 'Auto-assigned to the nearest On-duty rider (ringing)', accepted: 'Rider accepted the delivery', declined: 'Rider declined — offered to the next rider', assigned: 'Rider assigned', reassigned: 'Rider changed', unassigned: 'Rider removed', out_for_delivery: 'Rider left the store', arrived: 'Rider arrived', delivered: 'Delivered', locate: 'Rider opened navigation', location_shared: 'Customer shared GPS', location_declined: 'Customer declined GPS', location_stopped: 'Customer stopped GPS', location_blocked: 'GPS blocked on customer phone', tracking_stopped: 'Tracking stopped, GPS deleted', call_ring: 'Call started ringing', call_connected: 'Call connected', call_ended: 'Call ended', call_missed: 'Missed call', call_declined: 'Call declined', call_failed: 'Call couldn’t connect' };
   function dLog(o, el) {
     if (!el.hidden) { el.hidden = true; return; }
     el.hidden = false; el.textContent = 'Loading…';

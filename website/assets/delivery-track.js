@@ -133,7 +133,8 @@
       s.innerHTML = (left > 1 ? 'Arriving in about ' + left + ' min' : 'Arriving any minute now') + ' <span style="opacity:.7">(estimate)</span><span style="display:block;height:6px;border-radius:9px;background:rgba(245,238,223,.25);margin-top:6px;overflow:hidden"><span style="display:block;height:100%;width:' + pct + '%;background:#E0A63C;border-radius:9px"></span></span>';
       return true;
     }
-    t.textContent = off.name + ' is your rider'; s.textContent = o.status === 'ready' ? 'Picking up your order now.' : 'Will pick up your order when it’s ready.';
+    var team = off.name === 'Our store team';
+    t.textContent = team ? 'Our store team will deliver your order' : off.name + ' is your rider'; s.textContent = o.status === 'ready' ? (team ? 'Leaving the store soon.' : 'Picking up your order now.') : team ? 'We’ll leave as soon as it’s ready.' : 'Will pick up your order when it’s ready.';
     return true;
   }
   function headline(dist) {
@@ -144,6 +145,9 @@
     if (d.delivered_at) { t.textContent = 'Delivered ✓'; s.textContent = 'At ' + new Date(d.delivered_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '. Enjoy!'; return; }
     if (d.arrived_at) { t.textContent = (r.name || 'Your rider') + ' is here'; s.textContent = 'Your rider has arrived at your location.'; return; }
     if (d.out_at) { t.textContent = (dist != null && dist <= 300 ? 'Arriving soon' : 'On the way') + (dist != null ? ' · ' + TBBMap.fmtDist(dist) + ' away' : ''); s.textContent = (r.name || 'Your rider') + (r.vehicle ? ' · ' + r.vehicle : '') + (dist == null ? ' · share your location to see the distance' : ''); return; }
+    var cd = (window.TBBCare && TBBCare.data()) || {};
+    if (r.name && cd.picked_at) { t.textContent = r.name + ' has your order'; s.textContent = 'Picked up from the store. Leaving for you next.'; return; }
+    if (r.name && cd.to_store_at) { t.textContent = r.name + ' is going to the store'; s.textContent = o.status === 'ready' ? 'Your order is ready and waiting for pick-up.' : 'We’re still preparing your order.'; return; }
     if (r.name) { t.textContent = r.name + ' is your rider'; s.textContent = (o.status === 'ready' ? 'Picking up your order now.' : 'Will pick up your order when it’s ready.'); return; }
     if (['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 && o.status !== 'completed') { t.textContent = 'Finding your rider…'; s.textContent = 'Our riders have been alerted. You’ll see who’s bringing your order the moment one accepts.'; return; }
     t.textContent = o.status === 'ready' ? 'Waiting for a rider' : 'Delivery'; s.textContent = 'To: ' + (d.address || '') + (d.landmark ? ' (' + d.landmark + ')' : '');

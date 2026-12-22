@@ -14,7 +14,7 @@
     return sb.auth.getSession().then(function (s) {
       var tok = s.data.session && s.data.session.access_token;
       var body = { action: action }; for (var k in extra) body[k] = extra[k];
-      return fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) })
+      return fetch(['rider_steps', 'to_store', 'picked_up', 'rider_photo'].indexOf(action) > -1 ? T.fn('order-care') : FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) })
         .then(function (r) { return r.json().catch(function () { return { error: 'Server error (' + r.status + ')' }; }).then(function (j) { if (r.status === 401) { show('v-login'); } return j; }); });
     });
   }
@@ -171,7 +171,7 @@
   }
   function hidePanel() { if (!panelOn) return; var k = panelOn; panelOn = null; $('panel').hidden = true; document.body.style.overflow = ''; $(k === 'inbox' ? 'bell' : 'menu-btn').focus(); }
   function closePanel() { if (!panelOn) return; if (history.state && history.state.tbbPanel) history.back(); else hidePanel(); }
-  function jobBar() { $('pn-job').hidden = !(panelOn && needsAlarm()); }
+  function jobBar() { $('pn-job').hidden = !(panelOn && needsAlarm()); $('pn-job').textContent = orders.some(readyWait) ? '🔔 ORDER READY FOR PICK-UP — TAP TO SEE IT' : '🛵 NEW DELIVERY WAITING — TAP TO SEE IT'; }
   window.addEventListener('popstate', hidePanel);
   $('bell').addEventListener('click', function () { openPanel('inbox'); });
   $('menu-btn').addEventListener('click', function () { openPanel('me'); });
@@ -201,12 +201,17 @@
     if (!o.accepted) return ['NEW · TAP ACCEPT', 'st-here'];
     if (o.arrived_at) return ['ARRIVED', 'st-here'];
     if (o.out_at) return ['ON THE WAY', 'st-out'];
-    if (o.status === 'ready') return ['READY TO PICK UP', 'st-ready'];
+    if (o.picked_at) return ['PICKED UP', 'st-ready'];
+    if (o.status === 'ready') return o.to_store_at ? ['GOING TO STORE · READY', 'st-ready'] : ['🔔 READY FOR PICK-UP', 'st-here'];
+    if (o.to_store_at) return ['GOING TO STORE · PREPARING', 'st-assigned'];
     return [o.status === 'preparing' ? 'STORE IS PREPARING' : 'ASSIGNED · WAITING FOR STORE', 'st-assigned'];
   }
   function load(quiet) {
-    return api('list').then(function (r) {
+    return Promise.all([api('list'), api('rider_steps').catch(function () { return {}; })]).then(function (rr) {
+      var r = rr[0], st = rr[1].steps || {};
       if (r.error) { if (!quiet) toast(r.error, true); return; }
+      (r.orders || []).forEach(function (o) { var old = orders.filter(function (x) { return x.ref === o.ref; })[0] || {}; Object.assign(o, st[o.ref] || { to_store_at: old.to_store_at, picked_at: old.picked_at, has_photo: old.has_photo }); });
+      retryTaps();
       var before = orders.map(function (o) { return o.ref; }), poolBefore = pool.map(function (o) { return o.ref; });
       orders = r.orders || []; pool = r.pool || []; store = r.store || {};
       if (typeof r.on_duty === 'boolean' && r.on_duty !== onDuty) setDuty(r.on_duty, true);
@@ -216,7 +221,7 @@
       if (loaded && freshPool.length) { ding('new'); toast('📦 Delivery waiting — tap ACCEPT to take it.'); }
       loaded = true; drawPool();
       if (!open && location.hash.length > 1 && ['#pay', '#inbox', '#call'].indexOf(location.hash) < 0) open = decodeURIComponent(location.hash.slice(1));
-      var sig = orders.map(function (o) { return o.ref + stage(o)[0] + o.collect + (o.cash_tendered || '') + (o.ref === open ? '' : (o.messages || []).filter(function (m) { return m.unread; }).length); }).join('|') + '#' + open;
+      var sig = orders.map(function (o) { return o.ref + stage(o)[0] + (o.has_photo ? 'P' : '') + (hushed[o.ref] ? 'H' : '') + o.collect + (o.cash_tendered || '') + (o.ref === open ? '' : (o.messages || []).filter(function (m) { return m.unread; }).length); }).join('|') + '#' + open;
       var cur = orders.filter(function (o) { return o.ref === open && !o.done; })[0];
       if (quiet && sig === lastSig && cur && maps[cur.ref]) { // nothing structural changed: refresh in place, keep the map
         drawMsgs(cur); var cl = $('cl-' + cur.ref); if (cl) cl.innerHTML = custLine(cur);
@@ -242,6 +247,7 @@
         '<div class="pad hd" data-tog="' + esc(o.ref) + '" role="button" tabindex="0" aria-expanded="' + isOpen + '"><div><div style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#6B5A45">' + esc(o.ref) + (o.batch_of ? ' <span style="background:#FFF4D6;color:#6A4A00;border-radius:999px;padding:2px 8px">BATCH ' + esc(o.batch_no) + ' OF ' + esc(o.batch_of) + ' · SAME DROP</span>' : '') + '</div><h2 style="font-size:22px">' + esc(o.customer) + '</h2><div style="font-size:14px;color:#4A3B2C">' + esc(o.address) + '</div></div>' +
         '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span class="chip ' + sg[1] + '">' + sg[0] + '</span>' + (o.collect ? '<span class="chip" style="background:#FDE1DE;color:#A3341C">COLLECT ' + peso(o.collect) + '</span>' : '<span class="chip st-ready">PAID</span>') + (unread ? '<span class="chip st-here">💬 ' + unread + ' NEW</span>' : '') + '</div></div>' +
         (!o.accepted ? '<div class="pad" style="padding-top:0;display:grid;grid-template-columns:2fr 1fr;gap:10px"><button class="btn b-go" data-accept="' + esc(o.ref) + '" style="min-height:58px;font-size:17px">✅ ACCEPT DELIVERY</button><button class="btn b-soft" data-decl="' + esc(o.ref) + '" style="min-height:58px">✕ CAN’T</button></div>' : '') +
+        (readyWait(o) ? '<div class="pad" style="padding-top:0;display:flex;flex-direction:column;gap:10px"><div class="banner" style="background:#B5562B;color:#fff;font-size:16px;font-weight:800;text-align:center">🔔 Ready na po! The store is waiting for you.</div><div style="display:grid;grid-template-columns:2fr 1fr;gap:10px"><button class="btn b-go" data-tostore="' + esc(o.ref) + '" style="min-height:60px;font-size:15px">🏪 ON MY WAY TO THE STORE</button><button class="btn b-soft" data-hush="' + esc(o.ref) + '" style="min-height:60px">🔕 STOP RINGING</button></div></div>' : '') +
         (isOpen ? detail(o) : '') + '</article>';
     }).join('');
     box.innerHTML = html;
@@ -250,6 +256,8 @@
       el.addEventListener('click', go); el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     });
     box.querySelectorAll('[data-accept]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var o2 = orders.filter(function (x) { return x.ref === b.dataset.accept; })[0]; if (o2) doAct(o2, 'accept', b); }; });
+    box.querySelectorAll('[data-tostore]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var o2 = orders.filter(function (x) { return x.ref === b.dataset.tostore; })[0]; if (o2) doAct(o2, 'to_store', b); }; });
+    box.querySelectorAll('[data-hush]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); hush(b.dataset.hush); draw(); }; });
     box.querySelectorAll('[data-decl]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var o2 = orders.filter(function (x) { return x.ref === b.dataset.decl; })[0]; if (o2) doAct(o2, 'decline', b); }; });
     var o = act.filter(function (x) { return x.ref === open; })[0]; if (o) wire(o);
     alarm();
@@ -257,7 +265,10 @@
   function doAct(o, a, b) { return act(o, a, b); } // draw() has a local `act` list
   /* ---------- the alarm keeps ringing and vibrating until a delivery is accepted ---------- */
   var alarmT = null;
-  function needsAlarm() { return orders.some(function (o) { return !o.done && !o.accepted; }) || (onDuty && pool.length > 0); }
+  var hushed = {}; // the rider tapped STOP RINGING for this order
+  function readyWait(o) { return !o.done && o.accepted && o.status === 'ready' && !o.to_store_at && !o.out_at && !hushed[o.ref]; } // acts as the pager
+  function hush(ref) { hushed[ref] = 1; try { navigator.serviceWorker.controller.postMessage({ stop: 'ready-' + ref }); } catch (e) {} }
+  function needsAlarm() { return orders.some(function (o) { return (!o.done && !o.accepted) || readyWait(o); }) || (onDuty && pool.length > 0); }
   function alarm() {
     jobBar();
     if (needsAlarm()) { if (!alarmT) { var tick = function () { if (!needsAlarm()) return alarm(); ding('new'); try { if (navigator.vibrate) navigator.vibrate([700, 200, 700, 200, 700]); } catch (e) {} }; tick(); alarmT = setInterval(tick, 2600); } }
@@ -288,10 +299,25 @@
     var why = { declined: 'The customer chose not to share GPS.', stopped: 'The customer stopped sharing GPS.', blocked: 'Location is blocked on the customer’s phone.' }[o.sharing] || 'The customer hasn’t shared GPS yet.';
     return '<div class="banner b-warn">' + why + ' LOCATE will use the typed address — call or chat if unsure.</div>';
   }
+  function steps(o) { // where this delivery is, at a glance
+    var i = o.picked_at ? 2 : o.to_store_at ? 1 : 0;
+    return '<ol aria-label="Delivery steps" style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px;font-weight:800;text-align:center">' + ['To store', 'Picked up', 'Going'].map(function (t, n) { return '<li style="border-top:5px solid ' + (n < i ? '#3F8A2C' : n === i ? '#B5562B' : '#E8DFCC') + ';padding-top:5px;color:' + (n <= i ? '#182D09' : '#6B5A45') + '">' + (n < i ? '✓ ' : '') + t + '</li>'; }).join('') + '</ol>';
+  }
+  function telNo(p) { return String(p || '').replace(/[^\d+]/g, ''); }
+  // polite, ready-made messages: different ones before and after leaving the store
+  function quicks(o) {
+    return o.arrived_at ? ['Nandito na po ako sa labas 🙂', 'Pwede po ba kayong lumabas para kunin ang order?', 'Salamat po! Enjoy po kayo sa order ninyo ☕']
+      : o.out_at ? ['Papunta na po ako sa inyo 🛵', 'Malapit na po ako', 'Hindi ko po mahanap ang address. Pwede po ba akong tumawag?', 'Pasensya na po, medyo matatagalan nang kaunti dahil sa traffic.']
+      : ['Good day po! Ako po ang rider ninyo.', 'Papunta na po ako sa store para kunin ang order ninyo.', 'Hinihintay ko na lang po ang order ninyo sa store.', 'Pwede po ba malaman ang landmark ninyo?'];
+  }
   function detail(o) {
     var items = (o.items || []).map(function (l) { var m = [l.size, l.bean, l.flavor].filter(Boolean).join(' · '); return '<div>' + l.qty + ' × ' + esc(l.name) + (m ? ' <span style="color:#6B5A45">' + esc(m) + '</span>' : '') + '</div>'; }).join('');
     var act = '';
-    if (!o.out_at) act = (o.status === 'ready' ? '<button class="btn b-main" data-act="start" style="width:100%">🛵 PICKED UP · START DELIVERY</button>' : '<div class="banner b-warn">Wait for the store to mark this order ready, then pick it up.</div>') +
+    var who = esc(String(o.customer).split(' ')[0].toUpperCase()), big = 'style="width:100%;min-height:62px;font-size:16px"';
+    if (!o.out_at) act = steps(o) + (!o.accepted ? '' : !o.to_store_at ? (readyWait(o) ? '' : '<div class="banner ' + (o.status === 'ready' ? 'b-info">✅ The order is ready.' : 'b-warn">☕ The store is preparing this. We’ll ring you when it’s ready.') + '</div><button class="btn b-main" data-act="to_store" ' + big + '>🏪 ON MY WAY TO THE STORE</button>')
+      : !o.picked_at ? (o.status === 'ready' ? '<button class="btn b-main" data-act="picked_up" ' + big + '>📦 I PICKED UP THE ORDER</button>' : '<div class="banner b-warn">☕ Still being prepared. Pick it up once the store marks it ready.</div>')
+      : '<div style="display:flex;flex-direction:column;gap:10px"><label class="btn b-line" style="width:100%;cursor:pointer">' + (o.has_photo ? '✓ PHOTO SENT · TAKE AGAIN' : '📷 TAKE A PHOTO OF THE ORDER') + '<input type="file" accept="image/*" capture="environment" data-photo style="position:absolute;opacity:0;width:1px;height:1px"></label>' + (o.has_photo ? '' : '<p style="font-size:13px;color:#6B5A45;text-align:center">The customer feels at ease when they see their order. You can skip this.</p>') + '</div>' +
+        '<button class="btn b-go" data-act="start" style="width:100%;min-height:66px;font-size:17px">🛵 GOING TO ' + who + '</button><p style="font-size:13px;color:#6B5A45;text-align:center">Tap when you leave the store. ' + who.charAt(0) + who.slice(1).toLowerCase() + ' will see you on the map and your delivery time starts.</p>') +
       '<button class="btn b-soft" data-act="decline" style="width:100%;min-height:44px">✕ I CAN’T TAKE THIS ONE</button>';
     else {
       act = (o.arrive_by && !o.arrived_at ? '<div class="banner b-info">⏱ Arrive by <strong>' + new Date(o.arrive_by).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '</strong> · the promised time for this trip. Tap I’VE ARRIVED the moment you reach the customer.</div>' : '') +
@@ -304,12 +330,12 @@
       '<div class="pad" style="display:flex;flex-direction:column;gap:12px">' +
       '<button class="btn locate" data-act="locate">📍 LOCATE CUSTOMER</button>' +
       '<div id="cl-' + esc(o.ref) + '">' + custLine(o) + '</div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn b-main" data-act="call">📞 CALL IN APP</button><a class="btn b-line" href="tel:' + esc(o.phone) + '">☎ ' + esc(o.phone) + '</a></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn b-main" data-act="call">📞 CALL IN APP</button><a class="btn b-line" href="tel:' + esc(telNo(o.phone)) + '" style="flex-direction:column;gap:0;line-height:1.25"><span>☎ PHONE CALL</span><span style="font-size:12px;letter-spacing:0">' + esc(o.phone) + '</span></a></div>' +
       '<dl class="kv"><dt>Address</dt><dd>' + esc(o.address) + '</dd>' + (o.landmark ? '<dt>Landmark</dt><dd>' + esc(o.landmark) + '</dd>' : '') + (o.notes ? '<dt>Notes</dt><dd>' + esc(o.notes) + '</dd>' : '') + '<dt>Items</dt><dd>' + items + '</dd><dt>Total</dt><dd><strong>' + peso(o.total) + '</strong>' + (o.delivery_fee ? ' (incl. ' + peso(o.delivery_fee) + ' delivery)' : '') + ' · ' + (o.collect ? '<strong style="color:#A3341C">collect cash</strong>' : 'already paid') + '</dd>' + (o.collect && o.cash_tendered > o.collect ? '<dt>Change</dt><dd><strong style="color:#6A4A00">Customer pays ' + peso(o.cash_tendered) + ' → bring ' + peso(o.cash_tendered - o.collect) + ' change</strong></dd>' : '') + '</dl>' +
       act +
       '<section aria-label="Chat with customer" style="border-top:1px solid #F0E8D8;padding-top:12px;display:flex;flex-direction:column;gap:8px"><h3 style="font-size:18px">Chat with ' + esc(String(o.customer).split(' ')[0]) + '</h3><div class="msgs" id="msgs-' + esc(o.ref) + '" aria-live="polite"></div>' +
       '<form class="chatf" data-chat="' + esc(o.ref) + '"><input maxlength="1000" placeholder="Message…" aria-label="Message to customer" enterkeyhint="send"><button class="btn b-main" type="submit" style="min-height:48px">SEND</button></form>' +
-      '<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap">' + ['I’m on my way 🛵', 'I’m outside', 'Can you come out?', 'I can’t find the address — please call'].map(function (q) { return '<button type="button" class="btn b-soft" data-quick="' + esc(q) + '" style="min-height:36px;font-size:12px;letter-spacing:.02em;text-transform:none">' + esc(q) + '</button>'; }).join('') + '</div></section>' +
+      '<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap">' + quicks(o).map(function (q) { return '<button type="button" class="btn b-soft" data-quick="' + esc(q) + '" style="min-height:36px;font-size:12px;letter-spacing:.02em;text-transform:none">' + esc(q) + '</button>'; }).join('') + '</div></section>' +
       '</div></div>';
   }
   function drawMsgs(o) {
@@ -328,6 +354,11 @@
     if (m) { m.setDest(o.cust ? o.cust.lat : null, o.cust ? o.cust.lng : null, o.cust && o.cust.acc, 'Customer location'); if (myPos) m.setRider(myPos.lat, myPos.lng); m.invalidate(); }
     drawMsgs(o);
     card.querySelectorAll('[data-act]').forEach(function (b) { b.onclick = function () { act(o, b.dataset.act, b); }; });
+    var pi = card.querySelector('[data-photo]');
+    if (pi) pi.onchange = function () {
+      var file = pi.files[0]; if (!file) return; toast('Sending the photo…');
+      shrink(file).then(function (u) { return api('rider_photo', { ref: o.ref, image: u }); }).then(function (r) { if (r.error) return toast(r.error, true); toast('Photo sent to the customer ✓'); ping(o, 'status'); load(true); }).catch(function () { toast('The photo wasn’t sent. Check your signal and try again, or skip it.', true); });
+    };
     var f = card.querySelector('[data-chat]');
     f.onsubmit = function (e) { e.preventDefault(); var i = f.querySelector('input'); sendMsg(o, i.value, f); };
     card.querySelectorAll('[data-quick]').forEach(function (b) { b.onclick = function () { sendMsg(o, b.dataset.quick, f); }; });
@@ -344,7 +375,7 @@
     }).catch(function () { btn.disabled = false; toast('No connection — message not sent.', true); });
   }
   // another rider took a delivery from the open pool: drop it from this screen right away
-  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.jobTaken) { pool = pool.filter(function (p) { return 'job-' + p.ref !== e.data.jobTaken; }); try { load(true); } catch (x) {} } });
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.refresh) { delete hushed[String(e.data.refresh).replace(/^\w+-/, '')]; try { load(true); } catch (x) {} } if (e.data && e.data.jobTaken) { pool = pool.filter(function (p) { return 'job-' + p.ref !== e.data.jobTaken; }); try { load(true); } catch (x) {} } });
   function act(o, a, btn) {
     if (a === 'locate') {
       btn.disabled = true; btn.textContent = 'LOCATING…';
@@ -373,15 +404,27 @@
     }
     if (a === 'start') ensureGps();
     btn.disabled = true;
-    api(a, extra).then(function (r) {
+    if (a === 'to_store') hush(o.ref);
+    api(a, extra).catch(function (e) { // no signal: keep the tap and send it by itself when the signal is back
+      btn.disabled = false; if (QUEUE.indexOf(a) < 0) { toast('No connection. Please try again.', true); throw e; }
+      pend = pend.filter(function (p) { return p.ref !== o.ref || p.a !== a; }); pend.push({ ref: o.ref, a: a }); savePend(); toast('Weak signal. Saved, and it will send by itself once you’re back online.', true); throw e;
+    }).then(function (r) {
       btn.disabled = false;
       if (r.error) return toast(r.error, true);
-      toast(a === 'accept' ? 'Accepted ✓ The customer can see you now.' : a === 'start' ? 'On the way! The customer can follow you live.' : a === 'arrived' ? 'Customer notified that you’re here.' : a === 'decline' ? 'Handed back — the store will reassign it.' : 'Delivered ✓ Thank you!');
+      toast(a === 'accept' ? 'Accepted ✓ The customer can see you now.' : a === 'to_store' ? 'Ingat po! The customer knows you’re going to the store.' : a === 'picked_up' ? 'Picked up ✓ Take a photo if you can, then tap GOING.' : a === 'start' ? 'On the way! The customer can follow you live.' : a === 'arrived' ? 'Customer notified that you’re here.' : a === 'decline' ? 'Handed back — the store will reassign it.' : 'Delivered ✓ Thank you!');
       if (a === 'accept') { open = o.ref; history.replaceState(null, '', '#' + o.ref); }
       if (a !== 'decline' && a !== 'accept') ping(o, 'status'); if (a === 'delivered' || a === 'decline') { open = null; history.replaceState(null, '', '#'); }
       load(true);
-    });
+    }).catch(function () {});
   }
+  var QUEUE = ['to_store', 'picked_up', 'start', 'arrived'], pend = [], sending = false;
+  try { pend = JSON.parse(localStorage.getItem('tbb_rider_pend') || '[]'); } catch (e) {}
+  function savePend() { try { localStorage.setItem('tbb_rider_pend', JSON.stringify(pend)); } catch (e) {} }
+  function retryTaps() { // in order, one at a time; a tap the server refuses is dropped
+    if (sending || !pend.length || !navigator.onLine) return; sending = true; var p = pend[0];
+    api(p.a, { ref: p.ref }).then(function () { pend.shift(); savePend(); sending = false; if (pend.length) retryTaps(); else { toast('Back online ✓ Your updates were sent.'); load(true); } }).catch(function () { sending = false; });
+  }
+  function shrink(f) { return new Promise(function (ok, no) { var u = URL.createObjectURL(f), im = new Image(); im.onload = function () { var k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.82)); }; im.onerror = no; im.src = u; }); }
 
   /* ---------- realtime: per-delivery channel (live location to customer, calls) + DB changes ---------- */
   function ping(o, what) { var c = chans[o.ref]; if (c) try { c.send({ type: 'broadcast', event: 'ping', payload: { what: what } }); } catch (e) {} }
@@ -419,7 +462,7 @@
       .subscribe(function (s) { if (s === 'SUBSCRIBED') load(true); });
   }
   window.addEventListener('online', function () { $('net-banner').hidden = true; load(true); flushPos(true); });
-  window.addEventListener('offline', function () { $('net-banner').hidden = false; });
+  window.addEventListener('offline', function () { $('net-banner').hidden = false; pill('📍 GPS ON · NO DATA', 'p-warn'); });
 
   /* ---------- open deliveries: unassigned orders any rider can accept ---------- */
   function ago(t) { var m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
@@ -504,7 +547,7 @@
     if (watchId != null) return;
     pill('📍 STARTING…', 'p-warn');
     watchId = navigator.geolocation.watchPosition(function (pos) {
-      myPos = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, heading: pos.coords.heading, speed: pos.coords.speed };
+      fixAt = Date.now(); myPos = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, heading: pos.coords.heading, speed: pos.coords.speed };
       Object.keys(maps).forEach(function (k) { maps[k].setRider(myPos.lat, myPos.lng); });
       pill('📍 SHARING LIVE', 'p-on'); flushPos(false);
     }, function (err) {
@@ -513,6 +556,13 @@
     }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () {}); } catch (e) {}
   }
+  // GPS or data dropped? Every 15 s: restart a silent GPS, and send the latest position again
+  var fixAt = 0, gpsAt = 0;
+  setInterval(function () {
+    if (!onTheWay().length || document.hidden || watchId == null) return;
+    if (Date.now() - Math.max(fixAt, gpsAt) > 30000) { gpsAt = Date.now(); navigator.geolocation.clearWatch(watchId); watchId = null; ensureGps(); }
+    else if (navigator.onLine && Date.now() - lastSent > 14000) flushPos(true);
+  }, 15000);
   function flushPos(force) {
     if (!myPos) return; var list = onTheWay(); if (!list.length) return;
     var now = Date.now(), moved = lastFix ? TBBMap.metres(lastFix.lat, lastFix.lng, myPos.lat, myPos.lng) : 999;
