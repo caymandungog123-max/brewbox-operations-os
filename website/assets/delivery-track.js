@@ -235,6 +235,7 @@
   }
   window.addEventListener('online', function () { if (window.TBBOrderPoll) window.TBBOrderPoll(); if (watch != null) lastSent = null; });
   window.TBBDelivery = {
+    stop: function () { try { if (watch != null) stopSharing(); } catch (e) {} stopWatch(); },
     update: update,
     channel: function () { return o && o.delivery && o.delivery.rider && !o.delivery.ended ? sendTo : 'store'; },
     ping: function () { if (ch) try { ch.send({ type: 'broadcast', event: 'ping', payload: { what: 'chat' } }); } catch (e) {} },

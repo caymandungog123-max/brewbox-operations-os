@@ -242,6 +242,16 @@
     head.appendChild(bar);
   }
   function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // orders the store cancelled or voided leave this phone by themselves
+  function dropClosed() {
+    var l = myOrders(); if (!l.length || !window.TBB || !window.TBB.post || document.hidden || /\/(admin|order|rider|kds)/.test(location.pathname)) return;
+    window.TBB.post('order-care', { action: 'which_closed', orders: l.map(function (x) { return { ref: x.ref, token: x.token }; }) }).then(function (r) {
+      if (!r || !r.closed || !r.closed.length) return;
+      try { localStorage.setItem('tbb_orders', JSON.stringify(myOrders().filter(function (x) { return r.closed.indexOf(x.ref) < 0; }))); var t = JSON.parse(localStorage.getItem('tbb_last_order') || '{}'); if (r.closed.indexOf(t.ref) > -1) localStorage.removeItem('tbb_last_order'); } catch (e) {}
+      orderBar();
+    }).catch(function () {});
+  }
+  window.addEventListener('load', dropClosed); document.addEventListener('visibilitychange', dropClosed); setInterval(dropClosed, 60000);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', orderBar); else orderBar();
   window.addEventListener('storage', function (e) { if (e.key === 'tbb_orders') orderBar(); });
 

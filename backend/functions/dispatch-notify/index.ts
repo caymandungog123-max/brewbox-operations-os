@@ -11,8 +11,25 @@ Deno.serve(async (req) => {
     const id = String(b.order_id || "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) return json(req, { error: "bad id" }, 400);
     const db = admin();
-    const { data: o } = await db.from("orders").select("id, ref, status, order_type, rider_id, offline_rider_id, offline_rider_name, rider_notified_at, pool_notified_at, payment_status, total, delivery_landmark, delivery_address, customer_name, access_token, delivered_at, archived_at").eq("id", id).maybeSingle();
-    if (!o || o.order_type !== "delivery" || !ACTIVE.includes(o.status) || o.delivered_at || o.archived_at) return json(req, { ok: true, skipped: true });
+    const { data: o } = await db.from("orders").select("id, ref, status, order_type, rider_id, offline_rider_id, offline_rider_name, rider_notified_at, pool_notified_at, payment_status, total, delivery_landmark, delivery_address, customer_name, access_token, delivered_at, archived_at, voided_at").eq("id", id).maybeSingle();
+    // the store voided or cancelled an open order: silence the riders and tell the customer, once
+    if (b.closed) {
+      if (!o) return json(req, { ok: true, skipped: true });
+      const { data: once } = await db.from("orders").update({ closed_notified_at: new Date().toISOString() }).eq("id", o.id).is("closed_notified_at", null).or("voided_at.not.is.null,status.eq.cancelled").select("id, cancelled_by, voided_at");
+      if (!once?.length) return json(req, { ok: true, already: true });
+      const jobs: Promise<unknown>[] = [];
+      if (o.order_type === "delivery") {
+        const { data: rs } = await db.from("admins").select("user_id").eq("role", "rider").eq("active", true);
+        const hush = { title: "✓ " + o.ref + " is closed", body: "This delivery is no longer available.", url: "/rider.html", cancel: true };
+        for (const r of rs || []) jobs.push(r.user_id === o.rider_id
+          ? pushRider(db, r.user_id, { ...hush, tag: "ready-" + o.ref }).then(() => pushRider(db, r.user_id, { title: "❌ " + o.ref + " was cancelled", body: "Please don’t deliver this order. Call the store if you already have it.", url: "/rider.html", tag: "closed-" + o.ref }))
+          : pushRider(db, r.user_id, { ...hush, tag: "job-" + o.ref }));
+      }
+      if (once[0].voided_at || once[0].cancelled_by !== "customer") jobs.push(pushOrder(db, o.id, { title: "Your order was cancelled", body: `${o.ref} was cancelled by the store. Questions? Call us at 0926 288 6064.`, url: `/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}`, tag: "closed-" + o.ref }));
+      await Promise.allSettled(jobs);
+      return json(req, { ok: true, closed: true });
+    }
+    if (!o || o.order_type !== "delivery" || !ACTIVE.includes(o.status) || o.delivered_at || o.archived_at || o.voided_at) return json(req, { ok: true, skipped: true });
     // the store gave it to an offline rider (no app): stop every app rider's alert and tell the customer who is coming
     if (b.offline) {
       if (!o.offline_rider_id) return json(req, { ok: true, skipped: true });

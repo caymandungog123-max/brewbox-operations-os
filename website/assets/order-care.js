@@ -12,9 +12,20 @@
   function load(force) {
     if (busy || (!force && Date.now() - at < 12000)) return; busy = true; at = Date.now();
     post({ action: 'status' }).then(function (r) {
-      busy = false; if (!r || r.error) return; d = r; draw();
+      busy = false; if (!r || r.error) return; if (r.closed) return shut(r); d = r; draw();
       var s = [r.to_store_at, r.picked_at, r.received_at, r.store_team].join('|'); if (s !== last) { last = s; if (window.TBBOrderPoll) window.TBBOrderPoll(); }
     }).catch(function () { busy = false; });
+  }
+  // cancelled or voided: the order leaves this phone, stops sharing the location, and only a short note stays
+  var over = false;
+  function shut(r) {
+    if (over) return; over = true;
+    try { localStorage.setItem('tbb_orders', JSON.stringify(JSON.parse(localStorage.getItem('tbb_orders') || '[]').filter(function (x) { return x.ref !== ref; }))); var l = JSON.parse(localStorage.getItem('tbb_last_order') || '{}'); if (l.ref === ref) localStorage.removeItem('tbb_last_order'); } catch (e) {}
+    if (window.TBBOrderStop) window.TBBOrderStop(); if (window.TBBDelivery && TBBDelivery.stop) TBBDelivery.stop();
+    var c = $('content'); c.innerHTML = '<div style="background:#fff;border-radius:24px;padding:32px 22px;text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center;max-width:520px;margin:0 auto"><h1 style="font-size:28px;line-height:1.15">' + (r.closed === 'customer' ? 'You cancelled this order' : 'This order was cancelled') + '</h1><p style="margin:0;color:#4A3B2C;font-size:16px">' + esc(ref) + (r.closed === 'customer' ? '. Nothing more to do. Hope to see you soon po!' : ' was closed by the store. Nothing more to do on your side.') + '</p>' +
+      (r.paid ? '<p style="margin:0;background:#FBF3E2;border-radius:14px;padding:12px 14px;font-size:15px">Already paid? Please call us and our team will help you with your payment.</p>' : '') +
+      '<a class="btn" href="menu.html" style="background:#182D09;color:#F5EEDF">ORDER AGAIN</a><a class="btn" href="tel:09262886064" style="box-shadow:inset 0 0 0 1px #182D09;color:#182D09">☎ CALL THE STORE</a></div>';
+    window.scrollTo(0, 0);
   }
   function draw() {
     var chat = $('chat'); if (!chat || !d) return;
@@ -59,6 +70,6 @@
   var was = null;
   window.TBBCare = {
     shrink: shrink, data: function () { return d; },
-    update: function (order, r, t) { o = order; ref = r; token = t; var ended = o.status === 'completed'; if (o.order_type !== 'delivery' && !ended) return; load(was !== o.status); was = o.status; }
+    update: function (order, r, t) { o = order; ref = r; token = t; if (over) return; if (o.status === 'cancelled') return shut({ closed: o.cancelled_by === 'customer' ? 'customer' : 'store', paid: o.payment_status === 'paid' || o.payment_status === 'refunded' }); load(was !== o.status); was = o.status; }
   };
 })();

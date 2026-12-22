@@ -204,7 +204,8 @@
   function loadOrders() {
     var q = sb.from('orders').select('*').order('created_at', { ascending: false }).limit(200);
     if (filter === 'today') q = q.gte('created_at', startOfToday());
-    if (filter === 'completed') q = q.eq('status', 'completed');
+    if (filter === 'completed') q = q.eq('status', 'completed').is('voided_at', null);
+    if (filter === 'voided') q = q.not('voided_at', 'is', null);
     if (filter === 'day' && $('o-day').value) { var d0 = new Date($('o-day').value + 'T00:00:00'); q = q.gte('created_at', d0.toISOString()).lt('created_at', new Date(d0.getTime() + 864e5).toISOString()); }
     q.then(function (r) {
       if (r.error) {
@@ -234,6 +235,8 @@
     var ae = document.activeElement;
     if (ae && ae.closest && ae.closest('.ochat') && ae.value) { if (!drawPending) { drawPending = true; ae.addEventListener('blur', function () { drawPending = false; setTimeout(drawOrders, 150); }, { once: true }); } return; }
     var list = orders.filter(function (o) {
+      if (filter === 'voided') return !!o.voided_at;
+      if (o.voided_at) return false; // voided orders live only in the Voided tab
       if (filter === 'archived') return !!o.archived_at;
       if (o.archived_at) return false;
       if (filter === 'today') return o.status !== 'completed' && o.status !== 'cancelled' && !o.voided_at;
@@ -244,16 +247,18 @@
       return true;
     });
     if (filter === 'completed') list.sort(function (a, b) { return String(b.delivered_at || b.updated_at || b.created_at || '').localeCompare(String(a.delivered_at || a.updated_at || a.created_at || '')); });
+    if (filter === 'voided') list.sort(function (a, b) { return String(b.voided_at).localeCompare(String(a.voided_at)); });
     if (filter === 'cancelled') list.sort(function (a, b) { return String(b.cancelled_at || b.updated_at || '').localeCompare(String(a.cancelled_at || a.updated_at || '')); });
     var arch = list.filter(archivable);
     $('o-archive-all').hidden = !((filter === 'unpaid' || filter === 'cancelled') && arch.length && can('orders'));
     $('o-archive-all').textContent = '🗄 ARCHIVE ALL ' + arch.length + (filter === 'unpaid' ? ' UNPAID' : ' CANCELLED');
     $('o-archive-all').onclick = function () { if (confirmBox('Archive ' + arch.length + ' order' + (arch.length > 1 ? 's' : '') + '? They leave this list but stay saved under Archived, in exports and in customer history.')) archive(arch, true); };
-    $('orders-hint').textContent = filter === 'unpaid' ? 'Orders not paid yet. Today’s open orders can’t be archived until they’re finished or cancelled.' : filter === 'archived' ? 'Archived orders are kept for records and customer insights. Unarchive to bring one back.' : filter === 'today' ? 'Open orders today. Completed, cancelled and voided orders move off this list — find them under All, Cancelled orders, or pick a day.' : filter === 'cancelled' ? 'Cancelled orders, newest first, with who cancelled and why.' : filter === 'completed' ? 'Completed orders, newest first. Pick a day on the calendar to see an older day.' : '';
+    var vb = document.querySelector('[data-f="voided"].fbtn'); if (vb) vb.hidden = !isOwner();
+    $('orders-hint').textContent = filter === 'voided' ? list.length + ' voided order' + (list.length === 1 ? '' : 's') + ' · ' + T.peso(list.reduce(function (t, o) { return t + o.total; }, 0)) + ' in total, not counted in sales. They’re locked. Un-voiding needs your password.' : filter === 'unpaid' ? 'Orders not paid yet. Today’s open orders can’t be archived until they’re finished or cancelled.' : filter === 'archived' ? 'Archived orders are kept for records and customer insights. Unarchive to bring one back.' : filter === 'today' ? 'Open orders today. Completed, cancelled and voided orders move off this list — find them under Completed, Cancelled orders or Voided.' : filter === 'cancelled' ? 'Cancelled orders, newest first, with who cancelled and why.' : filter === 'completed' ? 'Completed orders, newest first. Pick a day on the calendar to see an older day.' : '';
     var paid = orders.filter(function (o) { return isSale(o) && o.created_at >= startOfToday(); });
-    $('k-today').textContent = orders.filter(function (o) { return o.created_at >= startOfToday() && !o.is_test; }).length;
+    $('k-today').textContent = orders.filter(function (o) { return o.created_at >= startOfToday() && !o.is_test && !o.voided_at; }).length;
     $('k-sales').textContent = T.peso(paid.reduce(function (t, o) { return t + o.total; }, 0));
-    $('k-active').textContent = orders.filter(function (o) { return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1; }).length;
+    $('k-active').textContent = orders.filter(function (o) { return !o.voided_at && ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1; }).length;
     var box = $('orders'); box.innerHTML = '';
     $('orders-empty').hidden = list.length > 0;
     list.forEach(function (o) {
@@ -272,7 +277,7 @@
         (o.cash_tendered && o.payment_status === 'pay_at_counter' && !o.pay_ref ? '<div style="font-size:14px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px;font-weight:700">💵 Customer pays with ' + T.peso(o.cash_tendered) + (o.cash_tendered > o.total ? ' — prepare ' + T.peso(o.cash_tendered - o.total) + ' change' + (o.order_type === 'delivery' ? ' for the rider' : '') : ' (exact amount)') + '</div>' : '') +
         (o.pay_ref ? '<div style="font-size:14px;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px">QR payment ref: <strong>' + esc(o.pay_ref) + '</strong>' + (o.payment_status === 'pay_at_counter' ? ' · check it in your Maya app, then MARK PAID' : '') + '</div>' : '') +
         (o.status === 'cancelled' ? '<div class="cxl"><strong>Cancelled by ' + (o.cancelled_by === 'customer' ? 'the customer' : 'the store') + '</strong>' + (o.cancelled_at ? ' · ' + new Date(o.cancelled_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + (o.cancel_reason ? '<br>Reason: ' + esc(o.cancel_reason) : '') + '<br>Not counted in Paid today or sales.' + (o.payment_status === 'paid' && !o.is_test ? ' Money was received for this order, so refund the customer' + (o.payment_method === 'online' ? ' in ' + gwName(o) : '') + ' if you haven’t yet.' : '') + '</div>' : '') +
-        (o.voided_at ? '<div class="cxl"><strong>Voided by ' + esc(o.voided_by_name || 'admin') + '</strong> · ' + new Date(o.voided_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + (o.void_reason ? '<br>Reason: ' + esc(o.void_reason) : '') + '<br>Not counted in Paid today or sales. Only the Owner (or someone allowed to void) can change it.</div>' : '') +
+        (o.voided_at ? '<div class="cxl"><strong>Voided by ' + esc(o.voided_by_name || 'admin') + '</strong> · ' + new Date(o.voided_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + (o.void_reason ? '<br>Reason: ' + esc(o.void_reason) : '') + '<br>Not counted in Paid today or sales. Locked. Un-voiding needs the Owner’s password.</div>' : '') +
         (o.receipt_path ? '<button type="button" class="orcpt" data-rcpt="' + esc(o.ref) + '" style="all:unset;cursor:pointer;display:flex;gap:10px;align-items:center;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px;font-size:13.5px"><img alt="Customer payment receipt" data-rp="' + esc(o.receipt_path) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="width:56px;height:72px;object-fit:cover;border-radius:8px;background:#C9D9F2;flex:none"><span><strong>🧾 Customer receipt</strong><br>' + (o.receipt_uploaded_at ? 'Sent ' + new Date(o.receipt_uploaded_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ' : '') + 'tap to view' + (o.payment_status === 'pay_at_counter' ? ', check it matches your Maya app, then MARK PAID' : '') + '</span></button>' : '') +
         (o.order_type === 'delivery' ? dBox(o) : '') +
         (o.notes ? '<div class="onote">📝 Note: ' + esc(o.notes) + '</div>' : '') +
@@ -294,21 +299,32 @@
       var mm = msgs[o.id] || [], un = mm.filter(function (m) { return m.sender === 'customer' && m.channel !== 'rider' && !m.read_by_store_at; }).length;
       btn('💬 CHAT' + (mm.length ? ' (' + mm.length + ')' : ''), function () { toggleChat(card, o); }, un ? 'primary' : '');
       if (un) { var badge = document.createElement('span'); badge.className = 'unread'; badge.textContent = un + ' new'; acts.lastChild.appendChild(badge); }
-      if (can('orders') && o.order_type === 'dine_in' && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('🥡 MAKE IT TAKE-OUT', function () { toTakeout(o, this); }, 'ghost');
-      if (can('orders') && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('📦 + CONTAINERS', function () { ocOpen(o); }, 'ghost');
+      if (can('orders') && !o.voided_at && o.order_type === 'dine_in' && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('🥡 MAKE IT TAKE-OUT', function () { toTakeout(o, this); }, 'ghost');
+      if (can('orders') && !o.voided_at && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('📦 + CONTAINERS', function () { ocOpen(o); }, 'ghost');
       if (o.receipt_path) btn('🧾 RECEIPTS', function () { openReceipts(o.ref, o.receipt_path); });
       var rc = card.querySelector('.orcpt'); if (rc) { rc.addEventListener('click', function (ev) { ev.stopPropagation(); openReceipts(o.ref, o.receipt_path); }); rcptThumb(rc.querySelector('img')); }
       if (can('orders') && o.archived_at) btn('↩ UNARCHIVE', function () { archive([o], false); }, 'ghost');
       else if (can('orders') && archivable(o)) btn('🗄 ARCHIVE', function () { archive([o], true); }, 'ghost');
       btn('EXPORT', function () { exportOrder(o); }, 'ghost');
       if (window.TBBReports && (can('orders') || can('void'))) btn('🧾 PRINT SLIP', function () { TBBReports.slip(o); }, 'ghost');
-      if (window.TBBReports && can('void')) btn(o.voided_at ? 'UN-VOID' : 'VOID', function () { TBBReports.voidOrder(o, function (row) { orders = orders.map(function (x) { return x.id === row.id ? row : x; }); drawOrders(); }); }, 'ghost');
-      if (o.status !== 'cancelled' && o.status !== 'completed' && !o.voided_at) btn('CANCEL', function () { cxlOpen(o); }, 'ghost');
+      // cancel and void sit apart, behind their own switch, so nobody hits them while working
+      var canX = o.status !== 'cancelled' && o.status !== 'completed' && !o.voided_at, canV = window.TBBReports && isOwner();
+      if (canX || canV) {
+        var dz = document.createElement('div'); dz.style.cssText = 'margin-top:26px;border-top:1px dashed #D9C9A8;padding-top:12px;display:flex;flex-direction:column;align-items:flex-end;gap:10px';
+        dz.innerHTML = '<button type="button" data-dz aria-expanded="' + !!dzOpen[o.id] + '" style="border:0;background:none;cursor:pointer;font:600 13px Manrope,system-ui,sans-serif;color:#6B5A45;min-height:44px;padding:0 4px;text-decoration:underline">' + (dzOpen[o.id] ? 'Close' : o.voided_at ? 'Un-void…' : canX ? 'Cancel this order…' : 'Void this order…') + '</button>';
+        dz.firstChild.onclick = function () { if (dzOpen[o.id]) delete dzOpen[o.id]; else dzOpen[o.id] = 1; drawOrders(); };
+        acts.parentNode.insertBefore(dz, acts.nextSibling);
+        if (dzOpen[o.id]) { var dr = document.createElement('div'); dr.style.cssText = 'display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end'; dz.appendChild(dr); acts = dr; }
+        else canX = canV = false;
+      }
+      if (canV) btn(o.voided_at ? '🔒 UN-VOID (PASSWORD)' : 'VOID', function () { TBBReports.voidOrder(o, function (row) { delete dzOpen[o.id]; orders = orders.map(function (x) { return x.id === row.id ? row : x; }); drawOrders(); }); }, 'ghost');
+      if (canX) btn('✕ CANCEL ORDER', function () { cxlOpen(o); }, 'ghost');
       box.appendChild(card);
       if (openChats[o.id]) toggleChat(card, o, true);
     });
     tick();
   }
+  var dzOpen = {}; // orders whose cancel/void buttons are showing
   function confirmBox(msg) { return window.confirm(msg); }
   /* ---------- cancel from the KDS: pick a reason, then confirm a second time. Saved on the order and in the Activity log.
      Cancelling never refunds money here; any refund is the Owner's to do. ---------- */
@@ -2117,7 +2133,7 @@
     });
   }
   function dBox(o) {
-    var t = tracks[o.id] || {}, open = ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && !o.delivered_at;
+    var t = tracks[o.id] || {}, open = !o.voided_at && ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && !o.delivered_at;
     var rs = riders.filter(function (r) { return r.active || r.id === o.rider_id; });
     var sel = open && can('orders') && !o.out_at ? picker(o, rs) : '';
     var rn = riders.filter(function (r) { return r.id === o.rider_id; })[0];

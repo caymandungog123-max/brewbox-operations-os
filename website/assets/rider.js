@@ -212,6 +212,7 @@
       if (r.error) { if (!quiet) toast(r.error, true); return; }
       (r.orders || []).forEach(function (o) { var old = orders.filter(function (x) { return x.ref === o.ref; })[0] || {}; Object.assign(o, st[o.ref] || { to_store_at: old.to_store_at, picked_at: old.picked_at, has_photo: old.has_photo }); });
       r.orders = (r.orders || []).filter(function (o) { return !o.voided; }); // voided by the store: off the rider's list, no ringing
+      r.pool = (r.pool || []).filter(function (o) { return (rr[1].closed || []).indexOf(o.ref) < 0; });
       retryTaps();
       var before = orders.map(function (o) { return o.ref; }), poolBefore = pool.map(function (o) { return o.ref; });
       orders = r.orders || []; pool = r.pool || []; store = r.store || {};

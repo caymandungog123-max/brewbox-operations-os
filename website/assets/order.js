@@ -28,7 +28,9 @@
     box.innerHTML = html; box.hidden = !html;
   }
 
+  var stopped = false; window.TBBOrderStop = function () { stopped = true; clearTimeout(timer); }; // the order was cancelled or voided
   function show(o) {
+    if (stopped) return;
     $('loading').hidden = true; $('content').hidden = false;
     $('o-ref').textContent = o.ref;
     $('o-name').textContent = o.name;
@@ -124,6 +126,7 @@
     // ready banner + alert when it changes
     var isD = o.order_type === 'delivery';
     if (window.TBBCare) TBBCare.update(o, ref, token);
+    if (stopped) return;
     if (isD && window.TBBDelivery) TBBDelivery.update(o, ref, token);
     var ready = o.status === 'ready' && !isD;
     $('o-ready').hidden = !ready;
@@ -283,6 +286,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && last && !last.picked_up_at) { clearTimeout(timer); poll(); } });
   function fail(msg) { $('loading').hidden = true; $('content').hidden = true; $('error').hidden = false; $('error-text').textContent = msg; }
   function poll() {
+    if (stopped) return;
     tries++;
     T.post('order-status', { ref: ref, token: token }).then(function (o) {
       if (o.error) return fail(o.error === 'Order not found.' ? 'We couldn’t find that order. Please check your link, or ask our team at the counter.' : o.error);

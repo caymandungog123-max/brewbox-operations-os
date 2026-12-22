@@ -114,7 +114,7 @@
     }
     $('rp-sum').innerHTML = table('By payment status (all shown)', STATE, s.state) + table('Paid sales by way', WAY, s.way) + table('Paid sales by order type', TYPE, s.type);
     $('rp-empty').hidden = list.length > 0;
-    var canVoid = A.can('void');
+    var canVoid = A.isOwner();
     $('rp-list').innerHTML = list.length ? '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:640px"><thead><tr style="text-align:left;color:#6B5A45;font-size:12px"><th style="padding:6px 6px 6px 0">TIME</th><th>ORDER</th><th>CUSTOMER</th><th>TYPE</th><th>PAID WITH</th><th>STATUS</th><th style="text-align:right">TOTAL</th><th></th></tr></thead><tbody>' +
       list.map(function (o) {
         var st = state(o);
@@ -243,20 +243,36 @@
   }
 
   /* ---------- void ---------- */
+  // Void: pick a reason. Un-void: the Owner types their own password, checked by the database (5 tries, then a 15-minute wait).
+  var VWHY = ['Test / trial order', 'Duplicate order', 'Wrong items or amount'];
   function voidOrder(o, done) {
-    if (!A.can('void')) return A.toast('Only the Owner, or someone allowed to void, can do this.', true);
-    var unvoid = !!o.voided_at;
-    if (unvoid) { if (!window.confirm('Un-void ' + o.ref + '? It goes back into sales as ' + (STATE_SHORT[state(Object.assign({}, o, { voided_at: null }))] || '') + '. The Activity log keeps the record of the void.')) return; }
-    var why = unvoid ? null : window.prompt('Void ' + o.ref + ' (' + peso(o.total) + ')?\n\nIt is marked VOIDED and leaves sales. No money is refunded by this; if the customer paid, any refund is done by you in the payment app.\n\nReason for the void:');
-    if (!unvoid && (why == null)) return;
-    if (!unvoid && why.trim().length < 3) return A.toast('Write the reason for the void.', true);
-    sb.from('orders').update(unvoid ? { voided_at: null } : { voided_at: new Date().toISOString(), void_reason: why.trim() }).eq('id', o.id).select().single().then(function (r) {
-      if (r.error) return A.toast(r.error.message.replace(/^.*?: /, ''), true);
-      rows = rows.map(function (x) { return x.id === o.id ? r.data : x; });
-      A.toast(unvoid ? o.ref + ' un-voided.' : o.ref + ' voided. It shows in the Activity log.');
-      if (ready && !$('t-reports').hidden) draw();
-      if (done) done(r.data);
-    });
+    if (!A.isOwner()) return A.toast('Only the Owner can do this.', true);
+    var un = !!o.voided_at, pick = null, ov = document.createElement('div'); ov.className = 'cxlbox'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', (un ? 'Un-void ' : 'Void ') + o.ref);
+    ov.innerHTML = '<form class="card"><h2 style="font-size:24px">' + (un ? '🔒 Un-void ' : 'Void ') + esc(o.ref) + '?</h2><p style="margin:0;font-size:14.5px;color:#4A3B2C">' + esc(o.customer_name || '') + ' · ' + peso(o.total) + '</p>' +
+      (un ? '<p style="margin:0;font-size:14px">It goes back into your records as <strong>' + (STATE_SHORT[state(Object.assign({}, o, { voided_at: null }))] || '') + '</strong>, on its original date. The Activity log keeps the void and the un-void.</p><label for="vd-pw" style="font-weight:700;font-size:14px">Your sign-in password</label><input id="vd-pw" type="password" autocomplete="current-password" maxlength="72" style="font-size:16px;min-height:48px;border:1px solid #CDBF9F;border-radius:14px;padding:0 14px;width:100%">'
+        : '<p style="margin:0;font-size:14px">It leaves sales and moves to the Voided tab. The customer and riders no longer see it. <strong>No money is refunded by this.</strong></p><strong>Why? (required)</strong><div class="why">' + VWHY.concat('Other').map(function (w) { return '<button type="button" class="fbtn" data-w="' + w + '" aria-pressed="false">' + w + '</button>'; }).join('') + '</div><textarea maxlength="280" aria-label="Details" placeholder="Details (required for Other)"></textarea>') +
+      '<span data-err class="err" role="alert" hidden></span><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="submit" class="abtn" style="background:' + (un ? '#182D09' : '#B3261E') + ';color:#fff">' + (un ? 'UN-VOID' : 'YES, VOID IT') + '</button><button type="button" class="abtn ghost" data-x>GO BACK</button></div></form>';
+    document.body.appendChild(ov);
+    var q = function (s) { return ov.querySelector(s); }, err = function (t) { q('[data-err]').textContent = t; q('[data-err]').hidden = false; }, go = q('[type=submit]');
+    q('[data-x]').onclick = function () { ov.remove(); }; if (un) q('#vd-pw').focus();
+    ov.querySelectorAll('[data-w]').forEach(function (b) { b.onclick = function () { pick = b.dataset.w; ov.querySelectorAll('[data-w]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); }; });
+    q('form').onsubmit = function (e) {
+      e.preventDefault(); var job;
+      if (un) { if (!q('#vd-pw').value) return err('Type your password.'); job = sb.rpc('unvoid_order', { p_order: o.id, p_password: q('#vd-pw').value }).then(function (r) { return r.error ? { error: r.error } : r.data.error ? { error: { message: r.data.error } } : { data: r.data.order }; }); }
+      else {
+        var t = q('textarea').value.trim(); if (!pick) return err('Pick a reason first.'); if (pick === 'Other' && t.length < 3) return err('Write the reason for Other.');
+        job = sb.from('orders').update({ voided_at: new Date().toISOString(), void_reason: pick === 'Other' ? t : t ? pick + ': ' + t : pick }).eq('id', o.id).select().single();
+      }
+      go.disabled = true;
+      job.then(function (r) {
+        go.disabled = false;
+        if (r.error) { if (un) { q('#vd-pw').value = ''; q('#vd-pw').focus(); } return err(r.error.message); }
+        ov.remove(); rows = rows.map(function (x) { return x.id === o.id ? r.data : x; });
+        A.toast(un ? o.ref + ' un-voided.' : o.ref + ' voided. Find it in the Voided tab.');
+        if (ready && !$('t-reports').hidden) draw();
+        if (done) done(r.data);
+      }, function () { go.disabled = false; err('No connection. Please try again.'); });
+    };
   }
 
   /* ---------- set up ---------- */

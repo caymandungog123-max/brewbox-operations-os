@@ -39,7 +39,8 @@ Deno.serve(async (req) => {
       if (!me || me.role !== "rider" || me.active === false) return json(req, { error: "This account isn’t an active rider account." }, 403);
       if (a === "rider_steps") {
         const { data: rows } = await db.from("orders").select("ref, to_store_at, rider_picked_at, order_photo_path, voided_at").eq("rider_id", me.user_id).in("status", ["new", "preparing", "ready"]).is("delivered_at", null).limit(20);
-        return json(req, { steps: Object.fromEntries((rows || []).map((r: any) => [r.ref, { to_store_at: r.to_store_at, picked_at: r.rider_picked_at, has_photo: !!r.order_photo_path, voided: !!r.voided_at }])) });
+        const { data: shut } = await db.from("orders").select("ref").eq("order_type", "delivery").not("voided_at", "is", null).is("rider_id", null).in("status", ["new", "preparing", "ready"]).limit(100);
+        return json(req, { closed: (shut || []).map((r: any) => r.ref), steps: Object.fromEntries((rows || []).map((r: any) => [r.ref, { to_store_at: r.to_store_at, picked_at: r.rider_picked_at, has_photo: !!r.order_photo_path, voided: !!r.voided_at }])) });
       }
       const { data: o } = await db.from("orders").select("id, ref, access_token, rider_id, status, out_at, delivered_at, to_store_at, rider_picked_at, rider_accepted_at, order_photo_path").eq("ref", clean(b.ref, 40)).maybeSingle();
       if (!o || o.rider_id !== me.user_id) return json(req, { error: "This delivery isn’t assigned to you." }, 403);
@@ -69,10 +70,19 @@ Deno.serve(async (req) => {
     }
 
     /* ---------- customer ---------- */
+    // which of this phone's orders are finished for the customer (cancelled or voided by the store)
+    if (a === "which_closed") {
+      const mine = (Array.isArray(b.orders) ? b.orders : []).slice(0, 10).map((x: any) => ({ ref: clean(x?.ref, 40), token: String(x?.token || "") })).filter((x: any) => x.ref && x.token.length >= 16);
+      const { data: rows } = mine.length ? await db.from("orders").select("ref, access_token, status, voided_at").in("ref", mine.map((x: any) => x.ref)) : { data: [] };
+      return json(req, { closed: (rows || []).filter((r: any) => (r.voided_at || r.status === "cancelled") && mine.some((m: any) => m.ref === r.ref && m.token === String(r.access_token))).map((r: any) => r.ref) });
+    }
     const token = String(b.token || "");
     if (token.length < 16) return json(req, { error: "Order not found." }, 404);
-    const { data: o } = await db.from("orders").select("id, ref, access_token, customer_name, order_type, status, payment_status, voided_at, rider_id, offline_rider_id, offline_rider_name, to_store_at, rider_picked_at, order_photo_path, out_at, delivered_at, completed_at, updated_at, customer_received_at").eq("ref", clean(b.ref, 40)).maybeSingle();
+    const { data: o } = await db.from("orders").select("id, ref, access_token, customer_name, order_type, status, payment_status, voided_at, rider_id, offline_rider_id, offline_rider_name, to_store_at, rider_picked_at, order_photo_path, out_at, delivered_at, completed_at, updated_at, customer_received_at, cancelled_by").eq("ref", clean(b.ref, 40)).maybeSingle();
     if (!o || String(o.access_token) !== token) return json(req, { error: "Order not found." }, 404);
+    const closed = o.voided_at ? "store" : o.status === "cancelled" ? (o.cancelled_by === "customer" ? "customer" : "store") : null;
+    if (closed && a === "status") return json(req, { closed, paid: ["paid", "refunded"].includes(o.payment_status), problems: [] });
+    if (closed) return json(req, { error: "This order is closed." }, 409);
     const doneAt = o.status === "completed" ? o.delivered_at || o.completed_at || o.updated_at : null;
     const canReport = !!doneAt && Date.now() - Date.parse(doneAt) < REPORT_MS;
     const { data: probs } = await db.from("order_problems").select("id, kind, note, photo_path, created_at, resolved_at, resolved_note").eq("order_id", o.id).order("created_at");
