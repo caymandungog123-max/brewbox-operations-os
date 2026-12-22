@@ -2103,8 +2103,6 @@
     var h = '<div style="display:flex;flex-direction:column;gap:8px"><strong>Who will deliver this?</strong>';
     if (sr && canStore()) h += '<span style="display:flex;gap:8px;flex-wrap:wrap">' + chip('off:' + sr.id, '🏪 Store will deliver', 'store') + '</span>';
     if (rs.length) h += '<span style="font-size:13px;color:#4A3B2C">Riders with the app (tap one, their phone rings)</span><span style="display:flex;gap:8px;flex-wrap:wrap">' + rs.map(function (r) { return chip(r.id, (r.on_duty ? '🟢 ' : '⚪ ') + esc(r.name) + (r.deliveries ? ' · ' + r.deliveries + ' active' : r.on_duty ? '' : ' · off duty')); }).join('') + '</span>';
-    var off = offRiders.filter(function (x) { return !x.is_store && (x.active || x.id === o.offline_rider_id); });
-    if (off.length) h += '<span style="font-size:13px;color:#4A3B2C">Riders without the app (you tap the updates)</span><span style="display:flex;gap:8px;flex-wrap:wrap">' + off.map(function (x) { return chip('off:' + x.id, '📵 ' + esc(x.name)); }).join('') + '</span>';
     if (cur) h += '<span><button type="button" class="abtn ghost" data-pick="" data-oid="' + o.id + '">✕ REMOVE FROM THIS ORDER</button></span>';
     return h + '</div>';
   }
@@ -2188,26 +2186,13 @@
   });
   function offList() {
     var box = $('d-off'); if (!box) return;
-    var offs = offRiders.filter(function (x) { return !x.is_store; });
-    if (!offs.length && !isOwner()) { box.innerHTML = ''; return; }
-    box.innerHTML = (isOwner() && storeRow() ? '<label class="toggle" style="margin-top:8px"><input type="checkbox" id="sd-staff"' + (storeStaff ? ' checked' : '') + '><span><strong>🏪 Let the store team use “Store will deliver”</strong><small>Off: only you, the owner, can use it. On: staff with Live orders can too.</small></span></label>' : '') + '<h3 style="font-size:17px;margin-top:6px">📵 No-app riders</h3><p style="font-size:13px;color:#6B5A45">Riders without the app. Pick them on a delivery; the store taps ON THE WAY and DELIVERED. Their pay is handled outside the app.</p>' +
-      offs.map(function (x) { return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #EFE6D3;font-size:14px"><span><strong>' + esc(x.name) + '</strong>' + (x.phone ? ' · ' + esc(x.phone) : '') + (x.active ? '' : ' <span class="pill bad">OFF</span>') + '</span>' + (isOwner() ? '<button type="button" class="abtn ghost" data-off-toggle="' + x.id + '">' + (x.active ? 'SWITCH OFF' : 'SWITCH ON') + '</button>' : '') + '</div>'; }).join('') +
-      (isOwner() ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #EFE6D3;padding-top:10px"><input id="off-name" maxlength="60" placeholder="Name, e.g. Kuya Loloc" style="flex:1;min-width:160px"><input id="off-phone" type="tel" inputmode="tel" placeholder="0917 123 4567 (optional)" style="flex:1;min-width:150px"><button type="button" class="abtn primary" id="off-add">+ ADD</button></div>' : '');
+    if (!isOwner() || !storeRow()) { box.innerHTML = ''; return; }
+    box.innerHTML = '<label class="toggle" style="margin-top:8px"><input type="checkbox" id="sd-staff"' + (storeStaff ? ' checked' : '') + '><span><strong>🏪 Let the store team use “Store will deliver”</strong><small>Off: only you, the owner, can use it. On: staff with Live orders can too.</small></span></label>';
     var sw = $('sd-staff'); if (sw) sw.onchange = function () { var on = sw.checked; sw.disabled = true; sb.from('store_settings').update({ store_delivery_staff: on }).eq('id', 1).select('store_delivery_staff').single().then(function (r) { sw.disabled = false; if (r.error) { sw.checked = !on; return toast('Could not save: ' + r.error.message, true); } storeStaff = on; toast(on ? 'The store team can now use Store will deliver.' : 'Only you can use Store will deliver now.'); }); };
-    var add = $('off-add'); if (add) add.onclick = function () {
-      var nm = $('off-name').value.trim(), ph = $('off-phone').value.replace(/[\s-]/g, '').replace(/^\+63/, '0');
-      if (!nm) return toast('Type the rider’s name.', true);
-      if (ph && !/^09\d{9}$/.test(ph)) return toast('Type the mobile like 0917 123 4567, or leave it blank.', true);
-      sb.from('offline_riders').insert({ name: nm, phone: ph || null }).then(function (r) { if (r.error) return toast('Could not add: ' + r.error.message, true); toast(nm + ' added.'); loadRiders(true); });
-    };
-    box.querySelectorAll('[data-off-toggle]').forEach(function (b) { b.onclick = function () {
-      var x = offRiders.filter(function (y) { return y.id === b.dataset.offToggle; })[0];
-      sb.from('offline_riders').update({ active: !x.active }).eq('id', x.id).then(function (r) { if (r.error) return toast(r.error.message, true); loadRiders(true); });
-    }; });
   }
   function assign(o, riderId) {
     if (riderId === (o.rider_id || '') && !o.offline_rider_id) return;
-    if (riderId.indexOf('off:') === 0) { offSave(o, { offline_rider_id: riderId.slice(4) }, ((storeRow() || {}).id === riderId.slice(4) ? 'The store will deliver ' : 'No-app rider set for ') + o.ref + '. Riders’ alerts were switched off.'); return; }
+    if (riderId.indexOf('off:') === 0) { offSave(o, { offline_rider_id: riderId.slice(4) }, ((storeRow() || {}).id === riderId.slice(4) ? 'The store will deliver ' : 'Rider set for ') + o.ref + '. Riders’ alerts were switched off.'); return; }
     if (!riderId && o.offline_rider_id) { offSave(o, { offline_rider_id: null }, 'Rider removed from ' + o.ref + '.'); return; }
     sb.from('orders').update({ rider_id: riderId || null }).eq('id', o.id).select().single().then(function (r) {
       if (r.error) { toast('Could not assign: ' + r.error.message.replace(/^.*?: /, ''), true); drawOrders(); return; }
