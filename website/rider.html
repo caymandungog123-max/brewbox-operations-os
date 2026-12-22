@@ -48,8 +48,16 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 .b-info{background:#E4F2DC;color:#2B6A1F}.b-warn{background:#FFF1C9;color:#7A5200}.b-bad{background:#FDE1DE;color:#A3341C}
 .sk{background:linear-gradient(90deg,#EEE7D8 25%,#F7F2E8 50%,#EEE7D8 75%);background-size:200% 100%;animation:sk 1.2s infinite;border-radius:14px}
 @keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.hb{position:relative;flex:none;width:46px;height:46px;border:0;border-radius:50%;background:#2B4418;color:#F5EEDF;font:700 20px/1 Manrope,system-ui,sans-serif;cursor:pointer;display:grid;place-items:center}
+.hb:focus-visible{outline:3px solid #C9A24A;outline-offset:2px}
+.bdg{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#C62828;color:#fff;font-size:11.5px;font-weight:800;line-height:20px;text-align:center;box-shadow:0 0 0 2px #182D09}
+#panel{position:fixed;inset:0;z-index:1600;background:#F3EEE3;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.pn-top{position:sticky;top:0;z-index:2;background:#182D09;color:#F5EEDF;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:12px}.pn-top h2{font-size:21px}
+#pn-job{position:sticky;top:calc(66px + env(safe-area-inset-top));z-index:2;display:block;width:100%;border:0;background:#B5562B;color:#fff;font:800 15px Manrope,system-ui,sans-serif;letter-spacing:.04em;min-height:54px;cursor:pointer}
+#panel summary::after{content:"▾";margin-left:auto;padding-left:10px;color:#6B5A45;font-size:16px}#panel details[open]>summary::after{content:"▴"}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#182D09;color:#F5EEDF;padding:12px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:9000;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:92vw;text-align:center}
 @media (prefers-reduced-motion: reduce){.sk{animation:none}.btn{transition:none}}
+#toast{width:max-content!important;max-width:min(92vw,520px)!important;border-radius:20px!important}
 </style>
 </head>
 <body>
@@ -131,13 +139,34 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
     <img src="assets/img/logo-mark.svg" alt="" width="36" height="36" style="border-radius:50%;background:#10200A;padding:3px">
     <div style="flex:1;min-width:0"><div class="nm" id="r-name">Rider</div><div class="sub" id="r-sub">Your deliveries</div></div>
     <span class="pill p-off" id="gps-pill" title="Your location is shared only while you are on the way">📍 GPS OFF</span>
-    <button class="btn b-soft" id="signout" type="button" style="min-height:38px;padding:0 12px;font-size:11px">SIGN OUT</button>
+    <button class="hb" id="bell" type="button" aria-label="Store updates"><span aria-hidden="true">🔔</span><span class="bdg" id="bell-n" hidden></span></button>
+    <button class="hb" id="menu-btn" type="button" aria-label="My account: pay, ratings and history"><span aria-hidden="true">☰</span><span class="bdg" id="menu-n" hidden></span></button>
   </header>
   <main class="wrap">
+    <section id="duty-card" class="card pad" aria-label="Duty status" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <div style="min-width:0"><div id="duty-title" style="font-weight:800;font-size:17px">You’re off duty</div><div id="duty-sub" style="font-size:13px;color:#6B5A45">Go On duty to get deliveries automatically.</div></div>
+        <button class="btn" id="duty-btn" type="button" role="switch" aria-checked="false" aria-labelledby="duty-title" style="min-width:132px">GO ON DUTY</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn b-line" id="call-store" type="button">📞 CALL STORE</button><a class="btn b-soft" id="tel-store" href="tel:09262886064">☎ PHONE CALL</a></div>
+    </section>
     <div id="alerts-card" class="card pad" hidden style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
       <span style="font-size:14px">🔔 Get a buzz for new deliveries, customer messages and calls — even when this page is closed.</span>
       <button class="btn b-main" id="alerts-on" type="button" style="min-height:42px">TURN ON ALERTS</button>
     </div>
+    <div id="pool"></div>
+    <div id="net-banner" class="banner b-warn" hidden role="status">You’re offline. We’ll reconnect automatically — your last location stays on the customer’s map marked as “last seen”.</div>
+    <div id="list"><div class="sk" style="height:120px"></div><div class="sk" style="height:120px;margin-top:12px"></div></div>
+    <p style="font-size:12.5px;color:#6B5A45;text-align:center">Keep this page open while you work. While you’re On duty the store sees your location so the nearest rider gets each delivery. Your customer sees you only between “Start delivery” and “Delivered”. Going Off duty deletes your location.</p>
+  </main>
+  <!-- everything that isn't "duty" or "deliveries": store updates (bell) and my account (menu) -->
+  <div id="panel" role="dialog" aria-modal="true" aria-labelledby="pn-title" hidden>
+    <div class="pn-top"><button class="hb" id="pn-back" type="button" aria-label="Back to deliveries">←</button><h2 id="pn-title">My account</h2></div>
+    <button id="pn-job" type="button" hidden>🛵 NEW DELIVERY WAITING — TAP TO SEE IT</button>
+    <div class="wrap" id="pn-inbox" hidden>
+    <section id="inbox-card" class="card pad" hidden aria-label="Messages from the store"></section>
+    </div>
+    <div class="wrap" id="pn-me" hidden>
     <section id="me-card" class="card pad" aria-label="My rider profile" style="display:flex;gap:14px;align-items:center">
       <label for="me-photo-in" style="position:relative;flex:none;cursor:pointer" title="Change my photo">
         <img id="me-photo" alt="My photo" width="72" height="72" style="width:72px;height:72px;border-radius:50%;object-fit:cover;background:#E8DFC9;box-shadow:0 0 0 2px #D9BF8F" src="assets/img/icon-192.png">
@@ -146,20 +175,11 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
       <input id="me-photo-in" type="file" accept="image/jpeg,image/png,image/webp" hidden>
       <div style="min-width:0;flex:1"><div id="me-rate" style="font-weight:800;color:#182D09"></div><div id="me-moto" style="font-size:13.5px;color:#4A3B2C"></div><div style="font-size:12px;color:#6B5A45;margin-top:2px">Customers see your photo, motorcycle and stars when you accept their delivery.</div></div>
     </section>
-    <section id="inbox-card" class="card pad" hidden aria-label="Messages from the store"></section>
     <section id="pay-card" class="card pad" hidden aria-label="My delivery pay"></section>
-    <section id="duty-card" class="card pad" aria-label="Duty status" style="display:flex;flex-direction:column;gap:12px">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-        <div style="min-width:0"><div id="duty-title" style="font-weight:800;font-size:17px">You’re off duty</div><div id="duty-sub" style="font-size:13px;color:#6B5A45">Go On duty to get deliveries automatically.</div></div>
-        <button class="btn" id="duty-btn" type="button" role="switch" aria-checked="false" aria-labelledby="duty-title" style="min-width:132px">GO ON DUTY</button>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn b-line" id="call-store" type="button">📞 CALL STORE</button><a class="btn b-soft" id="tel-store" href="tel:09262886064">☎ PHONE CALL</a></div>
-    </section>
-    <div id="pool"></div>
-    <div id="net-banner" class="banner b-warn" hidden role="status">You’re offline. We’ll reconnect automatically — your last location stays on the customer’s map marked as “last seen”.</div>
-    <div id="list"><div class="sk" style="height:120px"></div><div class="sk" style="height:120px;margin-top:12px"></div></div>
-    <p style="font-size:12.5px;color:#6B5A45;text-align:center">Keep this page open while you work. While you’re On duty the store sees your location so the nearest rider gets each delivery. Your customer sees you only between “Start delivery” and “Delivered”. Going Off duty deletes your location.</p>
-  </main>
+      <section id="done-card" class="card pad" aria-label="Delivered today"></section>
+      <button class="btn b-line" id="signout" type="button">SIGN OUT</button>
+    </div>
+  </div>
 </div>
 <div id="toast" hidden role="status" aria-live="polite"></div>
 
@@ -170,7 +190,7 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 <script src="assets/tbbnav.js?v=202612222230"></script>
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
-<script src="assets/rider.js?v=202612222245"></script>
-<script src="assets/rider-pay-app.js?v=202612221810"></script>
+<script src="assets/rider.js?v=202612222330"></script>
+<script src="assets/rider-pay-app.js?v=202612222330"></script>
 </body>
 </html>

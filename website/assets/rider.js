@@ -159,7 +159,26 @@
       return sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' }).then(function (v) { if (v.error) { $('pl-err').textContent = v.error.message; $('pl-err').hidden = false; return; } boot(); });
     }).catch(function () { $('pl-err').textContent = 'No connection. Open the link again when you’re online.'; $('pl-err').hidden = false; });
   })();
-  $('signout').addEventListener('click', function () { stopGps(); var off = onDuty ? api('duty', { on: false }).catch(function () {}) : Promise.resolve(); stopDuty(); off.then(function () { return sb.auth.signOut(); }).then(function () { location.reload(); }); });
+  $('signout').addEventListener('click', function () { stopGps(); var off = onDuty ? api('duty', { on: false }).catch(function () {}) : Promise.resolve(); stopDuty(); off.then(function () { return sb.auth.signOut({ scope: 'local' }); }).then(function () { location.reload(); }); });
+
+  /* ---------- the first screen is duty + deliveries only; store updates (bell) and my account (menu) open on top ---------- */
+  var panelOn = null;
+  function openPanel(k) {
+    if (!panelOn) try { history.pushState({ tbbPanel: 1 }, ''); } catch (e) {} // the phone's Back button closes it
+    panelOn = k; $('panel').hidden = false; $('pn-inbox').hidden = k !== 'inbox'; $('pn-me').hidden = k !== 'me';
+    $('pn-title').textContent = k === 'inbox' ? 'Store updates' : 'My account'; $('panel').scrollTop = 0; document.body.style.overflow = 'hidden'; $('pn-back').focus(); jobBar();
+    document.dispatchEvent(new CustomEvent('tbb-rider-panel', { detail: k }));
+  }
+  function hidePanel() { if (!panelOn) return; var k = panelOn; panelOn = null; $('panel').hidden = true; document.body.style.overflow = ''; $(k === 'inbox' ? 'bell' : 'menu-btn').focus(); }
+  function closePanel() { if (!panelOn) return; if (history.state && history.state.tbbPanel) history.back(); else hidePanel(); }
+  function jobBar() { $('pn-job').hidden = !(panelOn && needsAlarm()); }
+  window.addEventListener('popstate', hidePanel);
+  $('bell').addEventListener('click', function () { openPanel('inbox'); });
+  $('menu-btn').addEventListener('click', function () { openPanel('me'); });
+  $('pn-back').addEventListener('click', closePanel); $('pn-job').addEventListener('click', closePanel);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel(); });
+  window.TBBRider.openPanel = openPanel; window.TBBRider.panel = function () { return panelOn; };
+
 
   function boot() {
     sb.auth.getSession().then(function (s) {
@@ -196,7 +215,7 @@
       var freshPool = pool.filter(function (o) { return poolBefore.indexOf(o.ref) < 0; });
       if (loaded && freshPool.length) { ding('new'); toast('📦 Delivery waiting — tap ACCEPT to take it.'); }
       loaded = true; drawPool();
-      if (!open && location.hash.length > 1) open = decodeURIComponent(location.hash.slice(1));
+      if (!open && location.hash.length > 1 && ['#pay', '#inbox', '#call'].indexOf(location.hash) < 0) open = decodeURIComponent(location.hash.slice(1));
       var sig = orders.map(function (o) { return o.ref + stage(o)[0] + o.collect + (o.cash_tendered || '') + (o.ref === open ? '' : (o.messages || []).filter(function (m) { return m.unread; }).length); }).join('|') + '#' + open;
       var cur = orders.filter(function (o) { return o.ref === open && !o.done; })[0];
       if (quiet && sig === lastSig && cur && maps[cur.ref]) { // nothing structural changed: refresh in place, keep the map
@@ -209,7 +228,9 @@
   function draw() {
     var box = $('list'), act = orders.filter(function (o) { return !o.done; }), done = orders.filter(function (o) { return o.done; });
     Object.keys(maps).forEach(function (k) { if (!act.some(function (o) { return o.ref === k && open === k; })) { maps[k].destroy(); delete maps[k]; } });
-    if (!act.length && !done.length) {
+    $('done-card').innerHTML = '<h2 style="font-size:20px">✅ Delivered today' + (done.length ? ' · ' + done.length : '') + '</h2>' + (done.length ? '<div style="margin-top:8px">' + done.map(function (o) { return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:8px 0;border-top:1px solid #F0E8D8"><span>' + esc(o.ref) + ' · ' + esc(o.customer) + '</span><span>' + (o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) : '') + (o.cod_collected ? ' · cash ' + peso(o.total) : '') + '</span></div>'; }).join('') + '</div>' : '<p style="font-size:13.5px;color:#6B5A45;margin-top:4px">Your finished deliveries show here.</p>');
+    if (!act.length && pool.length) { box.innerHTML = ''; return; } // open deliveries are already on screen above
+    if (!act.length) {
       var why = store.delivery === false ? 'Delivery is switched off in the store right now. When the store turns it on, orders arrive here automatically.'
         : !onDuty ? 'You’re Off duty. Tap GO ON DUTY and new deliveries come to you automatically, with a sound.'
         : 'You’re On duty. The next delivery comes to you automatically with a sound — keep this page open.';
@@ -223,7 +244,6 @@
         (!o.accepted ? '<div class="pad" style="padding-top:0;display:grid;grid-template-columns:2fr 1fr;gap:10px"><button class="btn b-go" data-accept="' + esc(o.ref) + '" style="min-height:58px;font-size:17px">✅ ACCEPT DELIVERY</button><button class="btn b-soft" data-decl="' + esc(o.ref) + '" style="min-height:58px">✕ CAN’T</button></div>' : '') +
         (isOpen ? detail(o) : '') + '</article>';
     }).join('');
-    if (done.length) html += '<div class="card pad"><h3 style="font-size:18px;margin-bottom:8px">Delivered today</h3>' + done.map(function (o) { return '<div style="display:flex;justify-content:space-between;font-size:14px;padding:6px 0;border-top:1px solid #F0E8D8"><span>' + esc(o.ref) + ' · ' + esc(o.customer) + '</span><span>' + (o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) : '') + (o.cod_collected ? ' · cash ' + peso(o.total) : '') + '</span></div>'; }).join('') + '</div>';
     box.innerHTML = html;
     Array.prototype.forEach.call(box.querySelectorAll('[data-tog]'), function (el) {
       var go = function () { open = open === el.dataset.tog ? null : el.dataset.tog; history.replaceState(null, '', open ? '#' + open : '#'); draw(); if (open) setTimeout(function () { var c = box.querySelector('[data-ref="' + open + '"]'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); };
@@ -239,6 +259,7 @@
   var alarmT = null;
   function needsAlarm() { return orders.some(function (o) { return !o.done && !o.accepted; }) || (onDuty && pool.length > 0); }
   function alarm() {
+    jobBar();
     if (needsAlarm()) { if (!alarmT) { var tick = function () { if (!needsAlarm()) return alarm(); ding('new'); try { if (navigator.vibrate) navigator.vibrate([700, 200, 700, 200, 700]); } catch (e) {} }; tick(); alarmT = setInterval(tick, 2600); } }
     else if (alarmT) { clearInterval(alarmT); alarmT = null; try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {} }
   }

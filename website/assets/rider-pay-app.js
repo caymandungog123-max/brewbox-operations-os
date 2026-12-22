@@ -12,12 +12,16 @@
   function hourTxt(t) { var p = String(t || '13:00').split(':'), h = +p[0], m = p[1]; return (h % 12 || 12) + ':' + m + (h < 12 ? ' AM' : ' PM'); }
   var KIND = { announcement: ['📣', 'ANNOUNCEMENT', '#FFF1C9', '#7A5200'], memo: ['📄', 'MEMO', '#FDE1DE', '#A3341C'], update: ['🆕', 'UPDATE', '#E4F2DC', '#2B6A1F'] };
 
+  function badge(id, n) { var b = $(id); if (!b) return; b.hidden = !n; b.textContent = n > 9 ? '9+' : n; }
+
   /* ---------- messages ---------- */
   function inbox() {
     return R.api('inbox').then(function (r) {
       var box = $('inbox-card'); if (!box || r.error) return;
       var list = r.messages || [];
-      if (!list.length) { box.hidden = true; return; }
+      badge('bell-n', list.filter(function (m) { return (!m.read && !readSent[m.id]) || (m.needs_ack && !m.ack_at); }).length);
+      box.hidden = false;
+      if (!list.length) { box.innerHTML = '<p style="text-align:center;color:#6B5A45;padding:18px 0">No updates from the store yet.</p>'; return; }
       var shown = showAll ? list : list.filter(function (m, i) { return i < 3 || !m.read || (m.needs_ack && !m.ack_at); });
       box.hidden = false;
       box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="font-size:20px">📣 From the store</h2>' +
@@ -29,7 +33,7 @@
             (m.personal ? '<span style="background:#182D09;color:#F5EEDF;border-radius:999px;padding:2px 9px">FOR YOU ONLY</span>' : '') + (!m.read ? '<span style="color:#B5562B">● NEW</span>' : '') +
             '<span style="margin-left:auto;color:#6B5A45;font-weight:600">' + esc(day(m.at)) + '</span></div>' +
             '<h3 style="font-size:17px;margin-top:6px">' + esc(m.title) + '</h3><p style="white-space:pre-wrap;font-size:14.5px;margin-top:4px">' + esc(m.body) + '</p>' +
-            (m.from ? '<p style="font-size:12px;color:#6B5A45;margin-top:4px">— ' + esc(m.from) + '</p>' : '') +
+            (m.from ? '<p style="font-size:12px;color:#6B5A45;margin-top:4px">— ' + esc(/@/.test(m.from) ? 'The Brew Box' : m.from) + '</p>' : '') +
             (m.needs_ack ? (m.ack_at ? '<p style="font-size:13px;color:#2B6A1F;font-weight:700;margin-top:8px">✓ You confirmed you read this on ' + esc(when(m.ack_at)) + '</p>'
               : '<button class="btn b-main" type="button" data-ack="' + m.id + '" style="margin-top:10px;width:100%">I’VE READ THIS ' + (m.kind === 'memo' ? 'MEMO' : 'MESSAGE') + '</button>') : '') +
             '</article>';
@@ -40,8 +44,9 @@
       });
       var more = $('inbox-more'); if (more) more.onclick = function () { showAll = true; inbox(); };
       // seen = read (memos still need the button)
-      var unread = shown.filter(function (m) { return !m.read && !readSent[m.id]; }).map(function (m) { readSent[m.id] = 1; return m.id; });
-      if (unread.length && !document.hidden) R.api('inbox_read', { ids: unread });
+      var seeing = R.panel() === 'inbox' && !document.hidden; // only counts as read once the bell is opened
+      var unread = !seeing ? [] : shown.filter(function (m) { return !m.read && !readSent[m.id]; }).map(function (m) { readSent[m.id] = 1; return m.id; });
+      if (unread.length) R.api('inbox_read', { ids: unread }).then(function () { badge('bell-n', list.filter(function (m) { return (!m.read && !readSent[m.id]) || (m.needs_ack && !m.ack_at); }).length); });
     }).catch(function () {});
   }
 
@@ -64,6 +69,8 @@
       });
       order.sort().reverse();
       var g = r.gcash || {};
+      badge('menu-n', toSign.length); // cash waiting for the rider's signature
+      var was = Array.prototype.map.call(box.querySelectorAll('details'), function (d) { return d.open; });
       box.hidden = false;
       box.innerHTML = '<h2 style="font-size:20px">💰 My delivery pay</h2>' +
         (r.notice ? '<div style="margin-top:8px;border-radius:14px;padding:12px 14px;background:#FFF1C9;color:#5A3C00;font-size:14px;white-space:pre-wrap"><b>📣 From the store:</b> ' + esc(r.notice) + '</div>' : '') +
@@ -92,13 +99,14 @@
             (p.receipt_url ? '<a class="btn b-soft" style="min-height:38px;font-size:11px" href="' + esc(p.receipt_url) + '" target="_blank" rel="noopener">VIEW RECEIPT</a>' : '') +
             (p.signature_url ? '<img src="' + esc(p.signature_url) + '" alt="Your signature" style="height:40px;background:#fff;border-radius:8px;box-shadow:inset 0 0 0 1px #EFE6D3">' : '') + '</div>';
         }).join('') + '</div>' : '') +
-        '<details style="margin-top:12px"' + (g.number || g.qr_url ? '' : ' open') + '><summary style="cursor:pointer;font-weight:800;font-size:14px;min-height:40px;display:flex;align-items:center">📱 My GCash for pay-outs ' + (g.number || g.qr_url ? '<span style="color:#2B6A1F;margin-left:6px">✓ saved</span>' : '<span style="color:#6B5A45;font-weight:600;margin-left:6px">(optional)</span>') + '</summary>' +
+        '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:800;font-size:14px;min-height:40px;display:flex;align-items:center">📱 My GCash for pay-outs ' + (g.number || g.qr_url ? '<span style="color:#2B6A1F;margin-left:6px">✓ saved</span>' : '<span style="color:#6B5A45;font-weight:600;margin-left:6px">(optional)</span>') + '</summary>' +
           '<div style="display:flex;flex-direction:column;gap:10px;margin-top:8px"><p style="font-size:13px;color:#6B5A45">Add this if you want your pay sent by GCash. You can still deliver without it, and get paid in cash.</p>' +
           '<div class="field"><label for="gc-num">GCash number</label><input id="gc-num" type="tel" inputmode="tel" maxlength="16" placeholder="0917 123 4567" value="' + esc(g.number || '') + '"></div>' +
           '<div class="field"><label for="gc-name">Name on the GCash account</label><input id="gc-name" maxlength="60" value="' + esc(g.name || '') + '"></div>' +
           (g.qr_url ? '<div style="display:flex;gap:10px;align-items:center"><img src="' + esc(g.qr_url) + '" alt="Your GCash QR" style="width:110px;height:110px;object-fit:contain;background:#fff;border-radius:10px;box-shadow:inset 0 0 0 1px #EFE6D3"><button class="btn b-soft" type="button" id="gc-rm" style="min-height:40px;font-size:12px">REMOVE QR</button></div>' : '') +
           '<div class="field"><label for="gc-qr">' + (g.qr_url ? 'Change' : 'Add') + ' your GCash QR (screenshot from the GCash app)</label><input id="gc-qr" type="file" accept="image/jpeg,image/png,image/webp"></div>' +
           '<button class="btn b-main" type="button" id="gc-save">SAVE MY GCASH</button></div></details>';
+      var now = box.querySelectorAll('details'); if (was.length === now.length) was.forEach(function (o, i) { now[i].open = o; }); // a refresh keeps what the rider opened
       function gcSend(extra) {
         var body = Object.assign({ number: $('gc-num').value, name: $('gc-name').value }, extra || {}), btn = $('gc-save'); btn.disabled = true;
         R.api('gcash_save', body).then(function (j) { btn.disabled = false; if (j.error) return R.toast(j.error, true); R.toast('GCash saved ✓'); pay(); }).catch(function () { btn.disabled = false; R.toast('No connection. Try again.', true); });
@@ -126,9 +134,11 @@
   function refresh() { if (busy || !R) return; busy = true; Promise.all([inbox(), signing() || editing() ? null : pay()]).then(function () { busy = false; jump(); }, function () { busy = false; }); }
   function jump() {
     var h = location.hash; if (h !== '#pay' && h !== '#inbox') return;
-    var el = $(h === '#pay' ? 'pay-card' : 'inbox-card'); if (el && !el.hidden) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', location.pathname + location.search); }
+    history.replaceState(null, '', location.pathname + location.search); R.openPanel(h === '#pay' ? 'me' : 'inbox');
+    if (h === '#pay') setTimeout(function () { $('pay-card').scrollIntoView({ block: 'start' }); }, 60);
   }
   document.addEventListener('tbb-rider-ready', function () { R = window.TBBRider; refresh(); });
+  document.addEventListener('tbb-rider-panel', function () { if (R) refresh(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
   window.addEventListener('hashchange', refresh);
   setInterval(function () { if (!document.hidden && R) refresh(); }, 60000); // a signature being drawn is never redrawn (signing())
