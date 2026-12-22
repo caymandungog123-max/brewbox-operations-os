@@ -25,3 +25,6 @@ alter table public.rider_applications add constraint rider_applications_verified
 
 -- Sender address for Resend once a domain is verified there (e.g. 'The Brew Box <verify@thebrewbox.ph>').
 alter table public.payment_settings add column if not exists email_from text;
+
+-- 2026-12-22 13:10: Cayman dropped SMS/email checks from the rider application; the owner approves every rider.
+alter table public.rider_applications drop constraint if exists rider_applications_verified_chk;

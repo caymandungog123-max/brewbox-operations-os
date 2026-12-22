@@ -1266,7 +1266,7 @@
       raData = d; var n = d.counts.pending || 0; $('ra-badge').hidden = !n; $('ra-badge').textContent = n + ' waiting';
       $('ra-list').innerHTML = d.applications.length ? d.applications.map(function (a) {
         var c = a.checks || {}, chips = [
-          raChip(true, a.email_verified_at && !a.phone_verified_at ? 'Email verified (mobile not verified)' : 'Mobile verified', a.email_verified_at && !a.phone_verified_at),
+          a.phone_verified_at ? raChip(true, 'Mobile verified') : a.email_verified_at ? raChip(true, 'Email verified') : raChip(false, 'Not verified — call to confirm', true),
           raChip(c.age >= 18, 'Age ' + c.age),
           c.id_name_match == null ? raChip(false, 'ID name not read', true) : raChip(c.id_name_match >= 70, 'Name on ID ' + c.id_name_match + '%', c.id_name_match >= 40),
           raChip(c.id_birthdate_found, c.id_birthdate_found ? 'Birthdate on ID' : 'Birthdate not found on ID', true),
@@ -1306,11 +1306,12 @@
       else body.id = b.dataset.id;
       if (act === 'block') { var why = window.prompt('Why are you blocking? (kept on the block list, not sent to them)'); if (why === null) return; body.note = why; if (!confirmBox('Block for good? Their mobile, plate and name can’t apply or sign in again until you unblock.')) return; }
       if (act === 'reject') { var nt = window.prompt('Reason (optional). Tick OK to text them a polite “not approved” message.'); if (nt === null) return; body.note = nt; }
-      if (act === 'approve' && !confirmBox('Approve this rider? They’ll get a text and can sign in on the rider app right away.')) return;
+      if (act === 'approve' && !confirmBox('Approve this rider? You’ll get their sign-in email and a temporary password to give them.')) return;
       b.disabled = true;
       raApi(act, body).then(function (r) {
         b.disabled = false; if (r.error) return toast(r.error, true);
-        toast(act === 'approve' ? 'Approved' + (r.texted ? ' and texted.' : '. (Couldn’t send the text — call them.)') : act === 'reject' ? 'Rejected.' : act === 'block' ? 'Blocked.' : (r.note || 'Unblocked.'));
+        if (act === 'approve' && r.temp_password) showSecret('Rider login ready for ' + r.name + ' · ' + r.phone, r.email, r.temp_password, true);
+        toast(act === 'approve' ? 'Approved. Give the rider the sign-in below.' : act === 'reject' ? 'Rejected.' : act === 'block' ? 'Blocked.' : (r.note || 'Unblocked.'));
         raLoad(); if (act === 'approve' || act === 'block') loadTeam();
       }).catch(function () { b.disabled = false; toast('No connection.', true); });
     });

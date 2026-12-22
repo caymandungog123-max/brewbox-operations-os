@@ -1,7 +1,7 @@
 import { admin, json, cors, siteFor } from "./shared.ts";
 import { clean, normPhone, normPlate, sendCode, checkCode, signTicket, readTicket, isBlocked, ipOf, EMAIL_RE, sendLink, confirmLink, pollLink } from "./riderkit.ts";
 
-// PUBLIC rider application (open link). Steps: verify mobile by SMS code OR email by link → send details + 3 live photos → owner reviews.
+// PUBLIC rider application (open link). Steps: details + mobile (no SMS/email check) + 3 live photos → owner reviews.
 // Photos go to the private rider-kyc bucket; nobody can read them except through the owner's back office.
 const CONSENT_VERSION = "2026-12-22";
 const NAME_RE = /^[A-Za-zÑñÀ-ÿ][A-Za-zÑñÀ-ÿ .'-]{2,79}$/;
@@ -70,17 +70,18 @@ Deno.serve(async (req) => {
     }
 
     if (a === "submit") {
-      const who = await readTicket(b.ticket);
-      if (!who) return json(req, { error: "Your verification expired. Please verify again.", restart: true }, 401);
-      const phone = who.phone;
+      // No SMS/email check: the owner reviews and approves every rider in the back office.
+      const who = await readTicket(b.ticket); // still honoured if an older page sends one
+      const phone = who?.phone || normPhone(clean(b.phone, 20));
       const errs: Record<string, string> = {};
+      if (!/^09\d{9}$/.test(phone)) errs.phone = "Enter your mobile number, e.g. 0917 123 4567.";
       const full_name = clean(b.full_name, 80).replace(/\s+/g, " ");
       if (!NAME_RE.test(full_name) || full_name.split(" ").length < 2) errs.full_name = "Type your full name exactly as on your ID.";
       const birthdate = /^\d{4}-\d{2}-\d{2}$/.test(String(b.birthdate)) ? String(b.birthdate) : "";
       const age = birthdate ? ageOn(birthdate) : -1;
       if (!birthdate || age > 75 || age < 0) errs.birthdate = "Enter your birthdate as on your ID.";
       else if (age < 18) errs.birthdate = "Riders must be at least 18 years old.";
-      const email = who.via === "email" ? who.email : (clean(b.email, 120).toLowerCase() || null);
+      const email = who?.via === "email" ? who.email : (clean(b.email, 120).toLowerCase() || null);
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errs.email = "Check your email, or leave it blank.";
       const address = clean(b.address, 160); if (address.length < 5) errs.address = "Enter your barangay and town.";
       const id_type = clean(b.id_type, 40); if (id_type.length < 3) errs.id_type = "Choose which ID you’re showing.";
@@ -120,7 +121,7 @@ Deno.serve(async (req) => {
       }
       const { error } = await db.from("rider_applications").insert({
         ref, full_name, birthdate, phone, email,
-        phone_verified_at: who.via === "sms" ? new Date().toISOString() : null, email_verified_at: who.via === "email" ? new Date().toISOString() : null, address, id_type, vehicle_model, vehicle_color, plate_no,
+        phone_verified_at: who?.via === "sms" ? new Date().toISOString() : null, email_verified_at: who?.via === "email" ? new Date().toISOString() : null, address, id_type, vehicle_model, vehicle_color, plate_no,
         ...paths, checks, consent_version: CONSENT_VERSION, consent_at: new Date().toISOString(), ip, user_agent: clean(req.headers.get("user-agent"), 200),
       });
       if (error) { await db.storage.from("rider-kyc").remove(Object.values(paths)); throw error; }

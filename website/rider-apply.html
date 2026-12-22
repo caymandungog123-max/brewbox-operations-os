@@ -61,44 +61,16 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
   <div><h1>Ride with The Brew Box</h1><p>Deliver coffee and food around Jasaan. Apply in about 5 minutes.</p></div>
 </div></header>
 <main class="wrap">
-  <div class="steps" aria-hidden="true"><i id="st1" class="on"></i><i id="st2"></i><i id="st3"></i><i id="st4"></i></div>
+  <div class="steps" aria-hidden="true"><i id="st2" class="on"></i><i id="st3"></i><i id="st4"></i></div>
 
-  <!-- Opened from the email link -->
-  <section class="card" id="s0" hidden aria-labelledby="h0" style="text-align:center;align-items:center">
-    <h2 id="h0">Checking your link…</h2>
-    <p id="m0">One moment.</p>
-  </section>
 
-  <!-- 1. Verify (SMS code or email link) -->
-  <section class="card" id="s1" aria-labelledby="h1">
-    <div class="kick">STEP 1 OF 4</div>
-    <h2 id="h1">Verify it’s you</h2>
-    <p>Your mobile number becomes your rider contact. Verify with a text code, or with a link sent to your email.</p>
-    <div class="field" id="f-phone"><label for="phone">Mobile number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"><span class="bad" hidden></span></div>
-    <div class="vtabs" role="tablist" aria-label="How to verify">
-      <button type="button" role="tab" id="vt-sms" aria-selected="true">📱 TEXT CODE</button>
-      <button type="button" role="tab" id="vt-email" aria-selected="false">✉ EMAIL LINK</button>
-    </div>
-    <div id="vp-sms" style="display:flex;flex-direction:column;gap:12px">
-      <button class="btn b-main" id="send" type="button">TEXT ME A CODE</button>
-      <div id="codebox" hidden style="display:flex;flex-direction:column;gap:12px">
-        <div class="field" id="f-code"><label for="code">6-digit code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"><span class="bad" hidden></span></div>
-        <button class="btn b-dark" id="verify" type="button">VERIFY</button>
-      </div>
-    </div>
-    <div id="vp-email" hidden style="display:flex;flex-direction:column;gap:12px">
-      <div class="field" id="f-vemail"><label for="vemail">Email</label><input id="vemail" type="email" inputmode="email" autocomplete="email" placeholder="you@gmail.com"><span class="bad" hidden></span></div>
-      <button class="btn b-main" id="esend" type="button">EMAIL ME A VERIFY LINK</button>
-      <p id="ewait" hidden style="margin:0;font-size:14px">Open your email and tap <b>VERIFY MY EMAIL</b>. Keep this page open — it moves on by itself once you tap the link. Check Spam if you don’t see it.</p>
-    </div>
-    <p id="m1" class="msg" hidden role="status"></p>
-  </section>
 
   <!-- 2. About you -->
-  <section class="card" id="s2" hidden aria-labelledby="h2">
-    <div class="kick">STEP 2 OF 4</div>
+  <section class="card" id="s2" aria-labelledby="h2">
+    <div class="kick">STEP 1 OF 3</div>
     <h2 id="h2">About you</h2>
     <p>Type everything <b>exactly as written on your ID</b>. We check it against the photo of your ID.</p>
+    <div class="field" id="f-phone"><label for="phone">Mobile number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"><span class="bad" hidden></span></div>
     <div class="field" id="f-full_name"><label for="full_name">Full name (as on your ID)</label><input id="full_name" autocomplete="name" maxlength="80" placeholder="Juan Dela Cruz"><span class="bad" hidden></span></div>
     <div class="grid2">
       <div class="field" id="f-birthdate"><label for="birthdate">Birthdate</label><input id="birthdate" type="date"><span class="hint">You must be 18 or older.</span><span class="bad" hidden></span></div>
@@ -110,7 +82,7 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 
   <!-- 3. Photos -->
   <section class="card" id="s3" hidden aria-labelledby="h3">
-    <div class="kick">STEP 3 OF 4</div>
+    <div class="kick">STEP 2 OF 3</div>
     <h2 id="h3">Your ID, license and face</h2>
     <p>Photos are taken live with your camera. Uploading from the gallery isn’t allowed. Use good light, with no glare on the card.</p>
     <div class="field" id="f-id_type"><label for="id_type">Which ID are you showing?</label>
@@ -124,7 +96,7 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 
   <!-- 4. Motorcycle + consent -->
   <section class="card" id="s4" hidden aria-labelledby="h4">
-    <div class="kick">STEP 4 OF 4</div>
+    <div class="kick">STEP 3 OF 3</div>
     <h2 id="h4">Your motorcycle</h2>
     <div class="grid2">
       <div class="field" id="f-vehicle_model"><label for="vehicle_model">Make and model</label><input id="vehicle_model" maxlength="60" placeholder="Honda Click 125"><span class="bad" hidden></span></div>
@@ -149,7 +121,7 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
     <div style="font-size:56px" aria-hidden="true">🛵</div>
     <h2 id="h5">Application sent!</h2>
     <p>Your reference: <b id="ref" style="font-size:20px;letter-spacing:.06em"></b></p>
-    <p>The owner reviews every application. Once you’re approved, we’ll text you, and you can sign in on the rider app with a code sent to this mobile.</p>
+    <p>The owner reviews every application. Once you’re approved, the store will contact you with your rider sign-in.</p>
     <a class="btn b-dark" href="rider.html">OPEN THE RIDER APP</a>
   </section>
 </main>
@@ -165,6 +137,6 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 </div>
 <div id="toast" hidden role="status"></div>
 <script src="assets/config.js?v=202612221200"></script>
-<script src="assets/rider-apply.js?v=202612220110"></script>
+<script src="assets/rider-apply.js?v=202612221310"></script>
 </body>
 </html>

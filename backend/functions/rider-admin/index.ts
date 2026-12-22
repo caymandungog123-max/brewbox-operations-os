@@ -45,7 +45,8 @@ Deno.serve(async (req) => {
       const { data: taken } = await db.from("admins").select("user_id").eq("phone", r.phone).limit(1);
       if (taken?.length) return json(req, { error: "Someone on the team already uses this mobile number." }, 409);
       const email = r.email && !(await db.from("admins").select("user_id").eq("email", r.email).limit(1)).data?.length ? r.email : `rider.${r.phone}@riders.thebrewbox.app`;
-      const password = Array.from(crypto.getRandomValues(new Uint8Array(24)), (x) => x.toString(36)).join("").slice(0, 32) + "Aa1!";
+      // Temporary password shown once to the owner, who gives it to the rider; the rider sets their own at first sign-in.
+      const password = "TBB-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[x % 31]).join("");
       const { data: cu, error: ce } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name: r.full_name } });
       if (ce) return json(req, { error: /already/i.test(ce.message) ? "That email already has an account. Ask the rider for another email or leave it blank." : ce.message }, 409);
       const uid = cu.user!.id;
@@ -53,12 +54,11 @@ Deno.serve(async (req) => {
       let photo_path: string | null = null;
       const dl = await db.storage.from("rider-kyc").download(r.selfie_path);
       if (dl.data) { const p = `riders/${uid}/${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}.jpg`; const up = await db.storage.from("rider-photos").upload(p, dl.data, { contentType: "image/jpeg", upsert: false }); if (!up.error) photo_path = p; }
-      const { error: ie } = await db.from("admins").insert({ user_id: uid, email, name: r.full_name, role: "rider", perms: ["deliver"], active: true, must_change_password: false, created_by: me.user_id,
+      const { error: ie } = await db.from("admins").insert({ user_id: uid, email, name: r.full_name, role: "rider", perms: ["deliver"], active: true, must_change_password: true, created_by: me.user_id,
         phone: r.phone, vehicle: "Motorcycle", vehicle_model: r.vehicle_model, vehicle_color: r.vehicle_color, plate_no: r.plate_no, photo_path, application_id: r.id });
       if (ie) { await db.auth.admin.deleteUser(uid); throw ie; }
       await db.from("rider_applications").update({ status: "approved", reviewed_by: me.user_id, reviewed_at: now, review_note: note, rider_user_id: uid }).eq("id", r.id);
-      const texted = await sms(db, r.phone, `The Brew Box: Congratulations ${r.full_name.split(" ")[0]}! Your rider application ${r.ref} is APPROVED. Open thebrewbox.onrender.com/rider.html and sign in with this mobile number — we'll text you a code.`);
-      return json(req, { ok: true, texted });
+      return json(req, { ok: true, email, temp_password: password, name: r.full_name, phone: r.phone });
     }
 
     if (a === "reject") {

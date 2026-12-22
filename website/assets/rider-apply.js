@@ -1,18 +1,18 @@
 /* The Brew Box — public rider application.
-   Verify by SMS code or email link → details → 3 LIVE camera photos (ID, driver's license, face with blink) → motorcycle → submit.
+   Details (no SMS/email check; the owner approves every rider) → 3 LIVE camera photos (ID, driver's license, face with blink) → motorcycle → submit.
    The phone itself reads the ID text (Tesseract.js) and checks for one live face that blinks (MediaPipe).
    Those are flags for the owner, who reviews every application; nothing here approves anyone automatically. */
 (function () {
   'use strict';
   var T = window.TBB, $ = function (id) { return document.getElementById(id); };
-  var TICKET = null, SHOT = { id: null, license: null, selfie: null }, CHECK = { live_camera: true };
+  var SHOT = { id: null, license: null, selfie: null }, CHECK = { live_camera: true };
   var stream = null, camKind = null, landmarker = null, raf = 0, blinkSeen = false, eyesOpenSeen = false, faceOk = false, oneFace = false;
 
   function toast(t) { var e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 3800); }
   function msg(id, t, kind) { var e = $(id); e.hidden = !t; e.textContent = t || ''; e.className = 'msg ' + (kind === 'bad' ? 'm-bad' : kind === 'ok' ? 'm-ok' : 'm-info'); }
   function step(n) {
-    [0, 1, 2, 3, 4, 5].forEach(function (i) { $('s' + i).hidden = i !== n; });
-    [1, 2, 3, 4].forEach(function (i) { $('st' + i).classList.toggle('on', i <= n); });
+    [2, 3, 4, 5].forEach(function (i) { $('s' + i).hidden = i !== n; });
+    [2, 3, 4].forEach(function (i) { $('st' + i).classList.toggle('on', i <= n); });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function fieldErr(name, text) {
@@ -28,76 +28,11 @@
   }
   function normPhone(v) { var d = String(v || '').replace(/\D/g, ''); if (d.indexOf('63') === 0 && d.length === 12) d = '0' + d.slice(2); if (d.length === 10 && d[0] === '9') d = '0' + d; return d; }
 
-  /* ---------- 1. mobile ---------- */
-  $('send').addEventListener('click', function () {
-    var p = normPhone($('phone').value), b = this; fieldErr('phone', '');
-    if (!/^09\d{9}$/.test(p)) return fieldErr('phone', 'Enter your mobile number, e.g. 0917 123 4567.');
-    b.disabled = true; msg('m1', 'Sending your code…');
-    T.post('rider-apply', { action: 'otp_send', phone: p }).then(function (r) {
-      b.disabled = false;
-      if (r.error) return msg('m1', r.error, 'bad');
-      msg('m1', 'Code sent to ' + p + '. It expires in 10 minutes.', 'ok'); $('codebox').hidden = false; b.textContent = 'TEXT A NEW CODE'; $('code').focus();
-    }).catch(function () { b.disabled = false; msg('m1', 'No connection. Please try again.', 'bad'); });
-  });
-  function verified(r) {
-    TICKET = r.ticket; $('phone').readOnly = true;
-    if (r.email) { $('email').value = r.email; $('email').readOnly = true; }
-    step(2); $('full_name').focus();
-  }
-
-  /* SMS code or email link */
-  function vtab(which) {
-    $('vt-sms').setAttribute('aria-selected', which === 'sms'); $('vt-email').setAttribute('aria-selected', which === 'email');
-    $('vp-sms').hidden = which !== 'sms'; $('vp-email').hidden = which !== 'email'; msg('m1', '');
-  }
-  $('vt-sms').addEventListener('click', function () { vtab('sms'); });
-  $('vt-email').addEventListener('click', function () { vtab('email'); });
-  var WAIT = null, pollT = 0;
-  function poll() {
-    clearTimeout(pollT); if (!WAIT) return;
-    T.post('rider-apply', { action: 'email_poll', wait: WAIT }).then(function (r) {
-      if (r.state === 'verified' && r.ticket) { WAIT = null; $('ewait').hidden = true; msg('m1', '✓ Email verified.', 'ok'); return verified(r); }
-      if (r.state === 'expired') { WAIT = null; $('ewait').hidden = true; return msg('m1', 'That link expired. Send a new one.', 'bad'); }
-      pollT = setTimeout(poll, 3000);
-    }).catch(function () { pollT = setTimeout(poll, 6000); });
-  }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && WAIT) poll(); });
-  $('esend').addEventListener('click', function () {
-    var p = normPhone($('phone').value), e = $('vemail').value.trim().toLowerCase(), b = this; fieldErr('phone', ''); fieldErr('vemail', '');
-    if (!/^09\d{9}$/.test(p)) return fieldErr('phone', 'Enter your mobile number, e.g. 0917 123 4567.');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e)) return fieldErr('vemail', 'Enter a valid email address.');
-    b.disabled = true; msg('m1', 'Sending your link…');
-    T.post('rider-apply', { action: 'email_send', email: e, phone: p }).then(function (r) {
-      b.disabled = false;
-      if (r.error || !r.wait) return msg('m1', r.error || 'We couldn’t send the email.', 'bad');
-      WAIT = r.wait; msg('m1', 'Link sent to ' + e + '. It expires in 30 minutes.', 'ok'); $('ewait').hidden = false; b.textContent = 'SEND A NEW LINK'; poll();
-    }).catch(function () { b.disabled = false; msg('m1', 'No connection. Please try again.', 'bad'); });
-  });
-  /* opened from the email: confirm the link */
-  var vq = new URLSearchParams(location.search).get('verify');
-  if (vq) {
-    history.replaceState(null, '', location.pathname); step(0);
-    T.post('rider-apply', { action: 'email_confirm', token: vq }).then(function (r) {
-      $('h0').textContent = r.ok ? '✓ Email verified' : 'Link not valid';
-      $('m0').textContent = r.ok ? 'Go back to your application page — it continues by itself. You can close this tab.' : (r.error || 'Ask for a new link.');
-    }).catch(function () { $('h0').textContent = 'No connection'; $('m0').textContent = 'Open the link again when you’re online.'; });
-  }
-
-  $('verify').addEventListener('click', function () {
-    var p = normPhone($('phone').value), c = $('code').value.replace(/\D/g, ''), b = this; fieldErr('code', '');
-    if (c.length !== 6) return fieldErr('code', 'Enter the 6-digit code.');
-    b.disabled = true;
-    T.post('rider-apply', { action: 'otp_verify', phone: p, code: c }).then(function (r) {
-      b.disabled = false;
-      if (!r.ticket) return fieldErr('code', r.error || 'That code isn’t right.');
-      verified(r);
-    }).catch(function () { b.disabled = false; msg('m1', 'No connection. Please try again.', 'bad'); });
-  });
-
   /* ---------- 2. about you ---------- */
   function age(bd) { var d = new Date(bd + 'T00:00:00'), n = new Date(), a = n.getFullYear() - d.getFullYear(); var m = n.getMonth() - d.getMonth(); if (m < 0 || (m === 0 && n.getDate() < d.getDate())) a--; return a; }
   $('next2').addEventListener('click', function () {
     clearErrs(); var bad = false;
+    if (!/^09\d{9}$/.test(normPhone($('phone').value))) { fieldErr('phone', 'Enter your mobile number, e.g. 0917 123 4567.'); bad = true; }
     var nm = $('full_name').value.trim().replace(/\s+/g, ' ');
     if (!/^[A-Za-zÑñÀ-ÿ][A-Za-zÑñÀ-ÿ .'-]{2,79}$/.test(nm) || nm.split(' ').length < 2) { fieldErr('full_name', 'Type your full name exactly as on your ID.'); bad = true; }
     var bd = $('birthdate').value; if (!bd) { fieldErr('birthdate', 'Enter your birthdate.'); bad = true; } else if (age(bd) < 18) { fieldErr('birthdate', 'Riders must be at least 18 years old.'); bad = true; }
@@ -224,16 +159,15 @@
     if (!$('agree').checked) return msg('m4', 'Please tick the box to agree to the privacy notice.', 'bad');
     var b = this; b.disabled = true; b.textContent = 'SENDING…';
     T.post('rider-apply', {
-      action: 'submit', ticket: TICKET, full_name: $('full_name').value.trim(), birthdate: $('birthdate').value, email: $('email').value.trim(), address: $('address').value.trim(),
+      action: 'submit', phone: normPhone($('phone').value), full_name: $('full_name').value.trim(), birthdate: $('birthdate').value, email: $('email').value.trim(), address: $('address').value.trim(),
       id_type: $('id_type').value, vehicle_model: $('vehicle_model').value.trim(), vehicle_color: $('vehicle_color').value.trim(), plate_no: $('plate_no').value,
       id_photo: SHOT.id, license_photo: SHOT.license, selfie: SHOT.selfie, checks: CHECK, agree: true
     }).then(function (r) {
       b.disabled = false; b.textContent = 'SUBMIT APPLICATION';
       if (r.ok) { $('ref').textContent = r.ref; step(5); return; }
-      if (r.restart) { msg('m1', r.error, 'bad'); TICKET = null; $('phone').readOnly = false; $('email').readOnly = false; return step(1); }
       if (r.fields) {
         var f = r.fields;
-        if (f.full_name || f.birthdate || f.email || f.address) step(2); else if (f.id_type || f.id_photo || f.license_photo || f.selfie) step(3);
+        if (f.phone || f.full_name || f.birthdate || f.email || f.address) step(2); else if (f.id_type || f.id_photo || f.license_photo || f.selfie) step(3);
         showErrs(f); if (f.id_photo || f.license_photo || f.selfie) msg('m3', 'Please take the marked photo again.', 'bad');
         return;
       }
