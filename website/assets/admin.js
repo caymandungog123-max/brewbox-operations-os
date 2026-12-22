@@ -1267,7 +1267,7 @@
     });
     $('tm-copy').addEventListener('click', function () {
       var rider = $('tm-result').dataset.rider === '1';
-      var txt = (rider ? 'The Brew Box rider portal\nLink: https://thebrewbox.onrender.com/rider.html' : 'The Brew Box back office (BACK OFFICE TBB app)\nLink: https://backoffice-tbb.onrender.com/admin.html') + '\nEmail: ' + $('tm-r-email').textContent + '\nTemporary password: ' + $('tm-r-pass').textContent + '\nYou will set your own password when you first sign in.';
+      var txt = (rider ? 'TBB Rider app (open it in Chrome or Safari, then tap INSTALL APP)\nLink: https://rider-tbb.onrender.com/rider.html' : 'The Brew Box back office (BACK OFFICE TBB app)\nLink: https://backoffice-tbb.onrender.com/admin.html') + '\nEmail: ' + $('tm-r-email').textContent + '\nTemporary password: ' + $('tm-r-pass').textContent + '\nYou will set your own password when you first sign in.';
       (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast('Copied. Send it to them privately.'); }, function () { toast('Select the password and copy it by hand.', true); });
     });
     $('tm-done').addEventListener('click', function () { $('tm-result').hidden = true; $('tm-r-pass').textContent = ''; });
@@ -1320,7 +1320,7 @@
       var b = e.target.closest('[data-ra]'); if (!b) return; raStatus = b.dataset.ra;
       Array.prototype.forEach.call(this.querySelectorAll('[data-ra]'), function (x) { x.className = 'abtn ' + (x === b ? 'primary' : 'ghost'); }); raLoad();
     });
-    $('ra-copy').addEventListener('click', function () { var u = 'https://thebrewbox.onrender.com/rider-apply.html'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('Apply link copied — share it on Facebook or Messenger.'); }).catch(function () { toast(u); }); });
+    $('ra-copy').addEventListener('click', function () { var u = 'https://rider-tbb.onrender.com/rider-apply.html'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('Apply link copied. Share it on Messenger or Gmail: it opens the TBB Rider app page, where riders apply and install the app.'); }).catch(function () { toast(u); }); });
     $('ra-box').addEventListener('click', function (e) {
       var b = e.target.closest('[data-raact],[data-raunblock],[data-rablockrider]'); if (!b) return;
       var act = b.dataset.raact, body = {};
@@ -2012,7 +2012,7 @@
       if (!$('t-delivery').hidden) dMapDraw();
     }).subscribe();
   }
-  function dLoad() { loadRiders(true); loadTracks().then(dDraw); dWatch(); if (window.TBBRiderKpi) TBBRiderKpi.load(); }
+  function dLoad() { loadRiders(true); loadTracks().then(dDraw); dWatch(); if (window.TBBRiderKpi) TBBRiderKpi.load(); if (window.TBBRiderPay) TBBRiderPay.load(); }
   function dDraw() {
     var ds = orders.filter(function (o) { return o.order_type === 'delivery' && !o.archived_at; });
     var act = ds.filter(function (o) { return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && !o.delivered_at && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1; });

@@ -178,6 +178,7 @@
         '<div class="field"><label for="rp-note">Private note (back office only, e.g. license expiry, areas they know)</label><textarea id="rp-note" rows="2" maxlength="300">' + esc(r.note || '') + '</textarea></div>' +
         '<div><button type="submit" class="abtn primary">SAVE PROFILE</button></div></form></details>' : '') +
       tiles(rows, rs.filter(function (x) { return x.created_at >= data.since; })) +
+      '<div id="rp-pay"></div>' +
       '<div style="display:flex;flex-direction:column;gap:8px"><h3 style="font-size:19px">Each delivery against its promise</h3>' + riderChart(rows) + '</div>' +
       '<div style="display:flex;flex-direction:column;gap:8px"><h3 style="font-size:19px">Delivery record</h3>' + record(rows) + '</div>' +
       '<div style="display:flex;flex-direction:column;gap:8px"><h3 style="font-size:19px">What customers said</h3><p style="font-size:12.5px;color:' + MUTED + '">Customers see the 4 and 5-star comments on their delivery page, with no names. Hide a comment if it’s unfair or rude; its stars still count.</p>' +
@@ -192,6 +193,7 @@
     });
     var f = $('rp-form'); if (f) f.onsubmit = function (e) { e.preventDefault(); saveProfile(r); };
     var ph = $('rp-photo'); if (ph) ph.onchange = function () { if (ph.files[0]) uploadPhoto(r, ph.files[0]); };
+    if (window.TBBRiderPay) TBBRiderPay.profile(id, $('rp-pay')); // pay, cash-outs and messages for this rider
     if (scroll) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 

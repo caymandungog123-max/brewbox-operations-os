@@ -7,6 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#B5562B">
 <link rel="icon" href="assets/img/favicon.svg?v=3" type="image/svg+xml">
+<script src="assets/rider-install.js?v=202612221500"></script>
 <link rel="manifest" href="rider.webmanifest">
 <meta name="apple-mobile-web-app-title" content="TBB Rider">
 <meta name="application-name" content="TBB Rider">
@@ -114,6 +115,8 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
       <input id="me-photo-in" type="file" accept="image/jpeg,image/png,image/webp" hidden>
       <div style="min-width:0;flex:1"><div id="me-rate" style="font-weight:800;color:#182D09"></div><div id="me-moto" style="font-size:13.5px;color:#4A3B2C"></div><div style="font-size:12px;color:#6B5A45;margin-top:2px">Customers see your photo, motorcycle and stars when you accept their delivery.</div></div>
     </section>
+    <section id="inbox-card" class="card pad" hidden aria-label="Messages from the store"></section>
+    <section id="pay-card" class="card pad" hidden aria-label="My delivery pay"></section>
     <section id="duty-card" class="card pad" aria-label="Duty status" style="display:flex;flex-direction:column;gap:12px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
         <div style="min-width:0"><div id="duty-title" style="font-weight:800;font-size:17px">You’re off duty</div><div id="duty-sub" style="font-size:13px;color:#6B5A45">Go On duty to get deliveries automatically.</div></div>
@@ -134,6 +137,8 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 <script src="assets/leaflet/leaflet.js?v=1.9.4"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/tbbcall.js?v=202612140900"></script>
+<script src="assets/sigpad.js?v=202612221500"></script>
 <script src="assets/rider.js?v=202612220110"></script>
+<script src="assets/rider-pay-app.js?v=202612221500"></script>
 </body>
 </html>

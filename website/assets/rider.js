@@ -18,6 +18,7 @@
         .then(function (r) { return r.json().catch(function () { return { error: 'Server error (' + r.status + ')' }; }).then(function (j) { if (r.status === 401) { show('v-login'); } return j; }); });
     });
   }
+  window.TBBRider = { api: function (a, x) { return api(a, x || {}); }, toast: toast, esc: esc, peso: peso };
   function ding(kind) {
     try { var c = ding.c = ding.c || new (window.AudioContext || window.webkitAudioContext)(); if (c.state === 'suspended') c.resume(); (kind === 'new' ? [[0, 988], [.18, 1319], [.36, 1568]] : [[0, 660], [.15, 880]]).forEach(function (n) { var t = c.currentTime + n[0], o = c.createOscillator(), g = c.createGain(); o.frequency.value = n[1]; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.4, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .25); o.start(t); o.stop(t + .27); }); } catch (e) {}
     try { if (navigator.vibrate) navigator.vibrate(kind === 'new' ? [300, 120, 300, 120, 300] : [150]); } catch (e) {}
@@ -106,7 +107,7 @@
         if (r.error) { show('v-login'); $('login-err').textContent = r.error; $('login-err').hidden = false; sb.auth.signOut(); return; }
         prof = r; if (r.must_change_password) return show('v-pass');
         $('r-name').textContent = r.name || 'Rider'; $('r-sub').textContent = [r.vehicle, r.phone].filter(Boolean).join(' · ') || 'Your deliveries';
-        show('v-app'); setDuty(!!r.on_duty, true); storeLine(); meCard(); load(); live(); alertsCard();
+        show('v-app'); setDuty(!!r.on_duty, true); storeLine(); meCard(); load(); live(); alertsCard(); try { document.dispatchEvent(new CustomEvent('tbb-rider-ready')); } catch (e) {} // my pay + messages (rider-pay-app.js)
         if (location.hash === '#call') { history.replaceState(null, '', '#'); toast('📞 The store is calling — answer on screen, or tap CALL STORE.'); }
         clearInterval(poll); poll = setInterval(function () { if (!document.hidden) load(true); }, 15000);
       });
