@@ -39,8 +39,8 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 .shot.done{border-style:solid;border-color:#3F8A2C}
 .cam{position:fixed;inset:0;z-index:100;background:#000;display:flex;flex-direction:column}
 .cam video{flex:1;width:100%;object-fit:cover;background:#000}
-.cam .guide{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.85);border-radius:16px;pointer-events:none}
-.cam .guide.card{width:86vw;max-width:520px;aspect-ratio:1.586}
+.cam .guide{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.9);border-radius:16px;pointer-events:none;background:transparent;box-shadow:0 0 0 200vmax rgba(0,0,0,.45)}
+.cam .guide.idcard{width:86vw;max-width:520px;aspect-ratio:1.586}
 .cam .guide.face{width:62vw;max-width:320px;aspect-ratio:.78;border-radius:50%}
 .cam .bar{padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:#111;color:#fff;display:flex;flex-direction:column;gap:10px}
 .cam .say{font-weight:800;font-size:16px;text-align:center}
@@ -137,6 +137,6 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 </div>
 <div id="toast" hidden role="status"></div>
 <script src="assets/config.js?v=202612221200"></script>
-<script src="assets/rider-apply.js?v=202612221310"></script>
+<script src="assets/rider-apply.js?v=202612221400"></script>
 </body>
 </html>

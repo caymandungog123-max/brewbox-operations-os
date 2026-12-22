@@ -10,11 +10,69 @@
 
   function toast(t) { var e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 3800); }
   function msg(id, t, kind) { var e = $(id); e.hidden = !t; e.textContent = t || ''; e.className = 'msg ' + (kind === 'bad' ? 'm-bad' : kind === 'ok' ? 'm-ok' : 'm-info'); }
-  function step(n) {
+  var CUR = 2;
+  function step(n, fromBack) {
     [2, 3, 4, 5].forEach(function (i) { $('s' + i).hidden = i !== n; });
     [2, 3, 4].forEach(function (i) { $('st' + i).classList.toggle('on', i <= n); });
+    // each step is a browser history entry, so the phone's Back button goes to the previous step instead of leaving the page
+    if (!fromBack && n !== CUR) { try { history.pushState({ rstep: n }, '', location.pathname + location.search); } catch (_e) {} }
+    CUR = n; if (n < 5) saveDraft(); else clearDraft();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  /* ---------- draft: keeps the applicant's details and photos on this phone until they submit ---------- */
+  var DKEY = 'tbb_rider_draft_v1', FIELDS = ['phone', 'full_name', 'birthdate', 'email', 'address', 'id_type', 'vehicle_model', 'vehicle_color', 'plate_no'];
+  function idb(fn) {
+    return new Promise(function (ok) {
+      try {
+        var r = indexedDB.open('tbb_rider', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('kv'); };
+        r.onsuccess = function () { var tx = r.result.transaction('kv', 'readwrite'), st = tx.objectStore('kv'), out = fn(st); tx.oncomplete = function () { ok(out && out.result); }; tx.onerror = function () { ok(null); }; };
+        r.onerror = function () { ok(null); };
+      } catch (_e) { ok(null); }
+    });
+  }
+  function saveDraft() {
+    try {
+      var d = { step: CUR, at: Date.now(), check: CHECK, f: {} };
+      FIELDS.forEach(function (k) { d.f[k] = $(k).value; }); d.f.agree = $('agree').checked;
+      localStorage.setItem(DKEY, JSON.stringify(d));
+    } catch (_e) {}
+  }
+  function savePhotos() { idb(function (st) { st.put(SHOT, 'shots'); }); }
+  function clearDraft() { try { localStorage.removeItem(DKEY); } catch (_e) {} idb(function (st) { st.delete('shots'); }); }
+  function restoreDraft() {
+    var d = null; try { d = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (_e) {}
+    if (!d || Date.now() - d.at > 3 * 86400000) return;
+    FIELDS.forEach(function (k) { if (d.f && d.f[k] != null && $(k)) $(k).value = d.f[k]; });
+    if (d.f) $('agree').checked = !!d.f.agree;
+    if (d.check) Object.keys(d.check).forEach(function (k) { CHECK[k] = d.check[k]; });
+    var req; try { req = indexedDB.open('tbb_rider', 1); } catch (_e) { req = null; }
+    if (req) {
+      req.onupgradeneeded = function () { req.result.createObjectStore('kv'); };
+      req.onsuccess = function () {
+        try {
+          var g = req.result.transaction('kv').objectStore('kv').get('shots');
+          g.onsuccess = function () {
+            var sh = g.result || {};
+            ['id', 'license', 'selfie'].forEach(function (k) {
+              if (sh[k]) { SHOT[k] = sh[k]; $('im-' + k).src = sh[k]; $('sh-' + k).classList.add('done'); $('tx-' + k).textContent = '✓ Photo saved. Retake it if it’s not clear.'; }
+            });
+          };
+        } catch (_e) {}
+      };
+    }
+    var n = Math.min(Math.max(Number(d.step) || 2, 2), 4);
+    if (n > 2) { step(n); toast('Welcome back — your application is right where you left it.'); }
+  }
+  document.addEventListener('input', function (e) { if (e.target && FIELDS.concat('agree').indexOf(e.target.id) > -1) saveDraft(); });
+  document.addEventListener('change', function (e) { if (e.target && FIELDS.concat('agree').indexOf(e.target.id) > -1) saveDraft(); });
+  window.addEventListener('popstate', function (e) {
+    if (!$('cam').hidden) { stopCam(); return; } // Back while the camera is open just closes the camera
+    var n = e.state && e.state.rstep ? e.state.rstep : 2;
+    if (CUR === 5) return;
+    step(Math.min(n, 4), true);
+  });
   function fieldErr(name, text) {
     var f = $('f-' + name); if (!f) return;
     f.classList.toggle('err', !!text); var b = f.querySelector('.bad'); if (b) { b.hidden = !text; b.textContent = text || ''; }
@@ -43,13 +101,14 @@
 
   /* ---------- 3. live camera ---------- */
   function stopCam() { cancelAnimationFrame(raf); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; $('cam').hidden = true; document.body.style.overflow = ''; }
-  $('camx').addEventListener('click', stopCam);
+  $('camx').addEventListener('click', function () { if (history.state && history.state.rcam) history.back(); else stopCam(); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-cam]'), function (b) { b.addEventListener('click', function () { openCam(b.dataset.cam); }); });
 
   function openCam(kind) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('This browser can’t open the camera. Please use Chrome or Safari on your phone.');
     camKind = kind; blinkSeen = false; eyesOpenSeen = false; faceOk = false; oneFace = false;
-    $('guide').className = 'guide ' + (kind === 'selfie' ? 'face' : 'card');
+    $('guide').className = 'guide ' + (kind === 'selfie' ? 'face' : 'idcard');
+    try { history.pushState({ rstep: CUR, rcam: 1 }, '', location.pathname + location.search); } catch (_e) {}
     $('say').textContent = 'Starting camera…'; $('snap').disabled = true; $('cam').hidden = false; document.body.style.overflow = 'hidden';
     navigator.mediaDevices.getUserMedia({ video: { facingMode: kind === 'selfie' ? 'user' : { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (s) {
       stream = s; var v = $('vid'); v.srcObject = s; v.style.transform = kind === 'selfie' ? 'scaleX(-1)' : ''; return v.play();
@@ -93,22 +152,35 @@
           $('snap').disabled = !(oneFace && blinkSeen);
         }
         raf = requestAnimationFrame(tick);
-      })();
+        try { history.replaceState({ rstep: 2 }, '', location.pathname + location.search); } catch (_e) {}
+  restoreDraft();
+})();
     }).catch(function () {
       // face check couldn't load on this phone: still allow the live photo; the owner sees it was not checked
       $('say').textContent = 'Face check unavailable on this phone. Look straight at the camera and tap the button.'; $('snap').disabled = false;
     });
   }
 
+  // The part of the video that sits inside the on-screen box (video is shown with object-fit: cover).
+  function boxRect(v) {
+    var vw = v.videoWidth, vh = v.videoHeight, er = v.getBoundingClientRect(), gr = $('guide').getBoundingClientRect();
+    var sc = Math.max(er.width / vw, er.height / vh), ox = (er.width - vw * sc) / 2, oy = (er.height - vh * sc) / 2, pad = 0.06;
+    var x = (gr.left - er.left - ox) / sc, y = (gr.top - er.top - oy) / sc, w = gr.width / sc, h = gr.height / sc;
+    x -= w * pad; y -= h * pad; w *= 1 + 2 * pad; h *= 1 + 2 * pad;
+    x = Math.max(0, x); y = Math.max(0, y); w = Math.min(vw - x, w); h = Math.min(vh - y, h);
+    return w > 50 && h > 50 ? { x: x, y: y, w: w, h: h } : { x: 0, y: 0, w: vw, h: vh };
+  }
   $('snap').addEventListener('click', function () {
     var v = $('vid'), w = v.videoWidth, h = v.videoHeight; if (!w) return;
-    var max = camKind === 'selfie' ? 900 : 1600, k = Math.min(1, max / Math.max(w, h));
-    var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
-    var x = c.getContext('2d'); if (camKind === 'selfie') { x.translate(c.width, 0); x.scale(-1, 1); } x.drawImage(v, 0, 0, c.width, c.height);
-    var data = c.toDataURL('image/jpeg', 0.85), kind = camKind;
+    var kind = camKind, r = kind === 'selfie' ? { x: 0, y: 0, w: w, h: h } : boxRect(v);
+    var max = kind === 'selfie' ? 900 : 1600, k = Math.min(1, max / Math.max(r.w, r.h));
+    if (kind !== 'selfie' && Math.max(r.w, r.h) * k < 1000) k = Math.max(k, 1000 / Math.max(r.w, r.h)); // keep the card big enough to read
+    var c = document.createElement('canvas'); c.width = Math.round(r.w * k); c.height = Math.round(r.h * k);
+    var x = c.getContext('2d'); if (kind === 'selfie') { x.translate(c.width, 0); x.scale(-1, 1); } x.drawImage(v, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+    var data = c.toDataURL('image/jpeg', 0.88);
     if (kind === 'selfie') { CHECK.face_found = faceOk; CHECK.one_face = oneFace; CHECK.blink_seen = blinkSeen; }
-    stopCam();
-    SHOT[kind] = data; $('im-' + kind).src = data; $('sh-' + kind).classList.add('done');
+    if (history.state && history.state.rcam) history.back(); else stopCam();
+    SHOT[kind] = data; $('im-' + kind).src = data; $('sh-' + kind).classList.add('done'); savePhotos(); saveDraft();
     if (kind === 'selfie') { $('tx-selfie').textContent = blinkSeen ? '✓ Live face with blink checked.' : 'Photo taken.'; return; }
     readCard(kind, c);
   });
@@ -137,11 +209,20 @@
   }
   function readCard(kind, canvas) {
     var tx = $('tx-' + kind); tx.textContent = 'Reading your card…';
-    ocrLib().then(function (Tz) { return Tz.recognize(canvas, 'eng'); }).then(function (r) {
+    // grayscale + stronger contrast so small print on the card reads better
+    var g = document.createElement('canvas'); g.width = canvas.width; g.height = canvas.height;
+    var gx = g.getContext('2d'); gx.drawImage(canvas, 0, 0);
+    try {
+      var im = gx.getImageData(0, 0, g.width, g.height), px = im.data;
+      for (var i = 0; i < px.length; i += 4) { var l = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; l = Math.max(0, Math.min(255, (l - 128) * 1.6 + 128)); px[i] = px[i + 1] = px[i + 2] = l; }
+      gx.putImageData(im, 0, 0);
+    } catch (_e) { g = canvas; }
+    ocrLib().then(function (Tz) { return Tz.recognize(g, 'eng'); }).then(function (r) {
       var text = (r && r.data && r.data.text) || '', nm = $('full_name').value.trim(), sc = nameScore(text, nm);
       if (kind === 'id') { CHECK.id_name_match = sc; CHECK.id_birthdate_found = birthFound(text, $('birthdate').value); CHECK.id_text_sample = text.replace(/\s+/g, ' ').slice(0, 200); }
       else CHECK.license_name_match = sc;
       tx.textContent = sc >= 60 ? '✓ We can read your name on it.' : 'We couldn’t read your name clearly. Retake it in better light, or keep it if it’s sharp.';
+      saveDraft();
     }).catch(function () { tx.textContent = 'Photo taken. (Couldn’t read the text on this phone. The owner will check it.)'; });
   }
 
@@ -164,7 +245,7 @@
       id_photo: SHOT.id, license_photo: SHOT.license, selfie: SHOT.selfie, checks: CHECK, agree: true
     }).then(function (r) {
       b.disabled = false; b.textContent = 'SUBMIT APPLICATION';
-      if (r.ok) { $('ref').textContent = r.ref; step(5); return; }
+      if (r.ok) { $('ref').textContent = r.ref; step(5); clearDraft(); return; }
       if (r.fields) {
         var f = r.fields;
         if (f.phone || f.full_name || f.birthdate || f.email || f.address) step(2); else if (f.id_type || f.id_photo || f.license_photo || f.selfie) step(3);
@@ -174,4 +255,6 @@
       msg('m4', r.error || 'We couldn’t send your application. Please try again.', 'bad');
     }).catch(function () { b.disabled = false; b.textContent = 'SUBMIT APPLICATION'; msg('m4', 'No connection. Your details are still here — try again.', 'bad'); });
   });
+  try { history.replaceState({ rstep: 2 }, '', location.pathname + location.search); } catch (_e) {}
+  restoreDraft();
 })();
