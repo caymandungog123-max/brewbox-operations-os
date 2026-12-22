@@ -7,6 +7,23 @@ const CONSENT_VERSION = "2026-12-22";
 const TERMS_VERSION = "2026-12-22-independent-rider";
 const NAME_RE = /^[A-Za-zÑñÀ-ÿ][A-Za-zÑñÀ-ÿ .'-]{2,79}$/;
 
+// The application that still stops this person applying again: one waiting for review, or an approved one whose
+// rider account still exists. If the owner deleted the rider in the back office, the old approval no longer counts:
+// it is marked withdrawn and they can apply again. (Blocked people are stopped by the block list, until the owner unblocks.)
+async function openApplication(db: any, phone: string, email?: string | null) {
+  let q = db.from("rider_applications").select("id, ref, status, rider_user_id").in("status", ["pending", "approved"]).order("created_at", { ascending: false }).limit(5);
+  q = email ? q.or(`phone.eq.${phone},email.eq.${email}`) : q.eq("phone", phone);
+  const { data } = await q;
+  for (const r of data || []) {
+    if (r.status === "pending") return { ref: r.ref, status: "pending" };
+    const { data: acct } = r.rider_user_id ? await db.from("admins").select("active, blocked_at").eq("user_id", r.rider_user_id).maybeSingle() : { data: null };
+    if (acct) return { ref: r.ref, status: acct.active === false ? "switched_off" : "approved" };
+    await db.from("rider_applications").update({ status: "withdrawn", review_note: "Rider account removed " + new Date().toISOString().slice(0, 10) + ", can apply again" }).eq("id", r.id).eq("status", "approved");
+  }
+  return null;
+}
+const OFF_MSG = "Your rider account is switched off. Please call the store at 0926 288 6064 to turn it back on.";
+
 function jpeg(data: unknown, label: string) {
   const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(data || ""));
   if (!m) return { error: `Please take the ${label} photo again.` };
@@ -30,8 +47,8 @@ Deno.serve(async (req) => {
       const phone = normPhone(clean(b.phone, 20));
       if (!/^09\d{9}$/.test(phone)) return json(req, { error: "Enter your mobile number, e.g. 0917 123 4567." }, 422);
       if (await isBlocked(db, { phone })) return json(req, { error: "We can’t accept an application from this number." }, 403);
-      const { data: open } = await db.from("rider_applications").select("ref, status").eq("phone", phone).in("status", ["pending", "approved"]).maybeSingle();
-      if (open) return json(req, { error: open.status === "approved" ? "This number is already an approved rider. Sign in on the rider app." : `You already applied (${open.ref}). We’ll text you when it’s reviewed.`, ref: open.ref }, 409);
+      const open = await openApplication(db, phone);
+      if (open) return json(req, { error: open.status === "approved" ? "This number is already an approved rider. Sign in on the rider app." : open.status === "switched_off" ? OFF_MSG : `You already applied (${open.ref}). We’ll text you when it’s reviewed.`, ref: open.ref }, 409);
       const r = await sendCode(db, phone, "apply", ip);
       return r.ok ? json(req, { ok: true }) : json(req, { error: r.error }, r.status);
     }
@@ -48,8 +65,8 @@ Deno.serve(async (req) => {
       if (!EMAIL_RE.test(email)) return json(req, { error: "Enter a valid email address." }, 422);
       if (!/^09\d{9}$/.test(phone)) return json(req, { error: "Enter your mobile number, e.g. 0917 123 4567." }, 422);
       if (await isBlocked(db, { phone })) return json(req, { error: "We can’t accept an application from this number." }, 403);
-      const { data: open } = await db.from("rider_applications").select("ref, status").or(`phone.eq.${phone},email.eq.${email}`).in("status", ["pending", "approved"]).limit(1).maybeSingle();
-      if (open) return json(req, { error: open.status === "approved" ? "You’re already an approved rider. Sign in on the rider app." : `You already applied (${open.ref}). We’ll contact you when it’s reviewed.`, ref: open.ref }, 409);
+      const open = await openApplication(db, phone, email);
+      if (open) return json(req, { error: open.status === "approved" ? "You’re already an approved rider. Sign in on the rider app." : open.status === "switched_off" ? OFF_MSG : `You already applied (${open.ref}). We’ll contact you when it’s reviewed.`, ref: open.ref }, 409);
       const r = await sendLink(db, { email, phone, purpose: "apply", ip, site: siteFor(req), page: "rider-apply.html" });
       return "wait" in r && r.wait ? json(req, { ok: true, wait: r.wait }) : json(req, { error: (r as any).error }, (r as any).status || 500);
     }
@@ -95,8 +112,8 @@ Deno.serve(async (req) => {
       if (idp.error) errs.id_photo = idp.error; if (lic.error) errs.license_photo = lic.error; if (sel.error) errs.selfie = sel.error;
       if (Object.keys(errs).length) return json(req, { error: "Please check the highlighted parts.", fields: errs }, 422);
       if (await isBlocked(db, { phone, plate: plate_no, name: full_name, birthdate })) return json(req, { error: "We can’t accept this application." }, 403);
-      const { data: open } = await db.from("rider_applications").select("ref").eq("phone", phone).in("status", ["pending", "approved"]).maybeSingle();
-      if (open) return json(req, { error: `You already applied (${open.ref}).`, ref: open.ref }, 409);
+      const open = await openApplication(db, phone);
+      if (open) return json(req, { error: open.status === "approved" ? "This number is already an approved rider. Sign in on the rider app." : open.status === "switched_off" ? OFF_MSG : `You already applied (${open.ref}). We’ll text you when it’s reviewed.`, ref: open.ref }, 409);
       const { count: perIp } = await db.from("rider_applications").select("id", { count: "exact", head: true }).eq("ip", ip).gte("created_at", new Date(Date.now() - 86400000).toISOString());
       if ((perIp || 0) >= 5) return json(req, { error: "Too many applications from this connection today." }, 429);
 

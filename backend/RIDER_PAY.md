@@ -47,3 +47,8 @@
 ## Go live (owner's yes)
 1. Apply the migration `20261222d_rider_easy_signin.sql` **first**: the new `rider-api` reads its columns.
 2. Merge, then deploy `rider-api`, `rider-login`, `rider-admin` and `rider-apply` (same `riderkit.ts`).
+
+# Applying again (Dec 22 2026)
+- A rider the owner **deleted** in Team can apply again from the apply link. Their old approved application stays as history, marked `withdrawn`.
+- Still stopped: an application waiting for review ("You already applied"), an active rider ("sign in"), a **switched-off** rider ("call the store to turn it back on"), and anyone on the **block list** until the owner taps UNBLOCK in Rider applications.
+- Test: `test/run_rider_reapply_fn.sh`. Go live: deploy `rider-apply` only (no database change).
