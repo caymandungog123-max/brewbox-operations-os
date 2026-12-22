@@ -79,6 +79,7 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
       <p id="login-err" class="err" hidden role="alert"></p>
       <button class="btn b-main" id="login-btn" type="submit">SIGN IN</button>
     </form></details>
+    <button class="btn b-soft rd-install" type="button" hidden>📲 INSTALL THE TBB RIDER APP</button>
     <p style="font-size:14px;color:#4A3B2C">Not a rider yet? <a href="rider-apply.html" style="font-weight:800">Apply to ride with us →</a></p>
   </div>
 </main>
@@ -135,5 +136,69 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/rider.js?v=202612220110"></script>
+<div id="rd-bar" hidden role="region" aria-label="Install the rider app" style="position:fixed;left:0;right:0;bottom:0;z-index:1000;background:#F5EEDF;border-top:1px solid #CDBF9F;box-shadow:0 -6px 24px rgba(24,45,9,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom))">
+  <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <img src="assets/img/rider-icon-192.png?v=1" alt="" width="44" height="44" style="border-radius:12px;flex:none">
+    <div style="flex:1;min-width:170px"><strong style="display:block;color:#182D09">Get the TBB Rider app</strong><span id="rd-bar-msg" style="font-size:13px;color:#4A3B2C">Install it on your phone. It opens straight to your deliveries.</span></div>
+    <button class="btn b-go" id="rd-bar-go" type="button" style="min-height:46px">INSTALL</button>
+    <button class="btn b-soft" id="rd-bar-x" type="button" aria-label="Hide for now" style="min-height:46px;padding:0 14px">NOT NOW</button>
+  </div>
+  <div id="rd-bar-steps" hidden style="max-width:720px;margin:10px auto 0;font-size:13.5px;color:#4A3B2C;display:flex;flex-direction:column;gap:8px">
+    <p id="rd-bar-how"></p>
+    <button class="btn b-line" id="rd-bar-copy" type="button" hidden style="min-height:42px;align-self:flex-start">COPY THE APP LINK</button>
+  </div>
+</div>
+<script>
+/* TBB Rider app: install offer. The app lives at its own address (RD_HOST): on the customer address Android counts the
+   rider page as part of The Brew Box Coffee app, so INSTALL sends riders there first. Inside Messenger, Facebook or
+   other in-app browsers there is no install, so INSTALL opens Chrome (Android) or shows how to open Safari (iPhone). */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var RD_HOST = 'tbb-rider.onrender.com', RD_URL = 'https://' + RD_HOST + '/rider.html';
+  var onRd = location.hostname === RD_HOST;
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  try { if (/[?&]source=app/.test(location.search)) sessionStorage.setItem('tbb-rd-app', '1'); } catch (e) {}
+  var inApp = standalone && onRd; try { if (standalone && sessionStorage.getItem('tbb-rd-app') === '1') inApp = true; } catch (e) {}
+  var ua = navigator.userAgent || '', android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var inWeb = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\/|MicroMessenger|TikTok|musical_ly|Twitter|Snapchat|; wv\)/i.test(ua);
+  var ask = null, btns = document.querySelectorAll('.rd-install');
+  var CHROME = 'intent://' + RD_HOST + '/rider.html?install=1#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(RD_URL + '?install=1') + ';end';
+  var STEPS = android ? 'In Chrome tap ⋮ (top right) › <b>Install app</b> (or <b>Add to home screen</b> › <b>Install</b>).'
+    : ios ? 'In Safari tap <b>Share</b> (the square with an arrow) › <b>Add to Home Screen</b> › <b>Add</b>.'
+    : 'In Chrome or Edge click the install icon at the right of the address bar.';
+  var WEB = android ? 'This page is open inside Messenger (or another app), where apps can’t be installed. Tap <b>⋮</b> or <b>•••</b> at the top right › <b>Open in Chrome</b> (or <b>Open in browser</b>), then tap INSTALL there.'
+    : 'This page is open inside Messenger (or another app), where apps can’t be installed. Tap <b>•••</b> at the top right › <b>Open in Safari</b> (or <b>Open in browser</b>). Then tap <b>Share</b> › <b>Add to Home Screen</b> › <b>Add</b>.';
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && onRd) window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {}); });
+
+  function pad() { requestAnimationFrame(function () { document.body.style.paddingBottom = $('rd-bar').offsetHeight + 'px'; }); }
+  function steps(html, copy) { $('rd-bar').hidden = false; $('rd-bar-how').innerHTML = html; $('rd-bar-copy').hidden = !copy; $('rd-bar-steps').hidden = false; pad(); }
+  function install() {
+    if (inWeb) { if (android) { try { location.href = CHROME; } catch (e) {} } steps(WEB, true); return; }
+    if (!onRd) { location.href = (standalone && android) ? CHROME : RD_URL + '?install=1'; return; }
+    if (ask) { var e = ask; ask = null; e.prompt(); e.userChoice.then(function (c) { if (c && c.outcome === 'accepted') hideBar(); }); return; }
+    steps(STEPS, false);
+  }
+  function hideBar() { $('rd-bar').hidden = true; document.body.style.paddingBottom = ''; }
+  function showBar() {
+    if (inApp) return;
+    try { if (sessionStorage.getItem('tbb-rd-bar-off') === '1' && !/[?&]install=1/.test(location.search)) return; } catch (e) {}
+    if (inWeb) $('rd-bar-msg').textContent = 'Open this link in Chrome or Safari to install it as its own app.';
+    $('rd-bar').hidden = false; pad();
+  }
+  $('rd-bar-go').addEventListener('click', install);
+  $('rd-bar-x').addEventListener('click', function () { try { sessionStorage.setItem('tbb-rd-bar-off', '1'); } catch (e) {} hideBar(); });
+  $('rd-bar-copy').addEventListener('click', function () {
+    var b = this, done = function () { b.textContent = 'LINK COPIED ✓'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(RD_URL).then(done, function () { prompt('Copy this link:', RD_URL); });
+    else prompt('Copy this link:', RD_URL);
+  });
+  Array.prototype.forEach.call(btns, function (b) { if (!inApp) b.hidden = false; b.addEventListener('click', install); });
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ask = e; });
+  window.addEventListener('appinstalled', function () { ask = null; hideBar(); Array.prototype.forEach.call(btns, function (b) { b.hidden = true; }); });
+  showBar();
+  if (onRd && !inWeb && /[?&]install=1/.test(location.search)) setTimeout(function () { if (!ask && !inApp) steps(STEPS, false); }, 2500);
+})();
+</script>
 </body>
 </html>
