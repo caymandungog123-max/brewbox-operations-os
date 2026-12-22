@@ -192,6 +192,7 @@
     if (showMap || riderOn) needLibs().then(function () {
       if (showMap && !map) { map = TBBMap.create($('dlv-map')); $('dlv-recenter').onclick = function () { map.recenter(); }; if (d.store) map.setStore(d.store.lat, d.store.lng); if (myLoc) map.setDest(myLoc.lat, myLoc.lng, myLoc.acc, 'Your location'); }
       if (map) map.invalidate();
+      if (map && window.TBBRidersNear) { if (riderOn || d.ended) TBBRidersNear.detach(map.map); else TBBRidersNear.attach(map.map); } // before a rider accepts: show on-duty riders, anonymous
       if (d.rider_loc && (!rLoc || new Date(d.rider_loc.at) > new Date(rLoc.at))) rLoc = { lat: d.rider_loc.lat, lng: d.rider_loc.lng, at: d.rider_loc.at };
       if (!d.out_at) rLoc = null;
       if (rLoc) drawRider(); else if (map) { map.setRider(null); $('dlv-seen').hidden = true; }

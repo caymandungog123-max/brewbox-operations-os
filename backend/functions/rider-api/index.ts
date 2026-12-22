@@ -1,5 +1,5 @@
 import { admin, json, cors } from "./shared.ts";
-import { pushOrder, vapidKeys } from "./notify.ts";
+import { pushOrder, pushRider, vapidKeys } from "./notify.ts";
 import { googleEstimate } from "./eta.ts";
 
 // Rider portal API. Every call needs a signed-in, active rider, and every order action checks the order is assigned to that rider.
@@ -216,6 +216,13 @@ Deno.serve(async (req) => {
       if (!got?.length) return json(req, { error: "Another rider already took this delivery." }, 409);
       await db.from("delivery_events").update({ actor: "rider", actor_id: me.user_id, kind: "accepted" }).eq("order_id", got[0].id).eq("rider_id", me.user_id).eq("kind", "assigned").is("actor_id", null);
       // @ts-ignore EdgeRuntime is provided by Supabase
+      // privacy: every other rider loses this job at once (the alert stops ringing and is removed from their phone)
+      const cancelOthers = async () => {
+        const { data: rs } = await db.from("admins").select("user_id").eq("role", "rider").eq("active", true).neq("user_id", me.user_id);
+        await Promise.allSettled((rs || []).map((r: any) => pushRider(db, r.user_id, { title: "✓ " + got[0].ref + " was taken", body: "Another rider took this delivery.", url: "/rider.html", tag: "job-" + got[0].ref, cancel: true } as any)));
+      };
+      // @ts-ignore EdgeRuntime is provided by Supabase
+      EdgeRuntime.waitUntil(cancelOthers().catch((e) => console.error(e)));
       EdgeRuntime.waitUntil(pushOrder(db, got[0].id, { title: "🛵 Your rider is assigned", body: `${first(me.name)} will bring ${got[0].ref} once it’s packed.`, url: custUrl(got[0]), tag: "rider-" + got[0].ref }).catch((e) => console.error(e)));
       return json(req, { ok: true });
     }

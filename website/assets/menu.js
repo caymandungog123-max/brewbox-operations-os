@@ -468,6 +468,7 @@
         L.marker([S.store_lat, S.store_lng], { interactive: false, icon: L.divIcon({ className: 'tbbm', html: '<div class="tbb-store-mk" title="The Brew Box"></div>', iconSize: [34, 34], iconAnchor: [17, 17] }) }).addTo(pinMap);
         pinMap.on('click', function (e) { stopGps(); setPin(e.latlng.lat, e.latlng.lng, null, true); pinStatus('📍 Pin set by you. Zoom in to check it sits on your gate or door.'); });
         pinMap.setView(pin ? [pin.lat, pin.lng] : [S.store_lat, S.store_lng], pin ? 18 : 15);
+        if (window.TBBRidersNear) TBBRidersNear.attach(pinMap); // on-duty riders, anonymous
         if (pin) setPin(pin.lat, pin.lng, pin.acc, pinMoved);
       }
       setTimeout(function () { pinMap.invalidateSize(); }, 60);

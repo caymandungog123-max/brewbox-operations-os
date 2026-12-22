@@ -322,6 +322,8 @@
       ping(o, 'chat');
     }).catch(function () { btn.disabled = false; toast('No connection — message not sent.', true); });
   }
+  // another rider took a delivery from the open pool: drop it from this screen right away
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.jobTaken) { pool = pool.filter(function (p) { return 'job-' + p.ref !== e.data.jobTaken; }); try { load(true); } catch (x) {} } });
   function act(o, a, btn) {
     if (a === 'locate') {
       btn.disabled = true; btn.textContent = 'LOCATING…';
