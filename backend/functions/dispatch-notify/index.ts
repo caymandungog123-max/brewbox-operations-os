@@ -1,5 +1,5 @@
 import { admin, json, cors } from "./shared.ts";
-import { pushRider } from "./notify.ts";
+import { pushOrder, pushRider } from "./notify.ts";
 
 // Called by the database (pg_net) right after a delivery is auto-dispatched or lands in the open pool.
 // Safe to call by anyone: it only sends alerts that haven't been sent yet, about a real assignment, to the right phones.
@@ -11,8 +11,16 @@ Deno.serve(async (req) => {
     const id = String(b.order_id || "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) return json(req, { error: "bad id" }, 400);
     const db = admin();
-    const { data: o } = await db.from("orders").select("id, ref, status, order_type, rider_id, rider_notified_at, pool_notified_at, payment_status, total, delivery_landmark, delivery_address, customer_name, access_token, delivered_at, archived_at").eq("id", id).maybeSingle();
+    const { data: o } = await db.from("orders").select("id, ref, status, order_type, rider_id, offline_rider_id, offline_rider_name, rider_notified_at, pool_notified_at, payment_status, total, delivery_landmark, delivery_address, customer_name, access_token, delivered_at, archived_at").eq("id", id).maybeSingle();
     if (!o || o.order_type !== "delivery" || !ACTIVE.includes(o.status) || o.delivered_at || o.archived_at) return json(req, { ok: true, skipped: true });
+    // the store gave it to an offline rider (no app): stop every app rider's alert and tell the customer who is coming
+    if (b.offline) {
+      if (!o.offline_rider_id) return json(req, { ok: true, skipped: true });
+      const { data: rs } = await db.from("admins").select("user_id").eq("role", "rider").eq("active", true);
+      await Promise.allSettled((rs || []).map((r: any) => pushRider(db, r.user_id, { title: "✓ " + o.ref + " was taken", body: "The store gave this delivery to another rider.", url: "/rider.html", tag: "job-" + o.ref, cancel: true } as any)));
+      await pushOrder(db, o.id, { title: "🛵 " + (o.offline_rider_name || "Your rider") + " is your rider", body: `${o.offline_rider_name || "Our rider"} will bring ${o.ref} once it’s packed.`, url: `/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}`, tag: "rider-" + o.ref }).catch(() => 0);
+      return json(req, { ok: true, cancelled: (rs || []).length });
+    }
     const where = String(o.delivery_landmark || o.delivery_address || "").slice(0, 60);
     const collect = o.payment_status === "paid" ? "Paid online" : `Collect ₱${o.total}`;
 
@@ -24,7 +32,7 @@ Deno.serve(async (req) => {
       return json(req, { ok: true, notified: "rider" });
     }
 
-    if (!["paid", "pay_at_counter"].includes(o.payment_status)) return json(req, { ok: true, skipped: true });
+    if (o.offline_rider_id || !["paid", "pay_at_counter"].includes(o.payment_status)) return json(req, { ok: true, skipped: true });
     const { data: claimed } = await db.from("orders").update({ pool_notified_at: new Date().toISOString() }).eq("id", o.id).is("rider_id", null).is("pool_notified_at", null).select("id");
     if (!claimed?.length) return json(req, { ok: true, already: true });
     const { data: riders } = await db.from("admins").select("user_id, on_duty").eq("role", "rider").eq("active", true);

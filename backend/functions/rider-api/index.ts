@@ -199,7 +199,7 @@ Deno.serve(async (req) => {
       });
       // open pool: deliveries nobody has taken yet (no customer phone or GPS until a rider accepts)
       const { data: pool } = await db.from("orders").select("ref, status, created_at, delivery_address, delivery_landmark, items, total, delivery_fee, payment_status")
-        .eq("order_type", "delivery").is("rider_id", null).is("archived_at", null).is("delivered_at", null).in("status", ACTIVE).in("payment_status", ["paid", "pay_at_counter"]).order("created_at").limit(20);
+        .eq("order_type", "delivery").is("rider_id", null).is("offline_rider_id", null).is("archived_at", null).is("delivered_at", null).in("status", ACTIVE).in("payment_status", ["paid", "pay_at_counter"]).order("created_at").limit(20);
       const { data: st } = await db.from("store_settings").select("delivery, store_lat, store_lng, auto_dispatch").limit(1).maybeSingle();
       const { data: duty } = await db.from("admins").select("on_duty").eq("user_id", me.user_id).single();
       return json(req, { orders: out, on_duty: !!duty?.on_duty, store: { delivery: !!st?.delivery && st?.store_lat != null, lat: st?.store_lat ?? null, lng: st?.store_lng ?? null, auto: st?.auto_dispatch !== false, phone: STORE_PHONE },
@@ -211,7 +211,7 @@ Deno.serve(async (req) => {
       const { data: n } = await db.from("orders").select("id").eq("rider_id", me.user_id).eq("order_type", "delivery").in("status", ACTIVE).is("delivered_at", null);
       if ((n || []).length >= 3) return json(req, { error: "You already have 3 deliveries. Finish one first." }, 409);
       const { data: got, error } = await db.from("orders").update({ rider_id: me.user_id, rider_notified_at: new Date().toISOString() })
-        .eq("ref", clean(b.ref, 40)).eq("order_type", "delivery").is("rider_id", null).is("archived_at", null).is("delivered_at", null).in("status", ACTIVE).in("payment_status", ["paid", "pay_at_counter"]).select("id, ref, access_token");
+        .eq("ref", clean(b.ref, 40)).eq("order_type", "delivery").is("rider_id", null).is("offline_rider_id", null).is("archived_at", null).is("delivered_at", null).in("status", ACTIVE).in("payment_status", ["paid", "pay_at_counter"]).select("id, ref, access_token");
       if (error) throw error;
       if (!got?.length) return json(req, { error: "Another rider already took this delivery." }, 409);
       await db.from("delivery_events").update({ actor: "rider", actor_id: me.user_id, kind: "accepted" }).eq("order_id", got[0].id).eq("rider_id", me.user_id).eq("kind", "assigned").is("actor_id", null);

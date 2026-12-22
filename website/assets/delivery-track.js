@@ -116,9 +116,31 @@
     var d = myLoc ? TBBMap.metres(rLoc.lat, rLoc.lng, myLoc.lat, myLoc.lng) : o.delivery.distance_m;
     headline(d);
   }
+  /* a rider without the app: the store updates the trip, the customer sees the rider's first name and an estimate */
+  var off = null, offAt = 0;
+  function offCheck() {
+    if (!o || !o.delivery || o.delivery.rider || o.delivery.ended || Date.now() - offAt < 15000) return;
+    offAt = Date.now();
+    fetch(T.SUPABASE_URL + '/rest/v1/rpc/offline_rider_status', { method: 'POST', headers: { apikey: T.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_ref: ref, p_token: token }) })
+      .then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) { off = (rows && rows[0]) || null; try { headline(o.delivery.distance_m); } catch (e) {} }).catch(function () {});
+  }
+  setInterval(function () { if (off && off.out_at && !off.delivered_at) try { headline(o.delivery.distance_m); } catch (e) {} }, 30000);
+  function offLine(t, s) {
+    if (!off || o.delivery.rider) return false;
+    if (off.out_at) {
+      var left = Math.round((new Date(off.eta_at) - Date.now()) / 60000), total = Math.max(1, (new Date(off.eta_at) - new Date(off.out_at)) / 60000), pct = Math.max(5, Math.min(100, 100 - left / total * 100));
+      t.textContent = off.name + ' is on the way';
+      s.innerHTML = (left > 1 ? 'Arriving in about ' + left + ' min' : 'Arriving any minute now') + ' <span style="opacity:.7">(estimate)</span><span style="display:block;height:6px;border-radius:9px;background:rgba(245,238,223,.25);margin-top:6px;overflow:hidden"><span style="display:block;height:100%;width:' + pct + '%;background:#E0A63C;border-radius:9px"></span></span>';
+      return true;
+    }
+    t.textContent = off.name + ' is your rider'; s.textContent = o.status === 'ready' ? 'Picking up your order now.' : 'Will pick up your order when it’s ready.';
+    return true;
+  }
   function headline(dist) {
     var d = o.delivery, r = d.rider || {}, t = $('dlv-title'), s = $('dlv-sub');
+    offCheck();
     if (o.status === 'cancelled') { t.textContent = 'Delivery cancelled'; s.textContent = ''; return; }
+    if (!d.delivered_at && offLine(t, s)) return;
     if (d.delivered_at) { t.textContent = 'Delivered ✓'; s.textContent = 'At ' + new Date(d.delivered_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '. Enjoy!'; return; }
     if (d.arrived_at) { t.textContent = (r.name || 'Your rider') + ' is here'; s.textContent = 'Your rider has arrived at your location.'; return; }
     if (d.out_at) { t.textContent = (dist != null && dist <= 300 ? 'Arriving soon' : 'On the way') + (dist != null ? ' · ' + TBBMap.fmtDist(dist) + ' away' : ''); s.textContent = (r.name || 'Your rider') + (r.vehicle ? ' · ' + r.vehicle : '') + (dist == null ? ' · share your location to see the distance' : ''); return; }
@@ -192,7 +214,7 @@
     if (showMap || riderOn) needLibs().then(function () {
       if (showMap && !map) { map = TBBMap.create($('dlv-map')); $('dlv-recenter').onclick = function () { map.recenter(); }; if (d.store) map.setStore(d.store.lat, d.store.lng); if (myLoc) map.setDest(myLoc.lat, myLoc.lng, myLoc.acc, 'Your location'); }
       if (map) map.invalidate();
-      if (map && window.TBBRidersNear) { if (riderOn || d.ended) TBBRidersNear.detach(map.map); else TBBRidersNear.attach(map.map); } // before a rider accepts: show on-duty riders, anonymous
+      if (map && window.TBBRidersNear) { if (riderOn || d.ended || off) TBBRidersNear.detach(map.map); else TBBRidersNear.attach(map.map); } // before a rider accepts: show on-duty riders, anonymous
       if (d.rider_loc && (!rLoc || new Date(d.rider_loc.at) > new Date(rLoc.at))) rLoc = { lat: d.rider_loc.lat, lng: d.rider_loc.lng, at: d.rider_loc.at };
       if (!d.out_at) rLoc = null;
       if (rLoc) drawRider(); else if (map) { map.setRider(null); $('dlv-seen').hidden = true; }

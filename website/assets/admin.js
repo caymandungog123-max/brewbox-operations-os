@@ -2035,12 +2035,13 @@
   });
 
   /* ---------- Deliveries: riders, assignment, live monitoring ---------- */
-  var riders = [], ridersAt = 0, tracks = {}, dMap = null, dMarks = {}, dWatching = false;
+  var riders = [], offRiders = [], ridersAt = 0, tracks = {}, dMap = null, dMarks = {}, dWatching = false;
   function ago(iso) { return window.TBBMap ? TBBMap.ago(iso) : ''; }
   function loadRiders(force) {
     if (!can('orders')) return Promise.resolve();
     if (!force && Date.now() - ridersAt < 30000) return Promise.resolve();
     ridersAt = Date.now();
+    sb.from('offline_riders').select('*').order('name').then(function (r) { if (!r.error) { offRiders = r.data || []; if (!$('t-delivery').hidden) dDraw(); } });
     return api('riders').then(function (d) { if (d && d.riders) { riders = d.riders; riderLines(); if (!$('t-delivery').hidden) dDraw(); } });
   }
   /* store ↔ rider calls: one private channel per rider; a rider calling the store rings this page wherever you are */
@@ -2067,13 +2068,14 @@
     if (o.delivered_at || o.status === 'completed') return 'Delivered';
     if (o.arrived_at) return 'Rider arrived';
     if (o.out_at) return 'On the way';
+    if (o.offline_rider_id) return 'No-app rider · ' + (o.status === 'ready' ? 'ready for pickup' : 'store preparing');
     if (o.rider_id) return o.status === 'ready' ? 'Assigned · ready for pickup' : 'Assigned · store preparing';
     return o.status === 'ready' ? 'Ready · needs a rider' : 'Needs a rider';
   }
   function dBox(o) {
     var t = tracks[o.id] || {}, open = ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && !o.delivered_at;
     var rs = riders.filter(function (r) { return r.active || r.id === o.rider_id; });
-    var sel = open && can('orders') && !o.out_at ? '<label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>Rider</strong><select data-assign aria-label="Assign rider"><option value="">— choose a rider —</option>' + rs.map(function (r) { return '<option value="' + r.id + '"' + (r.id === o.rider_id ? ' selected' : '') + '>' + esc(r.name) + (r.deliveries ? ' (' + r.deliveries + ' active)' : '') + '</option>'; }).join('') + '</select></label>' : '';
+    var sel = open && can('orders') && !o.out_at ? '<label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>Rider</strong><select data-assign aria-label="Assign rider"><option value="">— choose a rider —</option>' + '<optgroup label="🛵 App riders">' + rs.map(function (r) { return '<option value="' + r.id + '"' + (r.id === o.rider_id ? ' selected' : '') + '>' + esc(r.name) + (r.deliveries ? ' (' + r.deliveries + ' active)' : '') + '</option>'; }).join('') + '</optgroup>' + (offRiders.some(function (x) { return x.active || x.id === o.offline_rider_id; }) ? '<optgroup label="📵 No-app riders (store taps the updates)">' + offRiders.filter(function (x) { return x.active || x.id === o.offline_rider_id; }).map(function (x) { return '<option value="off:' + x.id + '"' + (x.id === o.offline_rider_id ? ' selected' : '') + '>' + esc(x.name) + ' · no app</option>'; }).join('') + '</optgroup>' : '') + '</select></label>' : '';
     var rn = riders.filter(function (r) { return r.id === o.rider_id; })[0];
     return '<div class="dbox"><div><strong>📍 ' + esc(o.delivery_address || '') + '</strong>' + (o.delivery_landmark ? '<br><span style="color:#4A3B2C">Landmark: ' + esc(o.delivery_landmark) + '</span>' : '') + (o.delivery_zone_flag ? '<br><span style="color:#A12B1F;font-weight:700">⚠ ' + esc(o.delivery_zone_flag) + ' — check the fee with the rider</span>' : '') + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pill">' + esc(dStage(o)).toUpperCase() + '</span>' + (o.delivery_fee ? '<span class="pill">FEE ' + T.peso(o.delivery_fee) + '</span>' : '') +
@@ -2081,12 +2083,68 @@
       (o.out_at && t.rider_at ? '<span style="color:#4A3B2C">Rider GPS ' + ago(t.rider_at) + '</span>' : '') +
       '<span style="color:#4A3B2C">Customer GPS: ' + ({ sharing: 'shared ✓', declined: 'declined', stopped: 'stopped', blocked: 'blocked on phone' }[t.cust_sharing] || 'not shared') + '</span></div>' + sel +
       (!riders.length && open ? '<span style="color:#8A2A14">No riders yet — add one in the Team tab.</span>' : '') +
-      (riders.length && open && !o.rider_id && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 ? '<span style="color:#8A5A00;font-weight:700">⚡ ' + (riders.some(function (r) { return r.on_duty; }) ? 'All On-duty riders are full — waiting in Open deliveries. Pick a rider above to assign now.' : 'No rider is On duty — riders were alerted to accept it. Pick one above to assign now.') + '</span>' : '') +
+      (riders.length && open && !o.rider_id && !o.offline_rider_id && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 ? '<span style="color:#8A5A00;font-weight:700">⚡ ' + (riders.some(function (r) { return r.on_duty; }) ? 'All On-duty riders are full — waiting in Open deliveries. Pick a rider above to assign now.' : 'No rider is On duty — riders were alerted to accept it. Pick one above to assign now.') + '</span>' : '') +
       (rn && o.rider_id && !o.rider_accepted_at && !o.delivered_at ? '<span style="color:#8A5A00;font-weight:700">🔔 Ringing ' + esc(String(rn.name).split(' ')[0]) + ' — waiting for them to ACCEPT (moves to the next rider after 3 min)</span>' : '') +
+      offBox(o, open) +
       (rn && rn.active ? '<span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn ghost" data-rcall="' + esc(rn.id) + '">📞 CALL ' + esc(String(rn.name).split(' ')[0]).toUpperCase() + '</button></span>' : '') + '</div>';
   }
+
+  /* ---------- no-app (offline) riders: the store taps ON THE WAY / DELIVERED for them ---------- */
+  function offBox(o, open) {
+    if (!o.offline_rider_id) return '';
+    var x = offRiders.filter(function (r) { return r.id === o.offline_rider_id; })[0] || {}, nm = o.offline_rider_name || x.name || 'Rider';
+    var h = '<div style="background:#FBF3E2;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px"><span><strong>📵 ' + esc(x.name || nm) + '</strong> · no app. The customer sees “' + esc(nm) + ' is your rider” and an estimated arrival. Other riders’ alerts were switched off.</span>';
+    if (open && can('orders')) {
+      if (!o.out_at) h += '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select data-off-eta data-oid="' + o.id + '" aria-label="Estimated trip time">' + [10, 15, 20, 25, 30, 45, 60].map(function (m) { return '<option value="' + m + '"' + (m === 15 ? ' selected' : '') + '>~' + m + ' min trip</option>'; }).join('') + '</select><button type="button" class="abtn primary" data-off-out="' + o.id + '">🛵 ON THE WAY</button></span>';
+      else h += '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pill wait">LEFT ' + new Date(o.out_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ~' + (o.offline_eta_min || 15) + ' MIN</span><button type="button" class="abtn primary" data-off-done="' + o.id + '">✓ DELIVERED</button></span>';
+    }
+    if (x.phone) h += '<a class="abtn ghost" style="align-self:flex-start;text-decoration:none" href="tel:' + esc(x.phone) + '">☎ CALL ' + esc(String(x.name || nm).split(' ')[0]).toUpperCase() + ' · ' + esc(x.phone) + '</a>';
+    return h + '</div>';
+  }
+  function offSave(o, upd, msg) {
+    sb.from('orders').update(upd).eq('id', o.id).select().single().then(function (r) {
+      if (r.error) { toast('Could not save: ' + r.error.message.replace(/^.*?: /, ''), true); return; }
+      orders = orders.map(function (y) { return y.id === o.id ? r.data : y; }); toast(msg); drawOrders(); if (!$('t-delivery').hidden) dDraw();
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-off-out],[data-off-done]'); if (!b) return;
+    var id = b.getAttribute('data-off-out') || b.getAttribute('data-off-done'), o = orders.filter(function (y) { return y.id === id; })[0]; if (!o) return;
+    if (b.hasAttribute('data-off-out')) {
+      if (o.status !== 'ready' && !confirm(o.ref + ' isn’t marked READY yet. Send it out anyway?')) return;
+      var es = b.parentNode.querySelector('[data-off-eta]'), m = es ? Number(es.value) : 15;
+      offSave(o, { out_at: new Date().toISOString(), offline_eta_min: m }, o.ref + ' is on the way · customer sees about ' + m + ' min.');
+    } else {
+      var upd = { status: 'completed', delivered_at: new Date().toISOString() };
+      if (o.payment_status !== 'paid') {
+        if (o.payment_status !== 'pay_at_counter') { toast(o.ref + ' isn’t paid yet. Settle the payment first.', true); return; }
+        if (!confirm('Did the rider collect ' + T.peso(o.total) + ' cash for ' + o.ref + '? Tap OK only if the cash is in hand.')) return;
+        Object.assign(upd, { payment_status: 'paid', paid_with: o.paid_with === 'qrph' ? 'qrph' : 'cash', paid_at: new Date().toISOString(), cod_collected: true });
+      }
+      offSave(o, upd, o.ref + ' delivered ✓');
+    }
+  });
+  function offList() {
+    var box = $('d-off'); if (!box) return;
+    if (!offRiders.length && !isOwner()) { box.innerHTML = ''; return; }
+    box.innerHTML = '<h3 style="font-size:17px;margin-top:6px">📵 No-app riders</h3><p style="font-size:13px;color:#6B5A45">Riders without the app. Pick them on a delivery; the store taps ON THE WAY and DELIVERED. Their pay is handled outside the app.</p>' +
+      offRiders.map(function (x) { return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #EFE6D3;font-size:14px"><span><strong>' + esc(x.name) + '</strong>' + (x.phone ? ' · ' + esc(x.phone) : '') + (x.active ? '' : ' <span class="pill bad">OFF</span>') + '</span>' + (isOwner() ? '<button type="button" class="abtn ghost" data-off-toggle="' + x.id + '">' + (x.active ? 'SWITCH OFF' : 'SWITCH ON') + '</button>' : '') + '</div>'; }).join('') +
+      (isOwner() ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #EFE6D3;padding-top:10px"><input id="off-name" maxlength="60" placeholder="Name, e.g. Kuya Loloc" style="flex:1;min-width:160px"><input id="off-phone" type="tel" inputmode="tel" placeholder="0917 123 4567 (optional)" style="flex:1;min-width:150px"><button type="button" class="abtn primary" id="off-add">+ ADD</button></div>' : '');
+    var add = $('off-add'); if (add) add.onclick = function () {
+      var nm = $('off-name').value.trim(), ph = $('off-phone').value.replace(/[\s-]/g, '').replace(/^\+63/, '0');
+      if (!nm) return toast('Type the rider’s name.', true);
+      if (ph && !/^09\d{9}$/.test(ph)) return toast('Type the mobile like 0917 123 4567, or leave it blank.', true);
+      sb.from('offline_riders').insert({ name: nm, phone: ph || null }).then(function (r) { if (r.error) return toast('Could not add: ' + r.error.message, true); toast(nm + ' added.'); loadRiders(true); });
+    };
+    box.querySelectorAll('[data-off-toggle]').forEach(function (b) { b.onclick = function () {
+      var x = offRiders.filter(function (y) { return y.id === b.dataset.offToggle; })[0];
+      sb.from('offline_riders').update({ active: !x.active }).eq('id', x.id).then(function (r) { if (r.error) return toast(r.error.message, true); loadRiders(true); });
+    }; });
+  }
   function assign(o, riderId) {
-    if (riderId === (o.rider_id || '')) return;
+    if (riderId === (o.rider_id || '') && !o.offline_rider_id) return;
+    if (riderId.indexOf('off:') === 0) { offSave(o, { offline_rider_id: riderId.slice(4) }, 'No-app rider set for ' + o.ref + '. Other riders’ alerts were switched off.'); return; }
+    if (!riderId && o.offline_rider_id) { offSave(o, { offline_rider_id: null }, 'Rider removed from ' + o.ref + '.'); return; }
     sb.from('orders').update({ rider_id: riderId || null }).eq('id', o.id).select().single().then(function (r) {
       if (r.error) { toast('Could not assign: ' + r.error.message.replace(/^.*?: /, ''), true); drawOrders(); return; }
       orders = orders.map(function (x) { return x.id === o.id ? r.data : x; });
@@ -2112,8 +2170,8 @@
     var ds = orders.filter(function (o) { return o.order_type === 'delivery' && !o.archived_at; });
     var act = ds.filter(function (o) { return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && !o.delivered_at && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1; });
     var today = ds.filter(function (o) { return o.created_at >= startOfToday(); });
-    $('dk-wait').textContent = act.filter(function (o) { return !o.rider_id; }).length;
-    $('dk-asg').textContent = act.filter(function (o) { return o.rider_id && !o.out_at; }).length;
+    $('dk-wait').textContent = act.filter(function (o) { return !o.rider_id && !o.offline_rider_id; }).length;
+    $('dk-asg').textContent = act.filter(function (o) { return (o.rider_id || o.offline_rider_id) && !o.out_at; }).length;
     $('dk-out').textContent = act.filter(function (o) { return o.out_at; }).length;
     $('dk-done').textContent = today.filter(function (o) { return o.status === 'completed'; }).length;
     var box = $('d-list');
@@ -2138,11 +2196,11 @@
         (r.active ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn" data-rcall="' + esc(r.id) + '">📞 CALL IN APP</button><a class="abtn ghost" href="tel:' + esc(r.phone) + '">☎ ' + esc(r.phone || '') + '</a></div>' : '') + '</div>';
     }).join('') : '<p style="color:#6B5A45">No riders yet. ' + (isOwner() ? 'Add one in the Team tab (role: Rider).' : 'Ask the owner to add riders.') + '</p>';
     $('d-riders').querySelectorAll('[data-rcall]').forEach(function (b) { b.onclick = function () { callRider(b.dataset.rcall); }; });
-    $('d-add-rider').hidden = !isOwner();
+    $('d-add-rider').hidden = !isOwner(); offList();
     var fin = today.filter(function (o) { return o.status === 'completed' || o.status === 'cancelled'; });
     $('d-done').innerHTML = fin.length ? fin.map(function (o) { var rn = riders.filter(function (r) { return r.id === o.rider_id; })[0]; return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #EFE6D3"><span>' + esc(o.ref) + ' · ' + esc(o.customer_name) + (rn ? ' · 🛵 ' + esc(rn.name) : '') + '</span><span>' + (o.status === 'cancelled' ? '<span class="pill bad">CANCELLED</span>' : '✓ ' + (o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) : '') + (o.out_at && o.delivered_at ? ' · ' + Math.max(1, Math.round((new Date(o.delivered_at) - new Date(o.out_at)) / 60000)) + ' min ride' : '')) + '</span></div>'; }).join('') : '—';
     dMapDraw();
-    var waiting = act.filter(function (o) { return !o.rider_id; }).length; $('d-badge').textContent = waiting; $('d-badge').hidden = !waiting;
+    var waiting = act.filter(function (o) { return !o.rider_id && !o.offline_rider_id; }).length; $('d-badge').textContent = waiting; $('d-badge').hidden = !waiting;
   }
   function dMapDraw() {
     if (!window.L || $('t-delivery').hidden) return;
