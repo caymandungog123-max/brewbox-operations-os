@@ -177,6 +177,7 @@
   function loadOrders() {
     var q = sb.from('orders').select('*').order('created_at', { ascending: false }).limit(200);
     if (filter === 'today') q = q.gte('created_at', startOfToday());
+    if (filter === 'completed') q = q.eq('status', 'completed');
     if (filter === 'day' && $('o-day').value) { var d0 = new Date($('o-day').value + 'T00:00:00'); q = q.gte('created_at', d0.toISOString()).lt('created_at', new Date(d0.getTime() + 864e5).toISOString()); }
     q.then(function (r) {
       if (r.error) { toast('Could not load orders: ' + r.error.message, true); return; }
@@ -205,16 +206,18 @@
       if (o.archived_at) return false;
       if (filter === 'today') return o.status !== 'completed' && o.status !== 'cancelled';
       if (filter === 'cancelled') return o.status === 'cancelled';
+      if (filter === 'completed') return o.status === 'completed';
       if (filter === 'active') return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && o.payment_status !== 'failed' && o.payment_status !== 'expired' && o.payment_status !== 'cancelled';
       if (filter === 'unpaid') return ['paid', 'refunded'].indexOf(o.payment_status) < 0 && o.status !== 'cancelled';
       return true;
     });
+    if (filter === 'completed') list.sort(function (a, b) { return String(b.delivered_at || b.updated_at || b.created_at || '').localeCompare(String(a.delivered_at || a.updated_at || a.created_at || '')); });
     if (filter === 'cancelled') list.sort(function (a, b) { return String(b.cancelled_at || b.updated_at || '').localeCompare(String(a.cancelled_at || a.updated_at || '')); });
     var arch = list.filter(archivable);
     $('o-archive-all').hidden = !((filter === 'unpaid' || filter === 'cancelled') && arch.length && can('orders'));
     $('o-archive-all').textContent = '🗄 ARCHIVE ALL ' + arch.length + (filter === 'unpaid' ? ' UNPAID' : ' CANCELLED');
     $('o-archive-all').onclick = function () { if (confirmBox('Archive ' + arch.length + ' order' + (arch.length > 1 ? 's' : '') + '? They leave this list but stay saved under Archived, in exports and in customer history.')) archive(arch, true); };
-    $('orders-hint').textContent = filter === 'unpaid' ? 'Orders not paid yet. Today’s open orders can’t be archived until they’re finished or cancelled.' : filter === 'archived' ? 'Archived orders are kept for records and customer insights. Unarchive to bring one back.' : filter === 'today' ? 'Open orders today. Completed and cancelled orders move off this list — find them under All, Cancelled orders, or pick a day.' : filter === 'cancelled' ? 'Cancelled orders, newest first, with who cancelled and why.' : '';
+    $('orders-hint').textContent = filter === 'unpaid' ? 'Orders not paid yet. Today’s open orders can’t be archived until they’re finished or cancelled.' : filter === 'archived' ? 'Archived orders are kept for records and customer insights. Unarchive to bring one back.' : filter === 'today' ? 'Open orders today. Completed and cancelled orders move off this list — find them under All, Cancelled orders, or pick a day.' : filter === 'cancelled' ? 'Cancelled orders, newest first, with who cancelled and why.' : filter === 'completed' ? 'Completed orders, newest first. Pick a day on the calendar to see an older day.' : '';
     var paid = orders.filter(function (o) { return isSale(o) && o.created_at >= startOfToday(); });
     $('k-today').textContent = orders.filter(function (o) { return o.created_at >= startOfToday() && !o.is_test; }).length;
     $('k-sales').textContent = T.peso(paid.reduce(function (t, o) { return t + o.total; }, 0));
@@ -933,6 +936,8 @@
     });
   }
   function drawLoy() {
+    // Points program settings: the Owner, or a team member the Owner gave "Points program" access (Team tab)
+    if ($('loy-form')) $('loy-form').hidden = !(isOwner() || (acct && acct.can_points_program));
     $('l-enabled').checked = loy.enabled;
     $('l-pesos').value = loy.points_per_peso > 0 ? Math.round(1 / loy.points_per_peso) : '';
     $('l-welcome').value = loy.welcome_points == null ? '' : loy.welcome_points;
@@ -1385,7 +1390,11 @@
   function loadTeam() {
     if (!isOwner() || !$('tm-list')) return;
     if (!raData) raLoad();
-    api('team_list').then(function (d) { if (d.error) { $('tm-list').innerHTML = '<p class="err">' + esc(d.error) + '</p>'; return; } team = d.team || []; drawTeam(); });
+    Promise.all([api('team_list'), sb.rpc('points_access_list')]).then(function (r) {
+      var d = r[0]; if (d.error) { $('tm-list').innerHTML = '<p class="err">' + esc(d.error) + '</p>'; return; }
+      var pa = {}; ((r[1] && r[1].data) || []).forEach(function (x) { pa[x.user_id] = x.can_points_program; });
+      team = (d.team || []).map(function (m) { m.can_points_program = !!pa[m.user_id]; return m; }); drawTeam();
+    });
   }
   function drawTeam() {
     $('tm-list').innerHTML = team.map(function (m) {
@@ -1395,7 +1404,8 @@
       var seen = m.last_sign_in_at ? 'Last sign-in ' + new Date(m.last_sign_in_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never signed in';
       return '<div class="tm" data-id="' + m.user_id + '">' +
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><strong style="font-size:16px">' + esc(m.name || m.email) + '</strong> <span style="color:#6B5A45;font-size:13px">' + esc(ROLE_NAME[m.role] || m.role) + '</span><div style="font-size:13px;color:#4A3B2C">' + esc(m.email) + ' · ' + seen + '</div></div>' + status + '</div>' +
-        '<div>' + chips + '</div>' +
+        '<div>' + chips + (m.can_points_program && !owner ? '<span class="chip">⭐ Points program settings</span>' : '') + '</div>' +
+        (owner || m.role === 'rider' ? '' : '<label class="area" style="max-width:560px"><input type="checkbox" data-pts="1"' + (m.can_points_program ? ' checked' : '') + '><span><strong>⭐ Points program settings</strong><small>Can change Points program, TBB card levels, family members per card and the website invite (Customers & points → SAVE PROGRAM). Off = they can’t see or change it.</small></span></label>') +
         (owner ? '' : '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn" data-act="edit" type="button">EDIT ACCESS</button><button class="abtn" data-act="reset" type="button">NEW TEMPORARY PASSWORD</button><button class="abtn ghost" data-act="toggle" type="button">' + (m.active === false ? 'SWITCH ON' : 'SWITCH OFF') + '</button><button class="abtn ghost" data-act="remove" type="button" style="color:#8A2A14">REMOVE</button></div>' +
           '<div class="tm-edit" hidden style="display:flex;flex-direction:column;gap:10px;background:#FBF8F2;border-radius:14px;padding:14px"><div class="grid2"><div class="field"><label>Name</label><input data-f="name" maxlength="60" value="' + esc(m.name || '') + '"></div><div class="field"><label>Role</label><select data-f="role">' + ['manager', 'cashier', 'marketing', 'purchaser', 'custom', 'rider'].map(function (r) { return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_NAME[r] + '</option>'; }).join('') + '</select></div></div><div class="grid2" data-f="riderbox"' + (m.role === 'rider' ? '' : ' hidden') + '><div class="field"><label>Mobile</label><input data-f="phone" type="tel" value="' + esc(m.phone || '') + '"></div><div class="field"><label>Vehicle</label><input data-f="vehicle" maxlength="60" value="' + esc(m.vehicle || '') + '"></div><div class="field"><label>Motorcycle model</label><input data-f="vehicle_model" maxlength="60" placeholder="e.g. Honda Click 125" value="' + esc(m.vehicle_model || '') + '"></div><div class="field"><label>Color</label><input data-f="vehicle_color" maxlength="30" placeholder="e.g. Matte black" value="' + esc(m.vehicle_color || '') + '"></div><div class="field"><label>Plate number</label><input data-f="plate_no" maxlength="15" placeholder="e.g. 123 ABC" value="' + esc(m.plate_no || '') + '"></div></div><div class="areas" data-f="areas"' + (m.role === 'rider' ? ' hidden' : '') + '></div><div style="display:flex;gap:8px"><button class="abtn primary" data-act="save" type="button">SAVE ACCESS</button><button class="abtn ghost" data-act="cancel" type="button">CANCEL</button></div></div>') +
         '</div>';
@@ -1408,6 +1418,16 @@
       box.addEventListener('change', function () { sel.value = roleFor(picked(box), sel.value); });
     });
   }
+  if ($('tm-list')) $('tm-list').addEventListener('change', function (e) {
+    var c = e.target.closest('input[data-pts]'); if (!c) return;
+    var row = c.closest('.tm'), id = row.dataset.id, m = team.filter(function (x) { return x.user_id === id; })[0], on = c.checked;
+    c.disabled = true;
+    sb.rpc('points_access_set', { p_user: id, p_on: on }).then(function (r) {
+      c.disabled = false;
+      if (r.error) { c.checked = !on; return toast(r.error.message, true); }
+      m.can_points_program = on; toast((m.name || m.email) + (on ? ' can now change the points program.' : ' can no longer see or change the points program.')); drawTeam();
+    });
+  });
   if ($('tm-list')) $('tm-list').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-act]'); if (!b) return;
     var row = b.closest('.tm'), id = row.dataset.id, m = team.filter(function (x) { return x.user_id === id; })[0], ed = row.querySelector('.tm-edit');
