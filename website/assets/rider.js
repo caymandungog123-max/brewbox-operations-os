@@ -212,7 +212,7 @@
       if (r.error) { if (!quiet) toast(r.error, true); return; }
       (r.orders || []).forEach(function (o) { var old = orders.filter(function (x) { return x.ref === o.ref; })[0] || {}; Object.assign(o, st[o.ref] || { to_store_at: old.to_store_at, picked_at: old.picked_at, has_photo: old.has_photo }); });
       r.orders = (r.orders || []).filter(function (o) { return !o.voided; }); // voided by the store: off the rider's list, no ringing
-      r.pool = (r.pool || []).filter(function (o) { return (rr[1].closed || []).indexOf(o.ref) < 0; });
+      r.pool = (r.pool || []).filter(function (o) { return (rr[1].closed || []).indexOf(o.ref) < 0 && !(Date.now() - gone[o.ref] < 8000); });
       if ((r.orders || []).some(function (o) { return !o.done; })) r.pool = []; // one delivery at a time: new ones show again after DELIVERED
       retryTaps();
       var before = orders.map(function (o) { return o.ref; }), poolBefore = pool.map(function (o) { return o.ref; });
@@ -476,8 +476,27 @@
       chans[o.ref] = ch;
     });
   }
+  /* instant sync: the server tells every rider the moment a delivery is taken or opens (order number only) */
+  var poolLive = false, gone = {}, poolChan = null;
+  function dropJob(ref) {
+    gone[ref] = Date.now(); // ignore a slower reply that still lists it
+    quietJobs(ref); if (!pool.some(function (p) { return p.ref === ref; })) return false;
+    pool = pool.filter(function (p) { return p.ref !== ref; }); drawPool(); draw(); return true;
+  }
+  function livePool() {
+    if (poolChan) return;
+    sb.auth.getSession().then(function (s) {
+      var tok = s.data.session && s.data.session.access_token; if (!tok || poolChan) return;
+      try { sb.realtime.setAuth(tok); } catch (e) {}
+      poolChan = sb.channel('riders-pool', { config: { private: true } })
+        .on('broadcast', { event: 'taken' }, function (m) { var ref = m.payload && m.payload.ref; if (!ref || mineNow === ref) return; if (dropJob(ref)) toast('✓ ' + ref + ' is taken. The next one will ring.'); })
+        .on('broadcast', { event: 'open' }, function (m) { if (m.payload) delete gone[m.payload.ref]; load(true); })
+        .subscribe(function (st) { poolLive = st === 'SUBSCRIBED'; if (poolLive) load(true); });
+    });
+    setInterval(function () { if (!poolLive && onDuty && !document.hidden) load(true); }, 4000); // backup while the live line is down
+  }
   function live() {
-    if (rt) return;
+    livePool(); if (rt) return;
     rt = sb.channel('rider-' + me.id)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_tracks', filter: 'rider_id=eq.' + me.id }, function (p) {
         var t = p.new || {}, o = orders.filter(function (x) { return x.track_key === t.track_key; })[0];
@@ -502,7 +521,7 @@
 
   /* ---------- open deliveries: unassigned orders any rider can accept ---------- */
   function ago(t) { var m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
-  var claiming = false;
+  var claiming = false, mineNow = null;
   function quietJobs(ref) { if (navigator.serviceWorker) navigator.serviceWorker.ready.then(function (g) { return g.getNotifications(); }).then(function (l) { l.forEach(function (n) { if (ref ? n.tag === 'job-' + ref : /^job-/.test(n.tag || '')) n.close(); }); }).catch(function () {}); }
   function drawPool() {
     var box = $('pool');
@@ -521,12 +540,12 @@
     });
     box.querySelectorAll('[data-claim]').forEach(function (b) {
       b.onclick = function () {
-        if (claiming) return; claiming = true; setTimeout(function () { claiming = false; }, 6000);
+        if (claiming) return; claiming = true; mineNow = b.dataset.claim; setTimeout(function () { claiming = false; }, 6000);
         b.disabled = true; b.textContent = '…';
         api('claim', { ref: b.dataset.claim }).then(function (r) {
-          claiming = false; if (r.error) { toast(r.error, true); load(true); return; }
+          claiming = false; if (r.error) { mineNow = null; if (/already took/i.test(r.error)) dropJob(b.dataset.claim); toast(r.error, true); load(true); return; }
           pool = []; quietJobs(); toast('It’s yours! ' + b.dataset.claim + ' — check the details below.'); open = b.dataset.claim; history.replaceState(null, '', '#' + open); load(true);
-        }).catch(function () { claiming = false; b.disabled = false; b.textContent = '✅ ACCEPT DELIVERY'; toast('No connection. Try again.', true); });
+        }).catch(function () { claiming = false; mineNow = null; b.disabled = false; b.textContent = '✅ ACCEPT DELIVERY'; toast('No connection. Try again.', true); });
       };
     });
   }
