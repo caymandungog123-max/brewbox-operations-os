@@ -10,6 +10,7 @@
   function esc(s) { return A.esc(s); }
   function peso(n) { return '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
   function when(iso) { return iso ? new Date(iso).toLocaleString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'; }
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   function hourTxt(t) { var p = String(t || '13:00').split(':'), h = +p[0]; return (h % 12 || 12) + ':' + p[1] + (h < 12 ? ' AM' : ' PM'); }
   function call(action, extra) {
     return A.sb.auth.getSession().then(function (s) {
@@ -43,10 +44,15 @@
     $('rpay-body').innerHTML =
       '<form id="rps-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;padding:12px 14px;border-radius:14px;background:#FBF8F1;box-shadow:inset 0 0 0 1px #EFE6D3">' +
         '<div class="field" style="width:150px"><label for="rps-pct">Rider gets (% of delivery fee)</label><input id="rps-pct" type="number" min="0" max="100" step="1" value="' + esc(s.share_pct) + '"></div>' +
-        '<div class="field" style="width:170px"><label for="rps-days">Release pay</label><select id="rps-days">' + [0, 1, 2, 3, 7].map(function (d) { return '<option value="' + d + '"' + (d === s.days ? ' selected' : '') + '>' + (d === 0 ? 'Same day' : d === 1 ? 'Next day' : d + ' days later') + '</option>'; }).join('') + (([0, 1, 2, 3, 7].indexOf(s.days) < 0) ? '<option value="' + s.days + '" selected>' + s.days + ' days later</option>' : '') + '</select></div>' +
+        '<div class="field" style="width:190px"><label for="rps-mode">Pay schedule</label><select id="rps-mode"><option value="weekly"' + (s.mode === 'weekly' ? ' selected' : '') + '>Weekly pay day</option><option value="days"' + (s.mode !== 'weekly' ? ' selected' : '') + '>Days after each delivery</option></select></div>' +
+        '<div class="field" style="width:170px" id="rps-wd-f"><label for="rps-wd">Pay day</label><select id="rps-wd">' + DAYS.map(function (d, i) { return '<option value="' + i + '"' + (i === s.weekday ? ' selected' : '') + '>Every ' + d + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field" style="width:170px" id="rps-days-f"><label for="rps-days">Release pay</label><select id="rps-days">' + [0, 1, 2, 3, 7].map(function (d) { return '<option value="' + d + '"' + (d === s.days ? ' selected' : '') + '>' + (d === 0 ? 'Same day' : d === 1 ? 'Next day' : d + ' days later') + '</option>'; }).join('') + (([0, 1, 2, 3, 7].indexOf(s.days) < 0) ? '<option value="' + s.days + '" selected>' + s.days + ' days later</option>' : '') + '</select></div>' +
         '<div class="field" style="width:140px"><label for="rps-time">at</label><input id="rps-time" type="time" value="' + esc(s.time) + '"></div>' +
+        '<div class="field" style="flex-basis:100%"><label for="rps-notice">Announcement on the riders’ pay screen (optional)</label><textarea id="rps-notice" rows="3" maxlength="1500" placeholder="e.g. Cut-off is Sunday 11 PM. Payout every Monday 1 PM at the store or by GCash.">' + esc(s.notice || '') + '</textarea></div>' +
+        '<label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" id="rps-apply" checked> Move pay that is still waiting to the new schedule</label>' +
+        '<label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" id="rps-notify" checked> Notify all riders</label>' +
         '<button class="abtn primary" type="submit">SAVE PAY RULE</button>' +
-        '<p style="font-size:12.5px;color:#6B5A45;flex-basis:100%;margin:0">Now: riders get ' + esc(s.share_pct) + '% of each delivery fee, released ' + (s.days === 0 ? 'the same day' : s.days === 1 ? 'the next day' : s.days + ' days later') + ' at ' + hourTxt(s.time) + ' (Philippine time). Changes apply to new deliveries.</p></form>' +
+        '<p style="font-size:12.5px;color:#6B5A45;flex-basis:100%;margin:0">Now: riders get ' + esc(s.share_pct) + '% of each delivery fee. ' + esc(s.rule_text || '') + ' (Philippine time)</p></form>' +
       (rs.length ? '<div style="overflow-x:auto"><table class="stbl" style="width:100%;min-width:640px"><thead><tr><th>RIDER</th><th>READY TO COLLECT</th><th>WAITING</th><th>WAITING FOR SIGNATURE</th><th>PAID SO FAR</th><th></th></tr></thead><tbody>' +
         rs.map(function (r) {
           return '<tr><td><b>' + esc(r.name) + '</b>' + (r.active ? '' : ' <span class="pill bad">OFF</span>') + '</td>' +
@@ -58,9 +64,16 @@
             '<button class="abtn ghost" type="button" data-move="' + esc(r.id) + '"' + (r.waiting > 0 ? '' : ' disabled') + '>MOVE PAY TIME</button></td></tr>';
         }).join('') + '</tbody></table></div><p style="font-size:12.5px;color:#6B5A45">Open a rider under Rider performance to see each delivery’s pay, every cash-out, signatures and GCash receipts.</p>'
       : '<p style="color:#6B5A45">No riders yet.</p>');
+    function modeUi() { var w = $('rps-mode').value === 'weekly'; $('rps-wd-f').hidden = !w; $('rps-days-f').hidden = w; }
+    $('rps-mode').onchange = modeUi; modeUi();
     $('rps-form').onsubmit = function (e) {
-      e.preventDefault();
-      call('settings_save', { share_pct: +$('rps-pct').value, days: +$('rps-days').value, time: $('rps-time').value }).then(function (j) { if (j.error) return A.toast(j.error, true); A.toast('Pay rule saved ✓'); data.settings = j.settings; drawPay(); });
+      e.preventDefault(); var btn = this.querySelector('button[type=submit]'); btn.disabled = true;
+      call('settings_save', { share_pct: +$('rps-pct').value, mode: $('rps-mode').value, weekday: +$('rps-wd').value, days: +$('rps-days').value, time: $('rps-time').value,
+        notice: $('rps-notice').value, apply_waiting: $('rps-apply').checked, notify: $('rps-notify').checked }).then(function (j) {
+        btn.disabled = false; if (j.error) return A.toast(j.error, true);
+        A.toast('Pay rule saved ✓' + (j.moved ? ' · ' + j.moved + ' waiting deliver' + (j.moved === 1 ? 'y' : 'ies') + ' moved' : '') + (j.told ? ' · ' + j.told + ' rider' + (j.told === 1 ? '' : 's') + ' notified' : ''));
+        data.settings = j.settings; load();
+      });
     };
     bindRowButtons($('rpay-body'));
   }
@@ -89,7 +102,10 @@
       '<div id="pd-cash" style="display:flex;flex-direction:column;gap:10px"><p style="font-size:13.5px">Hand over the cash first. Then ' + esc(String(r.name).split(' ')[0]) + ' signs below with a finger. The signature is the proof of the cash-out.</p><div id="pd-sig"></div>' +
         '<label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" id="pd-ask"> The rider isn’t here: send it to their app to sign there</label></div>' +
       '<div id="pd-gcash" hidden style="display:flex;flex-direction:column;gap:10px"><p style="font-size:13.5px">Send the GCash yourself first, then record it here with the reference number and a screenshot of the receipt.</p>' +
-        '<div class="grid2"><div class="field"><label for="pd-ref">GCash reference no.</label><input id="pd-ref" inputmode="numeric" maxlength="40" autocomplete="off"></div><div class="field"><label for="pd-num">Rider’s GCash number</label><input id="pd-num" inputmode="tel" maxlength="16" value="' + esc(r.phone || '') + '"></div></div>' +
+        '<div class="grid2"><div class="field"><label for="pd-ref">GCash reference no.</label><input id="pd-ref" inputmode="numeric" maxlength="40" autocomplete="off"></div><div class="field"><label for="pd-num">Rider’s GCash number</label><input id="pd-num" inputmode="tel" maxlength="16" value="' + esc(r.gcash_number || r.phone || '') + '"></div></div>' +
+        (r.gcash_number || r.gcash_qr_url ? '<div style="display:flex;gap:12px;align-items:center;padding:10px;border-radius:12px;background:#F2F8EE">' + (r.gcash_qr_url ? '<a href="' + esc(r.gcash_qr_url) + '" target="_blank" rel="noopener"><img src="' + esc(r.gcash_qr_url) + '" alt="Rider’s GCash QR" style="width:120px;height:120px;object-fit:contain;background:#fff;border-radius:10px"></a>' : '') +
+          '<span style="font-size:13.5px"><b>Rider’s saved GCash</b><br>' + esc(r.gcash_number || 'no number') + (r.gcash_name ? '<br>' + esc(r.gcash_name) : '') + (r.gcash_qr_url ? '<br><span style="font-size:12px;color:#6B5A45">Scan the QR with your GCash app</span>' : '') + '</span></div>'
+          : '<p style="font-size:12.5px;color:#7A5200">This rider hasn’t saved a GCash number or QR yet. Confirm the number with them, or pay cash.</p>') +
         '<div class="field"><label for="pd-rc">GCash receipt (photo or screenshot)</label><input id="pd-rc" type="file" accept="image/jpeg,image/png,image/webp"></div></div>' +
       '<div class="field"><label for="pd-note">Note (optional)</label><input id="pd-note" maxlength="300"></div>' +
       '<p id="pd-err" style="color:#A3341C;font-weight:700" hidden></p>' +
@@ -170,10 +186,19 @@
             (p.receipt_url ? '<a href="' + esc(p.receipt_url) + '" target="_blank" rel="noopener">GCash receipt ↗</a>' : '');
           return '<tr><td>' + esc(when(p.paid_at || p.created_at)) + '<br><span style="font-size:11.5px;color:#6B5A45">by ' + esc(p.created_by_name || '') + '</span></td><td><b>' + peso(p.amount) + '</b></td><td>' + (p.method === 'gcash' ? 'GCash' + (p.gcash_ref ? '<br><span style="font-size:12px">ref ' + esc(p.gcash_ref) + '</span>' : '') : 'Cash') + (p.note ? '<br><span style="font-size:12px;color:#6B5A45">' + esc(p.note) + '</span>' : '') + '</td><td>' + (proof || '—') + '</td><td>' + st + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<p style="color:#6B5A45">No cash-outs yet.</p>') +
-        (earn.length ? '<details><summary style="cursor:pointer;font-weight:800">Pay for each delivery (' + earn.length + ')</summary><div style="overflow-x:auto;margin-top:8px"><table class="stbl" style="width:100%;min-width:520px"><thead><tr><th>DELIVERED</th><th>ORDER</th><th>FEE</th><th>RIDER GETS</th><th>STATUS</th></tr></thead><tbody>' + earn.map(function (e) {
-          var st = e.void ? '<span class="pill">TAKEN BACK</span> <span style="font-size:11.5px">' + esc(e.void_reason || '') + '</span>' : e.payout_id ? '<span class="pill ok">PAID</span>' : Date.parse(e.release_at) <= Date.now() ? '<span class="pill ok">READY</span>' : '<span class="pill wait">WAITING</span> <span style="font-size:11.5px">' + esc(when(e.release_at)) + '</span>';
-          return '<tr><td>' + esc(when(e.earned_at)) + '</td><td>' + esc(e.ref || '') + '</td><td>' + peso(e.delivery_fee) + (e.share_pct !== 100 ? ' × ' + e.share_pct + '%' : '') + '</td><td><b>' + peso(e.amount) + '</b></td><td>' + st + '</td></tr>';
-        }).join('') + '</tbody></table></div></details>' : '') + '</div>';
+        (earn.length ? (function () {
+          var groups = {}, keys = [];
+          earn.forEach(function (e) { var k = new Date(e.release_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }); if (!groups[k]) { groups[k] = { at: e.release_at, list: [] }; keys.push(k); } groups[k].list.push(e); });
+          keys.sort().reverse();
+          return '<details open><summary style="cursor:pointer;font-weight:800">Pay for each delivery, by pay day (' + earn.length + ')</summary>' + keys.map(function (k) {
+            var gr = groups[k], live = gr.list.filter(function (e) { return !e.void; }), tot = live.reduce(function (t, e) { return t + Number(e.amount); }, 0);
+            return '<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:10px;font-weight:800;padding:6px 10px;border-radius:10px;background:#F5EEDF"><span>Pay day ' + esc(when(gr.at)) + ' · ' + live.length + ' deliver' + (live.length === 1 ? 'y' : 'ies') + '</span><span>' + peso(tot) + '</span></div>' +
+              '<div style="overflow-x:auto"><table class="stbl" style="width:100%;min-width:560px"><thead><tr><th>DELIVERED</th><th>ORDER</th><th>AREA</th><th>FEE</th><th>RIDER GETS</th><th>STATUS</th></tr></thead><tbody>' + gr.list.map(function (e) {
+                var st = e.void ? '<span class="pill">TAKEN BACK</span> <span style="font-size:11.5px">' + esc(e.void_reason || '') + '</span>' : e.payout_id ? '<span class="pill ok">PAID</span>' : Date.parse(e.release_at) <= Date.now() ? '<span class="pill ok">READY</span>' : '<span class="pill wait">WAITING</span>';
+                return '<tr><td>' + esc(when(e.earned_at)) + '</td><td>' + esc(e.ref || '') + '</td><td>' + esc(e.zone || '—') + '</td><td>' + peso(e.delivery_fee) + (e.share_pct !== 100 ? ' × ' + e.share_pct + '%' : '') + '</td><td><b>' + peso(e.amount) + '</b></td><td>' + st + '</td></tr>';
+              }).join('') + '</tbody></table></div></div>';
+          }).join('') + '</details>';
+        })() : '') + '</div>';
       bindRowButtons(el);
       $('rpp-msg').onclick = function () { view = 'msg'; var t = document.querySelector('#rpay [data-rpv="msg"]'); if (t) t.click(); setTimeout(function () { var s = $('rm-to'); if (s) { s.value = id; s.focus(); } $('rpay').scrollIntoView({ behavior: 'smooth' }); }, 300); };
       Array.prototype.forEach.call(el.querySelectorAll('[data-cancel]'), function (b) {

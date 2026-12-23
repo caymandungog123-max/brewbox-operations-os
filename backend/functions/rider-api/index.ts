@@ -1,5 +1,5 @@
 import { admin, json, cors } from "./shared.ts";
-import { pushOrder, vapidKeys } from "./notify.ts";
+import { pushOrder, pushRider, vapidKeys } from "./notify.ts";
 import { googleEstimate } from "./eta.ts";
 
 // Rider portal API. Every call needs a signed-in, active rider, and every order action checks the order is assigned to that rider.
@@ -85,21 +85,53 @@ Deno.serve(async (req) => {
 
     /* ---------- my pay: earnings waiting / ready to collect, payouts (cash signatures, GCash receipts) ---------- */
     if (a === "pay") {
-      const { data: earn } = await db.from("rider_earnings").select("id, ref, delivery_fee, share_pct, amount, earned_at, release_at, payout_id").eq("rider_id", me.user_id).eq("void", false).order("earned_at", { ascending: false }).limit(80);
+      const { data: earn } = await db.from("rider_earnings").select("id, ref, zone, delivery_fee, share_pct, amount, earned_at, release_at, payout_id").eq("rider_id", me.user_id).eq("void", false).order("earned_at", { ascending: false }).limit(120);
       const { data: pays } = await db.from("rider_payouts").select("id, amount, method, status, gcash_ref, receipt_path, signature_path, signed_at, created_at, paid_at, note").eq("rider_id", me.user_id).neq("status", "cancelled").order("created_at", { ascending: false }).limit(20);
       const paths = (pays || []).flatMap((p: any) => [p.signature_path, p.receipt_path]).filter(Boolean);
       const { data: s } = paths.length ? await db.storage.from("rider-pay").createSignedUrls(paths, 600) : { data: [] };
       const url = (p: string | null) => (p ? (s || []).find((x: any) => x.path === p)?.signedUrl || null : null);
-      const { data: st } = await db.from("store_settings").select("rider_share_pct, rider_payout_days, rider_payout_time").order("id").limit(1).maybeSingle();
+      const { data: st } = await db.from("store_settings").select("rider_share_pct, rider_payout_days, rider_payout_time, rider_payout_mode, rider_payout_weekday, rider_pay_notice").order("id").limit(1).maybeSingle();
+      const { data: zones } = await db.from("delivery_zones").select("name, fee, sort").eq("active", true).order("sort").order("name").limit(200);
+      const { data: g } = await db.from("admins").select("gcash_number, gcash_name, gcash_qr_path").eq("user_id", me.user_id).maybeSingle();
+      const { data: qs } = g?.gcash_qr_path ? await db.storage.from("rider-pay").createSignedUrl(g.gcash_qr_path, 600) : { data: null };
+      const pct = st?.rider_share_pct ?? 100;
       const t = Date.now(), open = (earn || []).filter((e: any) => !e.payout_id && Number(e.amount) > 0);
       const sum = (l: any[]) => Math.round(l.reduce((n, e) => n + Number(e.amount), 0) * 100) / 100;
       return json(req, {
         waiting: sum(open.filter((e: any) => Date.parse(e.release_at) > t)), ready: sum(open.filter((e: any) => Date.parse(e.release_at) <= t)),
         next_release: open.filter((e: any) => Date.parse(e.release_at) > t).map((e: any) => e.release_at).sort()[0] || null,
-        rule: { share_pct: st?.rider_share_pct ?? 100, days: st?.rider_payout_days ?? 1, time: String(st?.rider_payout_time ?? "13:00").slice(0, 5) },
-        earnings: (earn || []).slice(0, 40).map((e: any) => ({ ref: e.ref, fee: e.delivery_fee, pct: e.share_pct, amount: Number(e.amount), at: e.earned_at, release_at: e.release_at, paid: !!e.payout_id })),
+        rule: { share_pct: pct, days: st?.rider_payout_days ?? 1, time: String(st?.rider_payout_time ?? "13:00").slice(0, 5), mode: st?.rider_payout_mode === "weekly" ? "weekly" : "days", weekday: st?.rider_payout_weekday ?? 1 },
+        notice: st?.rider_pay_notice || "",
+        rates: (zones || []).map((z: any) => ({ area: z.name, fee: z.fee, rider_gets: Math.round(z.fee * pct) / 100 })),
+        gcash: { number: g?.gcash_number || "", name: g?.gcash_name || "", qr_url: qs?.signedUrl || null },
+        earnings: (earn || []).map((e: any) => ({ ref: e.ref, zone: e.zone, fee: e.delivery_fee, pct: e.share_pct, amount: Number(e.amount), at: e.earned_at, release_at: e.release_at, paid: !!e.payout_id })),
         payouts: (pays || []).map((p: any) => ({ id: p.id, amount: Number(p.amount), method: p.method, status: p.status, gcash_ref: p.gcash_ref, receipt_url: url(p.receipt_path), signature_url: url(p.signature_path), signed_at: p.signed_at, created_at: p.created_at, paid_at: p.paid_at, note: p.note })),
       });
+    }
+
+    // The rider's own GCash for pay-outs (optional: riders can deliver without it)
+    if (a === "gcash_save") {
+      const num = clean(b.number, 20).replace(/[\s-]/g, "").replace(/^\+63/, "0"), name = clean(b.name, 60);
+      if (num && !/^09\d{9}$/.test(num)) return json(req, { error: "Type your GCash number like 0917 123 4567, or leave it blank." }, 422);
+      const upd: Record<string, unknown> = { gcash_number: num || null, gcash_name: name || null, gcash_updated_at: new Date().toISOString() };
+      let oldQr: string | null = null;
+      if (b.qr || b.remove_qr) {
+        const { data: cur } = await db.from("admins").select("gcash_qr_path").eq("user_id", me.user_id).maybeSingle();
+        oldQr = cur?.gcash_qr_path || null;
+      }
+      if (b.qr) {
+        const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.qr));
+        const bytes = m ? Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0)) : null;
+        if (!m || !bytes || bytes.length < 500 || bytes.length > 2 * 1024 * 1024) return json(req, { error: "Choose a clear photo or screenshot of your GCash QR (JPG or PNG, under 2 MB)." }, 422);
+        const path = `gcash-qr/${me.user_id}/${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}.${m[1] === "image/png" ? "png" : m[1] === "image/webp" ? "webp" : "jpg"}`;
+        const up = await db.storage.from("rider-pay").upload(path, bytes, { contentType: m[1], upsert: false });
+        if (up.error) throw up.error;
+        upd.gcash_qr_path = path;
+      } else if (b.remove_qr) upd.gcash_qr_path = null;
+      const { error } = await db.from("admins").update(upd).eq("user_id", me.user_id);
+      if (error) throw error;
+      if (oldQr && oldQr !== upd.gcash_qr_path) await db.storage.from("rider-pay").remove([oldQr]);
+      return json(req, { ok: true });
     }
 
     if (a === "pay_sign") { // the rider signs on their own phone for cash the owner handed over
@@ -167,7 +199,7 @@ Deno.serve(async (req) => {
       });
       // open pool: deliveries nobody has taken yet (no customer phone or GPS until a rider accepts)
       const { data: pool } = await db.from("orders").select("ref, status, created_at, delivery_address, delivery_landmark, items, total, delivery_fee, payment_status")
-        .eq("order_type", "delivery").is("rider_id", null).is("archived_at", null).is("delivered_at", null).in("status", ACTIVE).in("payment_status", ["paid", "pay_at_counter"]).order("created_at").limit(20);
+        .eq("order_type", "delivery").is("rider_id", null).is("offline_rider_id", null).is("archived_at", null).is("delivered_at", null).in("status", ACTIVE).in("payment_status", ["paid", "pay_at_counter"]).order("created_at").limit(20);
       const { data: st } = await db.from("store_settings").select("delivery, store_lat, store_lng, auto_dispatch").limit(1).maybeSingle();
       const { data: duty } = await db.from("admins").select("on_duty").eq("user_id", me.user_id).single();
       return json(req, { orders: out, on_duty: !!duty?.on_duty, store: { delivery: !!st?.delivery && st?.store_lat != null, lat: st?.store_lat ?? null, lng: st?.store_lng ?? null, auto: st?.auto_dispatch !== false, phone: STORE_PHONE },
@@ -179,11 +211,18 @@ Deno.serve(async (req) => {
       const { data: n } = await db.from("orders").select("id").eq("rider_id", me.user_id).eq("order_type", "delivery").in("status", ACTIVE).is("delivered_at", null);
       if ((n || []).length >= 3) return json(req, { error: "You already have 3 deliveries. Finish one first." }, 409);
       const { data: got, error } = await db.from("orders").update({ rider_id: me.user_id, rider_notified_at: new Date().toISOString() })
-        .eq("ref", clean(b.ref, 40)).eq("order_type", "delivery").is("rider_id", null).is("archived_at", null).is("delivered_at", null).in("status", ACTIVE).in("payment_status", ["paid", "pay_at_counter"]).select("id, ref, access_token");
+        .eq("ref", clean(b.ref, 40)).eq("order_type", "delivery").is("rider_id", null).is("offline_rider_id", null).is("archived_at", null).is("delivered_at", null).in("status", ACTIVE).in("payment_status", ["paid", "pay_at_counter"]).select("id, ref, access_token");
       if (error) throw error;
       if (!got?.length) return json(req, { error: "Another rider already took this delivery." }, 409);
       await db.from("delivery_events").update({ actor: "rider", actor_id: me.user_id, kind: "accepted" }).eq("order_id", got[0].id).eq("rider_id", me.user_id).eq("kind", "assigned").is("actor_id", null);
       // @ts-ignore EdgeRuntime is provided by Supabase
+      // privacy: every other rider loses this job at once (the alert stops ringing and is removed from their phone)
+      const cancelOthers = async () => {
+        const { data: rs } = await db.from("admins").select("user_id").eq("role", "rider").eq("active", true).neq("user_id", me.user_id);
+        await Promise.allSettled((rs || []).map((r: any) => pushRider(db, r.user_id, { title: "✓ " + got[0].ref + " was taken", body: "Another rider took this delivery.", url: "/rider.html", tag: "job-" + got[0].ref, cancel: true } as any)));
+      };
+      // @ts-ignore EdgeRuntime is provided by Supabase
+      EdgeRuntime.waitUntil(cancelOthers().catch((e) => console.error(e)));
       EdgeRuntime.waitUntil(pushOrder(db, got[0].id, { title: "🛵 Your rider is assigned", body: `${first(me.name)} will bring ${got[0].ref} once it’s packed.`, url: custUrl(got[0]), tag: "rider-" + got[0].ref }).catch((e) => console.error(e)));
       return json(req, { ok: true });
     }

@@ -14,6 +14,9 @@
   var isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var iosSafari = isIOS && /safari/i.test(ua) && !/crios|fxios|edgios|opios|fbav|fban|instagram|line\//i.test(ua);
   if (navigator.standalone) standalone = true;
+  // Links opened inside Messenger, Facebook, Instagram or Gmail can't install apps: we send the customer to Chrome / Safari in one tap.
+  var inApp = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\/|MicroMessenger|; wv\)|GSA\//i.test(ua);
+  var android = /android/i.test(ua), huawei = /HuaweiBrowser|HMSCore/i.test(ua);
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (x) { return null; } }
   function ss(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (x) { return null; } }
   function closes() { return Number(ls('tbb_install_closes') || 0); }
@@ -70,16 +73,17 @@
   }
 
   function show() {
-    if ((!ask && !iosSafari) || bar || blocked() || /\/app\.html$/.test(location.pathname)) return;
+    if ((!ask && !iosSafari && !(inApp && (android || isIOS))) || bar || blocked() || /\/app\.html$/.test(location.pathname)) return;
     if (narrow() && clubOpen()) { timer = setTimeout(show, 3000); return; }
     ss('tbb_install_seen', '1');
     bar = document.createElement('div'); bar.className = 'app-install'; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', 'Install The Brew Box Coffee app');
     bar.innerHTML = '<img class="ai-ic" src="/assets/img/icon-192.png?v=3" alt="">' +
       '<span class="ai-tx"><b>Get The Brew Box Coffee app</b><span>Faster ordering, your TBB card in one tap</span></span>' +
-      '<button type="button" class="ai-go">' + (ask ? 'INSTALL' : 'HOW TO') + '</button><button type="button" class="ai-x" aria-label="Not now">×</button>';
+      '<button type="button" class="ai-go">' + (inApp ? (isIOS ? 'OPEN IN SAFARI' : 'OPEN IN CHROME') : ask ? 'INSTALL' : 'HOW TO') + '</button><button type="button" class="ai-x" aria-label="Not now">×</button>';
     document.body.appendChild(bar);
     bar.querySelector('.ai-go').onclick = function () {
-      if (!ask) { location.href = '/app.html'; return; }
+      if (inApp) { openOut(); return; }
+      if (!ask) { if (isIOS) iosSheet(); else location.href = '/app.html'; return; }
       var a = ask; ask = null; hideBar();
       if (!a) return;
       try { a.prompt(); } catch (x) {}
@@ -133,6 +137,44 @@
     '.tbb-sheet button{width:100%;background:#182D09;color:#F5EEDF;border:0;border-radius:999px;padding:14px;font:800 13px Manrope,system-ui,sans-serif;letter-spacing:.08em;cursor:pointer}';
   document.head.appendChild(css2);
 
+  // Leave the in-app browser: Android opens this page in Chrome (or the phone's main browser, e.g. on Huawei),
+  // iPhone opens it in Safari (iOS 17+). The page then offers the install in one tap.
+  function outUrl() { var u = new URL(location.href); u.searchParams.set('install', '1'); return u; }
+  function openOut() {
+    var u = outUrl();
+    if (android) location.href = 'intent://' + u.host + u.pathname + u.search + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u.href) + ';end';
+    else location.href = 'x-safari-' + u.href;
+    setTimeout(function () { if (document.visibilityState === 'visible') outSheet(); }, 1600);
+  }
+  function sheet(title, lead, steps, btn, onBtn) {
+    var el = document.createElement('div'); el.className = 'tbb-sheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', title);
+    el.innerHTML = '<div><h3>' + title + '</h3>' + (lead ? '<p>' + lead + '</p>' : '') + (steps ? '<ol>' + steps.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>' : '') + '<button type="button">' + (btn || 'GOT IT') + '</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') { el.remove(); if (e.target.tagName === 'BUTTON' && onBtn) onBtn(); } });
+    return el;
+  }
+  function outSheet() { // the browser didn't switch by itself
+    sheet('Open in ' + (isIOS ? 'Safari' : 'your browser'), 'Apps can’t be installed from inside ' + (/Instagram/i.test(ua) ? 'Instagram' : /GSA\//.test(ua) ? 'the Google app' : 'Messenger or Facebook') + '. Two taps:',
+      isIOS ? ['Tap <strong>⋯</strong> (or the compass / Share icon) at the corner of this screen.', 'Choose <strong>Open in Safari</strong>. The install steps open by themselves.']
+            : ['Tap <strong>⋮</strong> at the top right of this screen.', 'Choose <strong>Open in Chrome</strong> (or <strong>Open in browser</strong>). The install button appears by itself.']);
+  }
+  function androidSheet() { // Android browsers without the one-tap install (e.g. Huawei Browser)
+    sheet('Add The Brew Box Coffee to your phone', huawei ? 'In Huawei Browser, two taps:' : 'Two taps in your browser:',
+      ['Tap <strong>⋮</strong> or <strong>☰</strong> (browser menu).', 'Tap <strong>Add to home screen</strong> (or <strong>Install app</strong>), then <strong>Add</strong>. The Brew Box Coffee icon appears on your home screen.']);
+  }
+  // Arrived from the "open in Chrome / Safari" hop: offer the install straight away (one tap).
+  function arrived() {
+    var u = new URL(location.href); if (u.searchParams.get('install') !== '1') return;
+    u.searchParams.delete('install'); history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+    if (standalone || inApp) return;
+    if (isIOS) { setTimeout(iosSheet, 600); return; }
+    var t0 = Date.now();
+    (function wait() {
+      if (ask) { sheet('Install The Brew Box Coffee', 'Faster ordering and your TBB card one tap away. Free, no app store needed.', null, 'INSTALL NOW', function () { window.TBBInstall.prompt(); }); return; }
+      if (Date.now() - t0 < 3500) return setTimeout(wait, 250);
+      if (android) androidSheet();
+    })();
+  }
   function iosSheet() {
     var el = document.createElement('div'); el.className = 'tbb-sheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Install on iPhone');
     var share = '<span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#182D09" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span>';
@@ -148,8 +190,10 @@
   function install(e) {
     if (e) e.preventDefault();
     if (standalone) return;
+    if (inApp && (android || isIOS)) { openOut(); return; }
     if (ask) { window.TBBInstall.prompt(); return; }
     if (isIOS) { iosSheet(); return; }
+    if (android) { androidSheet(); return; }
     location.href = '/app.html';
   }
   function wire() {
@@ -171,6 +215,8 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tbb-dl, .js-install'), function (x) { if (!x.dataset.wired) { x.dataset.wired = '1'; x.addEventListener('click', install); } });
   }
   window.TBBInstall.open = install;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrived); else arrived();
+  if (inApp && (android || isIOS) && !blocked()) timer = setTimeout(show, 2500);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 
 
@@ -196,6 +242,16 @@
     head.appendChild(bar);
   }
   function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // orders the store cancelled or voided leave this phone by themselves
+  function dropClosed() {
+    var l = myOrders(); if (!l.length || !window.TBB || !window.TBB.post || document.hidden || /\/(admin|order|rider|kds)/.test(location.pathname)) return;
+    window.TBB.post('order-care', { action: 'which_closed', orders: l.map(function (x) { return { ref: x.ref, token: x.token }; }) }).then(function (r) {
+      if (!r || !r.closed || !r.closed.length) return;
+      try { localStorage.setItem('tbb_orders', JSON.stringify(myOrders().filter(function (x) { return r.closed.indexOf(x.ref) < 0; }))); var t = JSON.parse(localStorage.getItem('tbb_last_order') || '{}'); if (r.closed.indexOf(t.ref) > -1) localStorage.removeItem('tbb_last_order'); } catch (e) {}
+      orderBar();
+    }).catch(function () {});
+  }
+  window.addEventListener('load', dropClosed); document.addEventListener('visibilitychange', dropClosed); setInterval(dropClosed, 60000);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', orderBar); else orderBar();
   window.addEventListener('storage', function (e) { if (e.key === 'tbb_orders') orderBar(); });
 

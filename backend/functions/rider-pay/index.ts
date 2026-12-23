@@ -13,6 +13,16 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const RIDER_APP = "/rider.html";
 const ICON = "/assets/img/rider-icon-192.png?v=1";
 const KINDS: Record<string, string> = { announcement: "📣 Announcement", memo: "📄 Memo", update: "🆕 Update" };
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const hourTxt = (t: string) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+// plain words for the pay rule, shown to riders and in the alert they get when it changes
+function ruleText(st: any) {
+  if (st.mode === "weekly") {
+    const d = DAYS[st.weekday], before = DAYS[(st.weekday + 6) % 7];
+    return `Pay day is every ${d} at ${hourTxt(st.time)}. Deliveries from ${d} to ${before} are paid on the next ${d}. A delivery made on ${d} itself is paid the ${d} after.`;
+  }
+  return `Pay for each delivery is released ${st.days === 0 ? "the same day" : st.days === 1 ? "the next day" : st.days + " days later"} at ${hourTxt(st.time)}.`;
+}
 
 // data:image/...;base64 -> bytes, checked type and size
 function image(data: unknown, maxBytes: number) {
@@ -40,8 +50,10 @@ Deno.serve(async (req) => {
     const now = new Date();
 
     const settings = async () => {
-      const { data } = await db.from("store_settings").select("rider_share_pct, rider_payout_days, rider_payout_time").order("id").limit(1).maybeSingle();
-      return { share_pct: data?.rider_share_pct ?? 100, days: data?.rider_payout_days ?? 1, time: String(data?.rider_payout_time ?? "13:00").slice(0, 5) };
+      const { data } = await db.from("store_settings").select("rider_share_pct, rider_payout_days, rider_payout_time, rider_payout_mode, rider_payout_weekday, rider_pay_notice").order("id").limit(1).maybeSingle();
+      const st = { share_pct: data?.rider_share_pct ?? 100, days: data?.rider_payout_days ?? 1, time: String(data?.rider_payout_time ?? "13:00").slice(0, 5),
+        mode: data?.rider_payout_mode === "weekly" ? "weekly" : "days", weekday: data?.rider_payout_weekday ?? 1, notice: data?.rider_pay_notice || "" };
+      return { ...st, rule_text: ruleText(st) };
     };
     const signed = async (paths: (string | null)[]) => {
       const list = paths.filter(Boolean) as string[];
@@ -54,7 +66,8 @@ Deno.serve(async (req) => {
 
     /* ---------- pay ---------- */
     if (a === "overview") { // every rider: waiting, ready to collect, paid
-      const { data: riders } = await db.from("admins").select("user_id, name, phone, active, photo_path").eq("role", "rider").order("name");
+      const { data: riders } = await db.from("admins").select("user_id, name, phone, active, photo_path, gcash_number, gcash_name, gcash_qr_path").eq("role", "rider").order("name");
+      const qr = await signed((riders || []).map((r: any) => r.gcash_qr_path));
       const ids = (riders || []).map((r: any) => r.user_id);
       const { data: open } = ids.length ? await db.from("rider_earnings").select("rider_id, amount, release_at").in("rider_id", ids).is("payout_id", null).eq("void", false).limit(10000) : { data: [] };
       const { data: pays } = ids.length ? await db.from("rider_payouts").select("rider_id, amount, status, method, created_at, paid_at").in("rider_id", ids).neq("status", "cancelled").order("created_at", { ascending: false }).limit(5000) : { data: [] };
@@ -67,6 +80,7 @@ Deno.serve(async (req) => {
           const p = (pays || []).filter((x: any) => x.rider_id === r.user_id);
           return {
             id: r.user_id, name: r.name, phone: r.phone, active: r.active !== false,
+            gcash_number: r.gcash_number || null, gcash_name: r.gcash_name || null, gcash_qr_url: r.gcash_qr_path ? qr[r.gcash_qr_path] || null : null,
             photo: r.photo_path ? `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/rider-photos/${r.photo_path}` : null,
             ready: r2(ready.reduce((s: number, e: any) => s + Number(e.amount), 0)), ready_n: ready.length,
             waiting: r2(waiting.reduce((s: number, e: any) => s + Number(e.amount), 0)), waiting_n: waiting.length,
@@ -83,7 +97,7 @@ Deno.serve(async (req) => {
       const id = clean(b.rider_id, 40);
       const { data: r } = await db.from("admins").select("user_id, name").eq("user_id", id).eq("role", "rider").maybeSingle();
       if (!r) return json(req, { error: "That rider no longer exists." }, 404);
-      const { data: earn } = await db.from("rider_earnings").select("id, ref, delivery_fee, share_pct, amount, earned_at, release_at, payout_id, void, void_reason").eq("rider_id", id).order("earned_at", { ascending: false }).limit(120);
+      const { data: earn } = await db.from("rider_earnings").select("id, ref, zone, delivery_fee, share_pct, amount, earned_at, release_at, payout_id, void, void_reason").eq("rider_id", id).order("earned_at", { ascending: false }).limit(120);
       const { data: pays } = await db.from("rider_payouts").select("*").eq("rider_id", id).order("created_at", { ascending: false }).limit(40);
       const urls = await signed((pays || []).flatMap((p: any) => [p.signature_path, p.receipt_path]));
       return json(req, {
@@ -94,12 +108,33 @@ Deno.serve(async (req) => {
 
     if (a === "settings_save") {
       const pct = Math.round(Number(b.share_pct)), days = Math.round(Number(b.days)), time = String(b.time || "");
+      const mode = b.mode === "weekly" ? "weekly" : "days", weekday = Math.round(Number(b.weekday ?? 1));
+      const notice = cleanBody(b.notice, 1500);
       if (!(pct >= 0 && pct <= 100)) return json(req, { error: "The rider’s share must be 0 to 100%." }, 422);
       if (!(days >= 0 && days <= 14)) return json(req, { error: "Release pay 0 to 14 days after the delivery." }, 422);
+      if (!(weekday >= 0 && weekday <= 6)) return json(req, { error: "Pick the pay day." }, 422);
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return json(req, { error: "Pick a release time." }, 422);
-      const { error } = await db.from("store_settings").update({ rider_share_pct: pct, rider_payout_days: days, rider_payout_time: time }).gte("id", 0);
+      const before = await settings();
+      const { error } = await db.from("store_settings").update({ rider_share_pct: pct, rider_payout_days: days, rider_payout_time: time, rider_payout_mode: mode, rider_payout_weekday: weekday, rider_pay_notice: notice || null }).gte("id", 0);
       if (error) throw error;
-      return json(req, { ok: true, settings: await settings() });
+      const st = await settings();
+      const ruleChanged = before.mode !== st.mode || before.days !== st.days || before.time !== st.time || before.weekday !== st.weekday;
+      let moved = 0, told = 0;
+      if (ruleChanged && b.apply_waiting !== false) { const { data: n, error: e2 } = await db.rpc("rider_pay_reschedule"); if (e2) throw e2; moved = Number(n) || 0; }
+      // tell every rider, in their app and on their phone
+      if (b.notify !== false && (ruleChanged || before.share_pct !== st.share_pct || before.notice !== st.notice)) {
+        const lines = [`Rider share: ${st.share_pct}% of each delivery fee.`, st.rule_text];
+        if (ruleChanged && moved) lines.push("Pay that is still waiting now follows this schedule.");
+        if (st.notice) lines.push("", st.notice);
+        const { data: rs } = await db.from("admins").select("user_id").eq("role", "rider").neq("active", false);
+        const targets = (rs || []).map((r: any) => r.user_id); told = targets.length;
+        const title = ruleChanged ? "Pay schedule updated" : before.share_pct !== st.share_pct ? "Rider share updated" : "Pay announcement";
+        const { data: m } = await db.from("rider_messages").insert({ kind: "update", rider_id: null, title, body: lines.join("\n"), needs_ack: ruleChanged, created_by: me.user_id, created_by_name: myName }).select("id").single();
+        const push = async () => { let n = 0; for (const t of targets) n += (await pushRider(db, t, { title: "💰 " + title, body: st.rule_text.slice(0, 120), url: RIDER_APP + "#pay", tag: "rpay-rule", icon: ICON } as any).catch(() => 0)) > 0 ? 1 : 0; if (m) await db.from("rider_messages").update({ pushed: n }).eq("id", m.id); };
+        // @ts-ignore EdgeRuntime is provided by Supabase
+        EdgeRuntime.waitUntil(push().catch((e) => console.error(e)));
+      }
+      return json(req, { ok: true, settings: st, moved, told });
     }
 
     if (a === "move") { // move one rider's waiting (unpaid) pay to a new release time
@@ -108,9 +143,18 @@ Deno.serve(async (req) => {
       if (at > now.getTime() + 30 * 864e5) return json(req, { error: "Pick a time within the next 30 days." }, 422);
       let q = db.from("rider_earnings").update({ release_at: new Date(at).toISOString(), moved_by: me.user_id, moved_at: now.toISOString() }).eq("rider_id", id).is("payout_id", null).eq("void", false);
       if (b.only_waiting !== false) q = q.gt("release_at", now.toISOString());
-      const { data, error } = await q.select("id");
+      const { data, error } = await q.select("id, amount");
       if (error) throw error;
-      return json(req, { ok: true, moved: (data || []).length });
+      const n = (data || []).length;
+      if (n) {
+        const total = r2((data || []).reduce((t: number, e: any) => t + Number(e.amount), 0));
+        const whenTxt = new Date(at).toLocaleString("en-PH", { timeZone: "Asia/Manila", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+        const peso = "₱" + total.toLocaleString("en-PH", { maximumFractionDigits: 2 });
+        await db.from("rider_messages").insert({ kind: "update", rider_id: id, title: "Pay time changed", body: `${peso} (${n} ${n === 1 ? "delivery" : "deliveries"}) will be ready to collect on ${whenTxt}.` + (clean(b.note, 200) ? "\n" + clean(b.note, 200) : ""), needs_ack: false, created_by: me.user_id, created_by_name: myName });
+        // @ts-ignore EdgeRuntime is provided by Supabase
+        EdgeRuntime.waitUntil(pushRider(db, id, { title: "💰 Pay time changed", body: `${peso} ready on ${whenTxt}`, url: RIDER_APP + "#pay", tag: "rpay-move", icon: ICON } as any).catch((e) => console.error(e)));
+      }
+      return json(req, { ok: true, moved: n });
     }
 
     if (a === "payout") {

@@ -19,6 +19,10 @@ const out = await esbuild.build({ entryPoints: [path.join(D, "../functions/rider
 await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 const JPG = "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(16000, 7)]).toString("base64");
 let n = 0;
+async function pre(phone) {
+  const r = await handlers["rider-apply"](new Request("http://local/", { method: "POST", headers: { origin: "https://rider-tbb.onrender.com", "content-type": "application/json" }, body: JSON.stringify({ action: "precheck", phone }) }));
+  const j = await r.json(); j._status = r.status; return j;
+}
 async function apply(phone, plate) {
   const body = { action: "submit", phone, full_name: "Juan Dela Cruz", birthdate: "1995-05-05", address: "Upper Jasaan, Jasaan", id_type: "Driver's license",
     vehicle_model: "Honda Click", vehicle_color: "Red", plate_no: plate || "ABC" + (100 + n++), agree: true, agree_terms: true, id_photo: JPG, license_photo: JPG, selfie: JPG };
@@ -39,7 +43,11 @@ ok(j._status === 409 && /already an approved rider/.test(j.error), "an active ri
 await sql`update admins set active = false where user_id = ${RICO}`;
 j = await apply("09170000003");
 ok(j._status === 409 && /switched off/.test(j.error), "a switched-off rider is told to call the store");
+j = await pre("09170000003");
+ok(j._status === 409 && /switched off/.test(j.error), "step 1 tells them too, before the photos");
 await seed("RA-GONE1", "09172222222", "approved", GONE); // approved, then deleted in the back office (no account any more)
+j = await pre("09172222222");
+ok(j._status === 200 && j.ok, "step 1 lets a deleted rider through before the photos");
 j = await apply("09172222222");
 ok(j._status === 200 && /^RA-/.test(j.ref), "a rider the owner deleted can apply again (" + j.ref + ")");
 const [old] = await sql`select status, review_note from rider_applications where ref = 'RA-GONE1'`;

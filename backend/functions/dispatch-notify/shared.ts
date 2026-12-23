@@ -1,7 +1,7 @@
 import { createClient, SupabaseClient } from "jsr:@supabase/supabase-js@2";
 
 export const SITE = "https://thebrewbox.onrender.com";
-const ALLOWED_ORIGINS = [SITE, "http://localhost:8765"];
+const ALLOWED_ORIGINS = [SITE, "https://backoffice-tbb.onrender.com", "https://rider-tbb.onrender.com", "http://localhost:8765"];
 
 export function cors(req: Request) {
   const o = req.headers.get("origin") || "";
@@ -19,8 +19,10 @@ export function siteFor(req: Request) {
 export function json(req: Request, data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...cors(req), "Content-Type": "application/json" } });
 }
-export function admin(): SupabaseClient {
-  return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+// actor: the signed-in team member this server call acts for. The database's activity log credits their changes to them.
+export function admin(actor?: string, via = "Back office"): SupabaseClient {
+  const headers: Record<string, string> = actor ? { "x-tbb-actor": actor, "x-tbb-via": via } : {};
+  return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, global: { headers } });
 }
 export function mayaBase(env: string) {
   return env === "production" ? "https://pg.maya.ph" : "https://pg-sandbox.paymaya.com";

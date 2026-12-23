@@ -83,7 +83,7 @@
     });
   });
 
-  Array.prototype.forEach.call(document.querySelectorAll('.signout'), function (b) { b.addEventListener('click', function () { sb.auth.signOut().then(function () { location.reload(); }); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('.signout'), function (b) { b.addEventListener('click', function () { sb.auth.signOut({ scope: 'local' }).then(function () { location.reload(); }); }); });
 
   function boot() {
     sb.auth.getSession().then(function (s) {
@@ -96,8 +96,8 @@
       if (RECOVERY) { clearHash(); return show('v-reset'); }
       me = session.user;
       sb.from('admins').select('*').eq('user_id', me.id).maybeSingle().then(function (r) {
-        if (!r.data) { show('v-login'); $('login-err').textContent = 'This account has no back-office access.'; $('login-err').hidden = false; sb.auth.signOut(); return; }
-        if (r.data.active === false) { show('v-login'); $('login-err').textContent = 'This login has been switched off by the owner.'; $('login-err').hidden = false; sb.auth.signOut(); return; }
+        if (!r.data) { show('v-login'); $('login-err').textContent = 'This account has no back-office access.'; $('login-err').hidden = false; sb.auth.signOut({ scope: 'local' }); return; }
+        if (r.data.active === false) { show('v-login'); $('login-err').textContent = 'This login has been switched off by the owner.'; $('login-err').hidden = false; sb.auth.signOut({ scope: 'local' }); return; }
         if (r.data.role === 'rider') { location.replace('rider.html'); return; } // riders use their own portal
         if (r.data.role === 'purchaser') { location.replace('purchasing.html'); return; } // purchasers too
         if (r.data.must_change_password) return show('v-pass');
@@ -167,19 +167,54 @@
   }
   Array.prototype.forEach.call(document.querySelectorAll('.tabbtn'), function (b) { b.addEventListener('click', function () { tab(b.dataset.tab); }); });
 
+
+  /* ---------- keep the tablet signed in ----------
+     After the tablet sleeps, Android/Huawei pause timers, the sign-in token runs out and the app asks the
+     database as a guest ("permission denied for table orders"). Renew the sign-in quietly and try again;
+     only if it can't be renewed, show the sign-in screen once instead of a red error every 20 seconds. */
+  var healing = null;
+  function authErr(e) { return !!e && /permission denied|jwt|token|not authenticated|401|PGRST30/i.test((e.message || '') + ' ' + (e.code || '')); }
+  function heal() {
+    if (healing) return healing;
+    healing = sb.auth.getSession().then(function (r) {
+      var s = r.data && r.data.session;
+      if (s && s.expires_at && s.expires_at * 1000 > Date.now() + 30000) return true;
+      return sb.auth.refreshSession().then(function (x) { return !!(x.data && x.data.session); });
+    }).catch(function () { return false; }).then(function (ok) { healing = null; return ok; });
+    return healing;
+  }
+  function signedOutQuietly() {
+    show('v-login');
+    $('login-err').textContent = 'You were signed out because the tablet was asleep for a long time. Sign in again — your orders are safe.';
+    $('login-err').hidden = false;
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || !me) return;
+    try { sb.auth.startAutoRefresh(); } catch (e) {}
+    heal().then(function (ok) { if (ok) { try { loadOrders(); } catch (e) {} } else signedOutQuietly(); });
+  });
+  window.addEventListener('online', function () { if (me) heal().then(function (ok) { if (ok) try { loadOrders(); } catch (e) {} }); });
   /* ---------- orders ---------- */
   var PAYTXT = { paid: 'PAID', pending: 'AWAITING PAYMENT', pay_at_counter: 'PAY AT COUNTER', failed: 'PAYMENT FAILED', expired: 'EXPIRED', cancelled: 'PAYMENT CANCELLED', refunded: 'REFUNDED' };
   var PAYTONE = { paid: 'ok', pay_at_counter: 'wait', pending: 'wait' };
   var NEXT = { new: ['preparing', 'START PREPARING'], preparing: ['ready', 'MARK READY'], ready: ['completed', 'COMPLETE'] };
   // A sale = paid, not cancelled, not voided, not a test. Cancelled and voided orders never count in Paid today or sales, archived or not.
   function isSale(o) { return o.payment_status === 'paid' && o.status !== 'cancelled' && !o.voided_at && !o.is_test; }
+  var knownBack = {};
   function startOfToday() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); }
   function loadOrders() {
     var q = sb.from('orders').select('*').order('created_at', { ascending: false }).limit(200);
     if (filter === 'today') q = q.gte('created_at', startOfToday());
+    if (filter === 'completed') q = q.eq('status', 'completed').is('voided_at', null);
+    if (filter === 'voided') q = q.not('voided_at', 'is', null);
     if (filter === 'day' && $('o-day').value) { var d0 = new Date($('o-day').value + 'T00:00:00'); q = q.gte('created_at', d0.toISOString()).lt('created_at', new Date(d0.getTime() + 864e5).toISOString()); }
     q.then(function (r) {
-      if (r.error) { toast('Could not load orders: ' + r.error.message, true); return; }
+      if (r.error) {
+        if (authErr(r.error)) { if (!loadOrders.retry) { loadOrders.retry = 1; heal().then(function (ok) { if (ok) loadOrders(); else signedOutQuietly(); }); } else { loadOrders.retry = 0; signedOutQuietly(); } return; }
+        if (!loadOrders.lastErr || Date.now() - loadOrders.lastErr > 120000) { loadOrders.lastErr = Date.now(); toast('Orders didn’t refresh (' + r.error.message + '). Trying again…', true); }
+        return;
+      }
+      loadOrders.retry = 0;
       var fresh = r.data.filter(function (o) { return !knownIds[o.id] && o.entry_source !== 'backdated'; });
       if (Object.keys(knownIds).length && fresh.length) newOrderAlarm(fresh);
       r.data.forEach(function (o) {
@@ -187,6 +222,8 @@
           ringMessage(); toast('❌ ' + (o.customer_name || 'Customer') + ' cancelled ' + o.ref + (o.cancel_reason ? ' — ' + o.cancel_reason : '') + '. Stop making it.', true);
           sysNote('❌ Order ' + o.ref + ' cancelled', (o.customer_name || '') + (o.cancel_reason ? ' · ' + o.cancel_reason : ''), 'cxl-' + o.ref);
         }
+        if (knownIds[o.id] && o.backout_at && knownBack[o.id] !== o.backout_at && Date.now() - Date.parse(o.backout_at) < 600000) { ringMessage(); toast('⚠ ' + (o.backout_rider || 'The rider') + ' backed out of ' + o.ref + '. ' + (o.backout_reason || ''), true); sysNote('⚠ Rider backed out · ' + o.ref, o.backout_reason || '', 'backout-' + o.ref); }
+        knownBack[o.id] = o.backout_at;
         knownIds[o.id] = o.status;
       });
       orders = r.data; drawOrders(); loadMsgs(); silenceIfDone();
@@ -201,24 +238,30 @@
     var ae = document.activeElement;
     if (ae && ae.closest && ae.closest('.ochat') && ae.value) { if (!drawPending) { drawPending = true; ae.addEventListener('blur', function () { drawPending = false; setTimeout(drawOrders, 150); }, { once: true }); } return; }
     var list = orders.filter(function (o) {
+      if (filter === 'voided') return !!o.voided_at;
+      if (o.voided_at) return false; // voided orders live only in the Voided tab
       if (filter === 'archived') return !!o.archived_at;
       if (o.archived_at) return false;
-      if (filter === 'today') return o.status !== 'completed' && o.status !== 'cancelled';
+      if (filter === 'today') return o.status !== 'completed' && o.status !== 'cancelled' && !o.voided_at;
       if (filter === 'cancelled') return o.status === 'cancelled';
+      if (filter === 'completed') return o.status === 'completed';
       if (filter === 'active') return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && o.payment_status !== 'failed' && o.payment_status !== 'expired' && o.payment_status !== 'cancelled';
       if (filter === 'unpaid') return ['paid', 'refunded'].indexOf(o.payment_status) < 0 && o.status !== 'cancelled';
       return true;
     });
+    if (filter === 'completed') list.sort(function (a, b) { return String(b.delivered_at || b.updated_at || b.created_at || '').localeCompare(String(a.delivered_at || a.updated_at || a.created_at || '')); });
+    if (filter === 'voided') list.sort(function (a, b) { return String(b.voided_at).localeCompare(String(a.voided_at)); });
     if (filter === 'cancelled') list.sort(function (a, b) { return String(b.cancelled_at || b.updated_at || '').localeCompare(String(a.cancelled_at || a.updated_at || '')); });
     var arch = list.filter(archivable);
     $('o-archive-all').hidden = !((filter === 'unpaid' || filter === 'cancelled') && arch.length && can('orders'));
     $('o-archive-all').textContent = '🗄 ARCHIVE ALL ' + arch.length + (filter === 'unpaid' ? ' UNPAID' : ' CANCELLED');
     $('o-archive-all').onclick = function () { if (confirmBox('Archive ' + arch.length + ' order' + (arch.length > 1 ? 's' : '') + '? They leave this list but stay saved under Archived, in exports and in customer history.')) archive(arch, true); };
-    $('orders-hint').textContent = filter === 'unpaid' ? 'Orders not paid yet. Today’s open orders can’t be archived until they’re finished or cancelled.' : filter === 'archived' ? 'Archived orders are kept for records and customer insights. Unarchive to bring one back.' : filter === 'today' ? 'Open orders today. Completed and cancelled orders move off this list — find them under All, Cancelled orders, or pick a day.' : filter === 'cancelled' ? 'Cancelled orders, newest first, with who cancelled and why.' : '';
+    var vb = document.querySelector('[data-f="voided"].fbtn'); if (vb) vb.hidden = !isOwner();
+    $('orders-hint').textContent = filter === 'voided' ? list.length + ' voided order' + (list.length === 1 ? '' : 's') + ' · ' + T.peso(list.reduce(function (t, o) { return t + o.total; }, 0)) + ' in total, not counted in sales. They’re locked. Un-voiding needs your password.' : filter === 'unpaid' ? 'Orders not paid yet. Today’s open orders can’t be archived until they’re finished or cancelled.' : filter === 'archived' ? 'Archived orders are kept for records and customer insights. Unarchive to bring one back.' : filter === 'today' ? 'Open orders today. Completed, cancelled and voided orders move off this list — find them under Completed, Cancelled orders or Voided.' : filter === 'cancelled' ? 'Cancelled orders, newest first, with who cancelled and why.' : filter === 'completed' ? 'Completed orders, newest first. Pick a day on the calendar to see an older day.' : '';
     var paid = orders.filter(function (o) { return isSale(o) && o.created_at >= startOfToday(); });
-    $('k-today').textContent = orders.filter(function (o) { return o.created_at >= startOfToday() && !o.is_test; }).length;
+    $('k-today').textContent = orders.filter(function (o) { return o.created_at >= startOfToday() && !o.is_test && !o.voided_at; }).length;
     $('k-sales').textContent = T.peso(paid.reduce(function (t, o) { return t + o.total; }, 0));
-    $('k-active').textContent = orders.filter(function (o) { return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1; }).length;
+    $('k-active').textContent = orders.filter(function (o) { return !o.voided_at && ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1; }).length;
     var box = $('orders'); box.innerHTML = '';
     $('orders-empty').hidden = list.length > 0;
     list.forEach(function (o) {
@@ -237,7 +280,7 @@
         (o.cash_tendered && o.payment_status === 'pay_at_counter' && !o.pay_ref ? '<div style="font-size:14px;background:#FFF4D6;color:#6A4A00;border-radius:10px;padding:8px 10px;font-weight:700">💵 Customer pays with ' + T.peso(o.cash_tendered) + (o.cash_tendered > o.total ? ' — prepare ' + T.peso(o.cash_tendered - o.total) + ' change' + (o.order_type === 'delivery' ? ' for the rider' : '') : ' (exact amount)') + '</div>' : '') +
         (o.pay_ref ? '<div style="font-size:14px;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px">QR payment ref: <strong>' + esc(o.pay_ref) + '</strong>' + (o.payment_status === 'pay_at_counter' ? ' · check it in your Maya app, then MARK PAID' : '') + '</div>' : '') +
         (o.status === 'cancelled' ? '<div class="cxl"><strong>Cancelled by ' + (o.cancelled_by === 'customer' ? 'the customer' : 'the store') + '</strong>' + (o.cancelled_at ? ' · ' + new Date(o.cancelled_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + (o.cancel_reason ? '<br>Reason: ' + esc(o.cancel_reason) : '') + '<br>Not counted in Paid today or sales.' + (o.payment_status === 'paid' && !o.is_test ? ' Money was received for this order, so refund the customer' + (o.payment_method === 'online' ? ' in ' + gwName(o) : '') + ' if you haven’t yet.' : '') + '</div>' : '') +
-        (o.voided_at ? '<div class="cxl"><strong>Voided by ' + esc(o.voided_by_name || 'admin') + '</strong> · ' + new Date(o.voided_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + (o.void_reason ? '<br>Reason: ' + esc(o.void_reason) : '') + '<br>Not counted in Paid today or sales. Only the Owner (or someone allowed to void) can change it.</div>' : '') +
+        (o.voided_at ? '<div class="cxl"><strong>Voided by ' + esc(o.voided_by_name || 'admin') + '</strong> · ' + new Date(o.voided_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + (o.void_reason ? '<br>Reason: ' + esc(o.void_reason) : '') + '<br>Not counted in Paid today or sales. Locked. Un-voiding needs the Owner’s password.</div>' : '') +
         (o.receipt_path ? '<button type="button" class="orcpt" data-rcpt="' + esc(o.ref) + '" style="all:unset;cursor:pointer;display:flex;gap:10px;align-items:center;background:#E3EEFF;color:#0A4DB8;border-radius:10px;padding:8px 10px;font-size:13.5px"><img alt="Customer payment receipt" data-rp="' + esc(o.receipt_path) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="width:56px;height:72px;object-fit:cover;border-radius:8px;background:#C9D9F2;flex:none"><span><strong>🧾 Customer receipt</strong><br>' + (o.receipt_uploaded_at ? 'Sent ' + new Date(o.receipt_uploaded_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ' : '') + 'tap to view' + (o.payment_status === 'pay_at_counter' ? ', check it matches your Maya app, then MARK PAID' : '') + '</span></button>' : '') +
         (o.order_type === 'delivery' ? dBox(o) : '') +
         (o.notes ? '<div class="onote">📝 Note: ' + esc(o.notes) + '</div>' : '') +
@@ -259,21 +302,32 @@
       var mm = msgs[o.id] || [], un = mm.filter(function (m) { return m.sender === 'customer' && m.channel !== 'rider' && !m.read_by_store_at; }).length;
       btn('💬 CHAT' + (mm.length ? ' (' + mm.length + ')' : ''), function () { toggleChat(card, o); }, un ? 'primary' : '');
       if (un) { var badge = document.createElement('span'); badge.className = 'unread'; badge.textContent = un + ' new'; acts.lastChild.appendChild(badge); }
-      if (can('orders') && o.order_type === 'dine_in' && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('🥡 MAKE IT TAKE-OUT', function () { toTakeout(o, this); }, 'ghost');
-      if (can('orders') && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('📦 + CONTAINERS', function () { ocOpen(o); }, 'ghost');
+      if (can('orders') && !o.voided_at && o.order_type === 'dine_in' && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('🥡 MAKE IT TAKE-OUT', function () { toTakeout(o, this); }, 'ghost');
+      if (can('orders') && !o.voided_at && ['completed', 'cancelled'].indexOf(o.status) < 0 && ['pending', 'refunded'].indexOf(o.payment_status) < 0 && o.entry_source !== 'backdated') btn('📦 + CONTAINERS', function () { ocOpen(o); }, 'ghost');
       if (o.receipt_path) btn('🧾 RECEIPTS', function () { openReceipts(o.ref, o.receipt_path); });
       var rc = card.querySelector('.orcpt'); if (rc) { rc.addEventListener('click', function (ev) { ev.stopPropagation(); openReceipts(o.ref, o.receipt_path); }); rcptThumb(rc.querySelector('img')); }
       if (can('orders') && o.archived_at) btn('↩ UNARCHIVE', function () { archive([o], false); }, 'ghost');
       else if (can('orders') && archivable(o)) btn('🗄 ARCHIVE', function () { archive([o], true); }, 'ghost');
       btn('EXPORT', function () { exportOrder(o); }, 'ghost');
       if (window.TBBReports && (can('orders') || can('void'))) btn('🧾 PRINT SLIP', function () { TBBReports.slip(o); }, 'ghost');
-      if (window.TBBReports && can('void')) btn(o.voided_at ? 'UN-VOID' : 'VOID', function () { TBBReports.voidOrder(o, function (row) { orders = orders.map(function (x) { return x.id === row.id ? row : x; }); drawOrders(); }); }, 'ghost');
-      if (o.status !== 'cancelled' && o.status !== 'completed' && !o.voided_at) btn('CANCEL', function () { cxlOpen(o); }, 'ghost');
+      // cancel and void sit apart, behind their own switch, so nobody hits them while working
+      var canX = o.status !== 'cancelled' && o.status !== 'completed' && !o.voided_at, canV = window.TBBReports && isOwner();
+      if (canX || canV) {
+        var dz = document.createElement('div'); dz.style.cssText = 'margin-top:26px;border-top:1px dashed #D9C9A8;padding-top:12px;display:flex;flex-direction:column;align-items:flex-end;gap:10px';
+        dz.innerHTML = '<button type="button" data-dz aria-expanded="' + !!dzOpen[o.id] + '" style="border:0;background:none;cursor:pointer;font:600 13px Manrope,system-ui,sans-serif;color:#6B5A45;min-height:44px;padding:0 4px;text-decoration:underline">' + (dzOpen[o.id] ? 'Close' : o.voided_at ? 'Un-void…' : canX ? 'Cancel this order…' : 'Void this order…') + '</button>';
+        dz.firstChild.onclick = function () { if (dzOpen[o.id]) delete dzOpen[o.id]; else dzOpen[o.id] = 1; drawOrders(); };
+        acts.parentNode.insertBefore(dz, acts.nextSibling);
+        if (dzOpen[o.id]) { var dr = document.createElement('div'); dr.style.cssText = 'display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end'; dz.appendChild(dr); acts = dr; }
+        else canX = canV = false;
+      }
+      if (canV) btn(o.voided_at ? '🔒 UN-VOID (PASSWORD)' : 'VOID', function () { TBBReports.voidOrder(o, function (row) { delete dzOpen[o.id]; orders = orders.map(function (x) { return x.id === row.id ? row : x; }); drawOrders(); }); }, 'ghost');
+      if (canX) btn('✕ CANCEL ORDER', function () { cxlOpen(o); }, 'ghost');
       box.appendChild(card);
       if (openChats[o.id]) toggleChat(card, o, true);
     });
     tick();
   }
+  var dzOpen = {}; // orders whose cancel/void buttons are showing
   function confirmBox(msg) { return window.confirm(msg); }
   /* ---------- cancel from the KDS: pick a reason, then confirm a second time. Saved on the order and in the Activity log.
      Cancelling never refunds money here; any refund is the Owner's to do. ---------- */
@@ -400,7 +454,7 @@
   function subscribe() {
     if (channel) return;
     channel = sb.channel('orders-live').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, function () { loadOrders(); loadClub(); }).subscribe();
-    setInterval(loadOrders, 20000);
+    setInterval(loadOrders, 20000); loadProblems(true); setInterval(function () { loadProblems(); }, 60000);
   }
   var actx = null;
   function chime() {
@@ -933,6 +987,8 @@
     });
   }
   function drawLoy() {
+    // Points program settings: the Owner, or a team member the Owner gave "Points program" access (Team tab)
+    if ($('loy-form')) $('loy-form').hidden = !(isOwner() || (acct && acct.can_points_program));
     $('l-enabled').checked = loy.enabled;
     $('l-pesos').value = loy.points_per_peso > 0 ? Math.round(1 / loy.points_per_peso) : '';
     $('l-welcome').value = loy.welcome_points == null ? '' : loy.welcome_points;
@@ -1385,7 +1441,11 @@
   function loadTeam() {
     if (!isOwner() || !$('tm-list')) return;
     if (!raData) raLoad();
-    api('team_list').then(function (d) { if (d.error) { $('tm-list').innerHTML = '<p class="err">' + esc(d.error) + '</p>'; return; } team = d.team || []; drawTeam(); });
+    Promise.all([api('team_list'), sb.rpc('points_access_list')]).then(function (r) {
+      var d = r[0]; if (d.error) { $('tm-list').innerHTML = '<p class="err">' + esc(d.error) + '</p>'; return; }
+      var pa = {}; ((r[1] && r[1].data) || []).forEach(function (x) { pa[x.user_id] = x.can_points_program; });
+      team = (d.team || []).map(function (m) { m.can_points_program = !!pa[m.user_id]; return m; }); drawTeam();
+    });
   }
   function drawTeam() {
     $('tm-list').innerHTML = team.map(function (m) {
@@ -1395,7 +1455,8 @@
       var seen = m.last_sign_in_at ? 'Last sign-in ' + new Date(m.last_sign_in_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never signed in';
       return '<div class="tm" data-id="' + m.user_id + '">' +
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><strong style="font-size:16px">' + esc(m.name || m.email) + '</strong> <span style="color:#6B5A45;font-size:13px">' + esc(ROLE_NAME[m.role] || m.role) + '</span><div style="font-size:13px;color:#4A3B2C">' + esc(m.email) + ' · ' + seen + '</div></div>' + status + '</div>' +
-        '<div>' + chips + '</div>' +
+        '<div>' + chips + (m.can_points_program && !owner ? '<span class="chip">⭐ Points program settings</span>' : '') + '</div>' +
+        (owner || m.role === 'rider' ? '' : '<label class="area" style="max-width:560px"><input type="checkbox" data-pts="1"' + (m.can_points_program ? ' checked' : '') + '><span><strong>⭐ Points program settings</strong><small>Can change Points program, TBB card levels, family members per card and the website invite (Customers & points → SAVE PROGRAM). Off = they can’t see or change it.</small></span></label>') +
         (owner ? '' : '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn" data-act="edit" type="button">EDIT ACCESS</button><button class="abtn" data-act="reset" type="button">NEW TEMPORARY PASSWORD</button><button class="abtn ghost" data-act="toggle" type="button">' + (m.active === false ? 'SWITCH ON' : 'SWITCH OFF') + '</button><button class="abtn ghost" data-act="remove" type="button" style="color:#8A2A14">REMOVE</button></div>' +
           '<div class="tm-edit" hidden style="display:flex;flex-direction:column;gap:10px;background:#FBF8F2;border-radius:14px;padding:14px"><div class="grid2"><div class="field"><label>Name</label><input data-f="name" maxlength="60" value="' + esc(m.name || '') + '"></div><div class="field"><label>Role</label><select data-f="role">' + ['manager', 'cashier', 'marketing', 'purchaser', 'custom', 'rider'].map(function (r) { return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_NAME[r] + '</option>'; }).join('') + '</select></div></div><div class="grid2" data-f="riderbox"' + (m.role === 'rider' ? '' : ' hidden') + '><div class="field"><label>Mobile</label><input data-f="phone" type="tel" value="' + esc(m.phone || '') + '"></div><div class="field"><label>Vehicle</label><input data-f="vehicle" maxlength="60" value="' + esc(m.vehicle || '') + '"></div><div class="field"><label>Motorcycle model</label><input data-f="vehicle_model" maxlength="60" placeholder="e.g. Honda Click 125" value="' + esc(m.vehicle_model || '') + '"></div><div class="field"><label>Color</label><input data-f="vehicle_color" maxlength="30" placeholder="e.g. Matte black" value="' + esc(m.vehicle_color || '') + '"></div><div class="field"><label>Plate number</label><input data-f="plate_no" maxlength="15" placeholder="e.g. 123 ABC" value="' + esc(m.plate_no || '') + '"></div></div><div class="areas" data-f="areas"' + (m.role === 'rider' ? ' hidden' : '') + '></div><div style="display:flex;gap:8px"><button class="abtn primary" data-act="save" type="button">SAVE ACCESS</button><button class="abtn ghost" data-act="cancel" type="button">CANCEL</button></div></div>') +
         '</div>';
@@ -1408,6 +1469,16 @@
       box.addEventListener('change', function () { sel.value = roleFor(picked(box), sel.value); });
     });
   }
+  if ($('tm-list')) $('tm-list').addEventListener('change', function (e) {
+    var c = e.target.closest('input[data-pts]'); if (!c) return;
+    var row = c.closest('.tm'), id = row.dataset.id, m = team.filter(function (x) { return x.user_id === id; })[0], on = c.checked;
+    c.disabled = true;
+    sb.rpc('points_access_set', { p_user: id, p_on: on }).then(function (r) {
+      c.disabled = false;
+      if (r.error) { c.checked = !on; return toast(r.error.message, true); }
+      m.can_points_program = on; toast((m.name || m.email) + (on ? ' can now change the points program.' : ' can no longer see or change the points program.')); drawTeam();
+    });
+  });
   if ($('tm-list')) $('tm-list').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-act]'); if (!b) return;
     var row = b.closest('.tm'), id = row.dataset.id, m = team.filter(function (x) { return x.user_id === id; })[0], ed = row.querySelector('.tm-edit');
@@ -1669,7 +1740,7 @@
         sysNote('💬 ' + (o ? o.customer_name + ' · ' + o.ref : 'Customer message'), m.body.slice(0, 120), 'msg-' + m.id);
         toast('💬 New message' + (o ? ' from ' + o.customer_name + ' (' + o.ref + ')' : '') + ': ' + m.body.slice(0, 80));
       }
-      loadMsgs();
+      loadMsgs(); if (m.sender === 'customer' && /^⚠/.test(m.body)) loadProblems(true);
     }).subscribe();
   }
   /* ---------- team email alerts (owner) ---------- */
@@ -1983,13 +2054,15 @@
   });
 
   /* ---------- Deliveries: riders, assignment, live monitoring ---------- */
-  var riders = [], ridersAt = 0, tracks = {}, dMap = null, dMarks = {}, dWatching = false;
+  var riders = [], offRiders = [], ridersAt = 0, tracks = {}, dMap = null, dMarks = {}, dWatching = false;
   function ago(iso) { return window.TBBMap ? TBBMap.ago(iso) : ''; }
   function loadRiders(force) {
     if (!can('orders')) return Promise.resolve();
     if (!force && Date.now() - ridersAt < 30000) return Promise.resolve();
     ridersAt = Date.now();
-    return api('riders').then(function (d) { if (d && d.riders) { riders = d.riders; riderLines(); if (!$('t-delivery').hidden) dDraw(); } });
+    sb.from('offline_riders').select('*').order('name').then(function (r) { if (!r.error) { offRiders = r.data || []; if (!$('t-delivery').hidden) dDraw(); } });
+    sb.from('store_settings').select('store_delivery_staff').eq('id', 1).maybeSingle().then(function (r) { if (r.data) storeStaff = !!r.data.store_delivery_staff; });
+    return api('riders').catch(function () { return null; }).then(function (d) { ridersErr = !(d && d.riders); if (ridersErr) ridersAt = 0; if (d && d.riders) { riders = d.riders; riderLines(); if (!$('t-delivery').hidden) dDraw(); } });
   }
   /* store ↔ rider calls: one private channel per rider; a rider calling the store rings this page wherever you are */
   var rLines = {};
@@ -2015,26 +2088,116 @@
     if (o.delivered_at || o.status === 'completed') return 'Delivered';
     if (o.arrived_at) return 'Rider arrived';
     if (o.out_at) return 'On the way';
+    if (o.offline_rider_id && (storeRow() || {}).id === o.offline_rider_id) return 'Store delivery · ' + (o.status === 'ready' ? 'ready to go' : 'preparing');
+    if (o.offline_rider_id) return 'No-app rider · ' + (o.status === 'ready' ? 'ready for pickup' : 'store preparing');
+    if (o.rider_picked_at) return 'Rider has the order';
+    if (o.to_store_at) return 'Rider going to store';
     if (o.rider_id) return o.status === 'ready' ? 'Assigned · ready for pickup' : 'Assigned · store preparing';
     return o.status === 'ready' ? 'Ready · needs a rider' : 'Needs a rider';
   }
+  /* who delivers this? every choice is a button. "Store will deliver" is the owner's, or the team's when the owner switches it on */
+  var pickOpen = {}, storeStaff = false, ridersErr = false;
+  function storeRow() { return offRiders.filter(function (x) { return x.is_store; })[0]; }
+  function canStore() { return !!storeRow() && (isOwner() || storeStaff); }
+  function picker(o, rs) {
+    var cur = o.rider_id || (o.offline_rider_id ? 'off:' + o.offline_rider_id : ''), sr = storeRow();
+    function chip(v, label, kind) { var on = v === cur; return '<button type="button" class="abtn ' + (on ? 'primary' : kind === 'store' ? '' : 'ghost') + '" data-pick="' + esc(v) + '" data-oid="' + o.id + '" aria-pressed="' + on + '" style="min-height:46px;letter-spacing:0;text-transform:none">' + (on ? '✓ ' : '') + label + '</button>'; }
+    if (cur && !pickOpen[o.id]) return '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="abtn ghost" data-pickopen="' + o.id + '">↔ CHANGE WHO DELIVERS</button></span>';
+    var h = '<div style="display:flex;flex-direction:column;gap:8px"><strong>Who will deliver this?</strong>';
+    if (sr && canStore()) h += '<span style="display:flex;gap:8px;flex-wrap:wrap">' + chip('off:' + sr.id, '🏪 Store will deliver', 'store') + '</span>';
+    if (rs.length) h += '<span style="font-size:13px;color:#4A3B2C">Riders with the app (tap one, their phone rings)</span><span style="display:flex;gap:8px;flex-wrap:wrap">' + rs.map(function (r) { if (r.deliveries && r.id !== cur) return '<button type="button" class="abtn ghost" disabled style="min-height:46px;letter-spacing:0;text-transform:none;opacity:.55">🛵 ' + esc(r.name) + ' · on a delivery</button>'; return chip(r.id, (r.on_duty ? '🟢 ' : '⚪ ') + esc(r.name) + (r.deliveries ? ' · ' + r.deliveries + ' active' : r.on_duty ? '' : ' · off duty')); }).join('') + '</span>';
+    if (cur) h += '<span><button type="button" class="abtn ghost" data-pick="" data-oid="' + o.id + '">✕ REMOVE FROM THIS ORDER</button></span>';
+    return h + '</div>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-pick],[data-pickopen],[data-ophoto]'); if (!b) return; e.stopPropagation();
+    if (b.hasAttribute('data-ophoto')) { sb.storage.from('order-photos').createSignedUrl(b.dataset.ophoto, 600).then(function (r) { if (r.error) return toast('Could not open the photo.', true); photoBox(r.data.signedUrl); }); return; }
+    if (b.hasAttribute('data-pickopen')) { pickOpen[b.dataset.pickopen] = 1; drawOrders(); if (!$('t-delivery').hidden) dDraw(); return; }
+    var o = orders.filter(function (y) { return y.id === b.dataset.oid; })[0]; if (!o || b.getAttribute('aria-pressed') === 'true') return;
+    b.disabled = true; delete pickOpen[o.id]; assign(o, b.dataset.pick);
+  });
+  function photoBox(u) {
+    var ov = document.createElement('div'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Photo'); ov.style.cssText = 'position:fixed;inset:0;z-index:95;background:rgba(20,16,10,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px';
+    ov.innerHTML = '<img alt="Order photo" src="' + esc(u) + '" style="max-width:100%;max-height:82vh;border-radius:14px"><button type="button" class="abtn" style="min-height:48px">CLOSE</button>'; ov.onclick = function () { ov.remove(); }; document.body.appendChild(ov); ov.querySelector('button').focus();
+  }
+  /* ---------- customer problem reports (photo + what happened), store team only ---------- */
+  var PROBKIND = { spill: '💧 Spilled or damaged', wrong_item: '🔁 Wrong item', missing_item: '❓ Missing item', quality: '👎 Taste or quality', late: '⏱ Came late', other: '💬 Other concern' }, probAt = 0;
+  function loadProblems(force) {
+    var box = $('o-problems'); if (!box || !can('orders') || (!force && Date.now() - probAt < 15000)) return; probAt = Date.now();
+    sb.from('order_problems').select('*, orders(ref, customer_name, phone, total)').is('resolved_at', null).order('created_at', { ascending: false }).limit(20).then(function (r) {
+      if (r.error) return; var l = r.data || []; box.hidden = !l.length; if (!l.length) { box.innerHTML = ''; return; }
+      box.innerHTML = '<h2 style="font-size:22px">⚠ Customer reports to settle · ' + l.length + '</h2>' + l.map(function (p) { var o = p.orders || {}; return '<div style="border-top:1px solid #EFE6D3;padding-top:10px;display:flex;flex-direction:column;gap:6px;font-size:14.5px"><span><strong>' + esc(o.ref || '') + ' · ' + esc(o.customer_name || '') + '</strong> · <a href="tel:' + esc(o.phone || '') + '">' + esc(o.phone || '') + '</a></span><span><strong>' + (PROBKIND[p.kind] || esc(p.kind)) + '</strong>' + (p.note ? ': ' + esc(p.note) : '') + '</span><span style="color:#6B5A45;font-size:13px">' + new Date(p.created_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</span><span style="display:flex;gap:8px;flex-wrap:wrap">' + (p.photo_path ? '<button type="button" class="abtn" data-ophoto="' + esc(p.photo_path) + '">📷 VIEW PHOTO</button>' : '') + '<button type="button" class="abtn primary" data-solve="' + p.id + '">✓ SETTLED</button></span></div>'; }).join('');
+      box.querySelectorAll('[data-solve]').forEach(function (b) { b.onclick = function () {
+        var n = window.prompt('How was it settled? The customer will see this (optional). This does not refund any money.', ''); if (n === null) return; b.disabled = true;
+        sb.from('order_problems').update({ resolved_at: new Date().toISOString(), resolved_by: me.id, resolved_note: n.trim().slice(0, 300) || null }).eq('id', +b.dataset.solve).then(function (r) { if (r.error) { b.disabled = false; return toast('Could not save: ' + r.error.message, true); } toast('Settled ✓'); loadProblems(true); });
+      }; });
+    });
+  }
   function dBox(o) {
-    var t = tracks[o.id] || {}, open = ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && !o.delivered_at;
+    var t = tracks[o.id] || {}, open = !o.voided_at && ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && !o.delivered_at;
     var rs = riders.filter(function (r) { return r.active || r.id === o.rider_id; });
-    var sel = open && can('orders') && !o.out_at ? '<label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>Rider</strong><select data-assign aria-label="Assign rider"><option value="">— choose a rider —</option>' + rs.map(function (r) { return '<option value="' + r.id + '"' + (r.id === o.rider_id ? ' selected' : '') + '>' + esc(r.name) + (r.deliveries ? ' (' + r.deliveries + ' active)' : '') + '</option>'; }).join('') + '</select></label>' : '';
+    var sel = open && can('orders') && !o.out_at ? picker(o, rs) : '';
     var rn = riders.filter(function (r) { return r.id === o.rider_id; })[0];
     return '<div class="dbox"><div><strong>📍 ' + esc(o.delivery_address || '') + '</strong>' + (o.delivery_landmark ? '<br><span style="color:#4A3B2C">Landmark: ' + esc(o.delivery_landmark) + '</span>' : '') + (o.delivery_zone_flag ? '<br><span style="color:#A12B1F;font-weight:700">⚠ ' + esc(o.delivery_zone_flag) + ' — check the fee with the rider</span>' : '') + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pill">' + esc(dStage(o)).toUpperCase() + '</span>' + (o.delivery_fee ? '<span class="pill">FEE ' + T.peso(o.delivery_fee) + '</span>' : '') +
-      (rn && !sel ? '<span>🛵 ' + esc(rn.name) + '</span>' : '') +
+      (o.order_photo_path ? '<button type="button" class="abtn ghost" data-ophoto="' + esc(o.order_photo_path) + '">📷 ORDER PHOTO</button>' : '') +
+      (rn ? '<span>🛵 ' + esc(rn.name) + '</span>' : '') +
       (o.out_at && t.rider_at ? '<span style="color:#4A3B2C">Rider GPS ' + ago(t.rider_at) + '</span>' : '') +
+      (open && !o.out_at && o.backout_at ? '<div style="flex-basis:100%;background:#F3D9D2;color:#7A1F0E;border-radius:12px;padding:10px 12px;line-height:1.45"><strong>⚠ ' + esc(o.backout_rider || 'The rider') + ' backed out</strong> · ' + new Date(o.backout_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '<br>Reason: ' + esc(o.backout_reason || '') + (o.backout_had_order ? '<br><strong>He had already picked it up. Check that the order is back at the store.</strong>' : '') + (o.rider_id || o.offline_rider_id ? '' : '<br>Looking for another rider. You can also pick one below.') + '</div>' : '') +
       '<span style="color:#4A3B2C">Customer GPS: ' + ({ sharing: 'shared ✓', declined: 'declined', stopped: 'stopped', blocked: 'blocked on phone' }[t.cust_sharing] || 'not shared') + '</span></div>' + sel +
-      (!riders.length && open ? '<span style="color:#8A2A14">No riders yet — add one in the Team tab.</span>' : '') +
-      (riders.length && open && !o.rider_id && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 ? '<span style="color:#8A5A00;font-weight:700">⚡ ' + (riders.some(function (r) { return r.on_duty; }) ? 'All On-duty riders are full — waiting in Open deliveries. Pick a rider above to assign now.' : 'No rider is On duty — riders were alerted to accept it. Pick one above to assign now.') + '</span>' : '') +
+      (!riders.length && open && !o.offline_rider_id ? '<span style="color:#8A2A14">' + (ridersErr ? 'App riders couldn’t load. Check the internet, they will show by themselves.' : 'No app riders yet. The owner can add one in the Team tab.') + '</span>' : '') +
+      (riders.length && open && !o.rider_id && !o.offline_rider_id && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1 ? '<span style="color:#8A5A00;font-weight:700">⚡ ' + (riders.some(function (r) { return r.on_duty && !r.deliveries; }) ? 'Ringing every free On-duty rider. The first to accept gets it.' : riders.some(function (r) { return r.on_duty; }) ? 'All On-duty riders are on a delivery. It rings again as soon as one is free.' : 'No rider is On duty — riders were alerted to accept it. Pick one above to assign now.') + '</span>' : '') +
       (rn && o.rider_id && !o.rider_accepted_at && !o.delivered_at ? '<span style="color:#8A5A00;font-weight:700">🔔 Ringing ' + esc(String(rn.name).split(' ')[0]) + ' — waiting for them to ACCEPT (moves to the next rider after 3 min)</span>' : '') +
+      offBox(o, open) +
       (rn && rn.active ? '<span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn ghost" data-rcall="' + esc(rn.id) + '">📞 CALL ' + esc(String(rn.name).split(' ')[0]).toUpperCase() + '</button></span>' : '') + '</div>';
   }
+
+  /* ---------- no-app (offline) riders: the store taps ON THE WAY / DELIVERED for them ---------- */
+  function offBox(o, open) {
+    if (!o.offline_rider_id) return '';
+    var x = offRiders.filter(function (r) { return r.id === o.offline_rider_id; })[0] || {}, nm = o.offline_rider_name || x.name || 'Rider';
+    var h = '<div style="background:#FBF3E2;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px"><span>' + (x.is_store ? '<strong>🏪 The store is delivering this.</strong> The customer sees “Our store team” and an estimated arrival. Riders’ alerts are off.' : '<strong>📵 ' + esc(x.name || nm) + '</strong> · no app. The customer sees “' + esc(nm) + ' is your rider” and an estimated arrival. Other riders’ alerts were switched off.') + '</span>';
+    if (open && o.customer_received_at) h += '<span style="background:#E4F2DC;color:#2B6A1F;border-radius:10px;padding:8px 10px;font-weight:700">✅ The customer tapped “I received my order” at ' + new Date(o.customer_received_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + '. Tap DELIVERED once you have the cash.</span>';
+    if (open && can('orders')) {
+      if (!o.out_at) h += '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select data-off-eta data-oid="' + o.id + '" aria-label="Estimated trip time">' + [10, 15, 20, 25, 30, 45, 60].map(function (m) { return '<option value="' + m + '"' + (m === 15 ? ' selected' : '') + '>~' + m + ' min trip</option>'; }).join('') + '</select><button type="button" class="abtn primary" data-off-out="' + o.id + '">🛵 ON THE WAY</button><button type="button" class="abtn" data-off-done="' + o.id + '">✓ ALREADY DELIVERED</button></span>';
+      else h += '<span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pill wait">LEFT ' + new Date(o.out_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) + ' · ~' + (o.offline_eta_min || 15) + ' MIN</span><button type="button" class="abtn primary" data-off-done="' + o.id + '">✓ DELIVERED</button></span>';
+    }
+    if (x.phone) h += '<a class="abtn ghost" style="align-self:flex-start;text-decoration:none" href="tel:' + esc(x.phone) + '">☎ CALL ' + esc(String(x.name || nm).split(' ')[0]).toUpperCase() + ' · ' + esc(x.phone) + '</a>';
+    return h + '</div>';
+  }
+  function offSave(o, upd, msg) {
+    sb.from('orders').update(upd).eq('id', o.id).select().single().then(function (r) {
+      if (r.error) { toast('Could not save: ' + r.error.message.replace(/^.*?: /, ''), true); return; }
+      orders = orders.map(function (y) { return y.id === o.id ? r.data : y; }); toast(msg); drawOrders(); if (!$('t-delivery').hidden) dDraw();
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-off-out],[data-off-done]'); if (!b) return;
+    var id = b.getAttribute('data-off-out') || b.getAttribute('data-off-done'), o = orders.filter(function (y) { return y.id === id; })[0]; if (!o) return;
+    if (b.hasAttribute('data-off-out')) {
+      if (o.status !== 'ready' && !confirm(o.ref + ' isn’t marked READY yet. Send it out anyway?')) return;
+      var es = b.parentNode.querySelector('[data-off-eta]'), m = es ? Number(es.value) : 15;
+      offSave(o, { out_at: new Date().toISOString(), offline_eta_min: m }, o.ref + ' is on the way · customer sees about ' + m + ' min.');
+    } else {
+      var upd = { status: 'completed', delivered_at: new Date().toISOString() };
+      if (o.payment_status !== 'paid') {
+        if (o.payment_status !== 'pay_at_counter') { toast(o.ref + ' isn’t paid yet. Settle the payment first.', true); return; }
+        if (!confirm('Is the cash in hand? ' + T.peso(o.total) + ' for ' + o.ref + '. Tap OK only if you already have it. This marks the order PAID and COMPLETED.')) return;
+        Object.assign(upd, { payment_status: 'paid', paid_with: o.paid_with === 'qrph' ? 'qrph' : 'cash', paid_at: new Date().toISOString(), cod_collected: true });
+      }
+      offSave(o, upd, o.ref + ' delivered ✓');
+    }
+  });
+  function offList() {
+    var box = $('d-off'); if (!box) return;
+    if (!isOwner() || !storeRow()) { box.innerHTML = ''; return; }
+    box.innerHTML = '<label class="toggle" style="margin-top:8px"><input type="checkbox" id="sd-staff"' + (storeStaff ? ' checked' : '') + '><span><strong>🏪 Let the store team use “Store will deliver”</strong><small>Off: only you, the owner, can use it. On: staff with Live orders can too.</small></span></label>';
+    var sw = $('sd-staff'); if (sw) sw.onchange = function () { var on = sw.checked; sw.disabled = true; sb.from('store_settings').update({ store_delivery_staff: on }).eq('id', 1).select('store_delivery_staff').single().then(function (r) { sw.disabled = false; if (r.error) { sw.checked = !on; return toast('Could not save: ' + r.error.message, true); } storeStaff = on; toast(on ? 'The store team can now use Store will deliver.' : 'Only you can use Store will deliver now.'); }); };
+  }
   function assign(o, riderId) {
-    if (riderId === (o.rider_id || '')) return;
+    if (riderId === (o.rider_id || '') && !o.offline_rider_id) return;
+    if (riderId.indexOf('off:') === 0) { offSave(o, { offline_rider_id: riderId.slice(4) }, ((storeRow() || {}).id === riderId.slice(4) ? 'The store will deliver ' : 'Rider set for ') + o.ref + '. Riders’ alerts were switched off.'); return; }
+    if (!riderId && o.offline_rider_id) { offSave(o, { offline_rider_id: null }, 'Rider removed from ' + o.ref + '.'); return; }
     sb.from('orders').update({ rider_id: riderId || null }).eq('id', o.id).select().single().then(function (r) {
       if (r.error) { toast('Could not assign: ' + r.error.message.replace(/^.*?: /, ''), true); drawOrders(); return; }
       orders = orders.map(function (x) { return x.id === o.id ? r.data : x; });
@@ -2060,8 +2223,8 @@
     var ds = orders.filter(function (o) { return o.order_type === 'delivery' && !o.archived_at; });
     var act = ds.filter(function (o) { return ['new', 'preparing', 'ready'].indexOf(o.status) > -1 && !o.delivered_at && ['paid', 'pay_at_counter'].indexOf(o.payment_status) > -1; });
     var today = ds.filter(function (o) { return o.created_at >= startOfToday(); });
-    $('dk-wait').textContent = act.filter(function (o) { return !o.rider_id; }).length;
-    $('dk-asg').textContent = act.filter(function (o) { return o.rider_id && !o.out_at; }).length;
+    $('dk-wait').textContent = act.filter(function (o) { return !o.rider_id && !o.offline_rider_id; }).length;
+    $('dk-asg').textContent = act.filter(function (o) { return (o.rider_id || o.offline_rider_id) && !o.out_at; }).length;
     $('dk-out').textContent = act.filter(function (o) { return o.out_at; }).length;
     $('dk-done').textContent = today.filter(function (o) { return o.status === 'completed'; }).length;
     var box = $('d-list');
@@ -2086,11 +2249,11 @@
         (r.active ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn" data-rcall="' + esc(r.id) + '">📞 CALL IN APP</button><a class="abtn ghost" href="tel:' + esc(r.phone) + '">☎ ' + esc(r.phone || '') + '</a></div>' : '') + '</div>';
     }).join('') : '<p style="color:#6B5A45">No riders yet. ' + (isOwner() ? 'Add one in the Team tab (role: Rider).' : 'Ask the owner to add riders.') + '</p>';
     $('d-riders').querySelectorAll('[data-rcall]').forEach(function (b) { b.onclick = function () { callRider(b.dataset.rcall); }; });
-    $('d-add-rider').hidden = !isOwner();
+    $('d-add-rider').hidden = !isOwner(); offList();
     var fin = today.filter(function (o) { return o.status === 'completed' || o.status === 'cancelled'; });
     $('d-done').innerHTML = fin.length ? fin.map(function (o) { var rn = riders.filter(function (r) { return r.id === o.rider_id; })[0]; return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #EFE6D3"><span>' + esc(o.ref) + ' · ' + esc(o.customer_name) + (rn ? ' · 🛵 ' + esc(rn.name) : '') + '</span><span>' + (o.status === 'cancelled' ? '<span class="pill bad">CANCELLED</span>' : '✓ ' + (o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) : '') + (o.out_at && o.delivered_at ? ' · ' + Math.max(1, Math.round((new Date(o.delivered_at) - new Date(o.out_at)) / 60000)) + ' min ride' : '')) + '</span></div>'; }).join('') : '—';
     dMapDraw();
-    var waiting = act.filter(function (o) { return !o.rider_id; }).length; $('d-badge').textContent = waiting; $('d-badge').hidden = !waiting;
+    var waiting = act.filter(function (o) { return !o.rider_id && !o.offline_rider_id; }).length; $('d-badge').textContent = waiting; $('d-badge').hidden = !waiting;
   }
   function dMapDraw() {
     if (!window.L || $('t-delivery').hidden) return;
@@ -2113,7 +2276,7 @@
     Object.keys(dMarks).forEach(function (k) { if (!seen[k]) { dMap.removeLayer(dMarks[k]); delete dMarks[k]; } });
     if (pts.length && !dMap._fitted) { if (storePin) pts.push([storePin.lat, storePin.lng]); dMap.fitBounds(pts, { padding: [40, 40], maxZoom: 16 }); dMap._fitted = true; }
   }
-  var KIND = { auto_assigned: 'Auto-assigned to the nearest On-duty rider (ringing)', accepted: 'Rider accepted the delivery', declined: 'Rider declined — offered to the next rider', assigned: 'Rider assigned', reassigned: 'Rider changed', unassigned: 'Rider removed', out_for_delivery: 'Rider left the store', arrived: 'Rider arrived', delivered: 'Delivered', locate: 'Rider opened navigation', location_shared: 'Customer shared GPS', location_declined: 'Customer declined GPS', location_stopped: 'Customer stopped GPS', location_blocked: 'GPS blocked on customer phone', tracking_stopped: 'Tracking stopped, GPS deleted', call_ring: 'Call started ringing', call_connected: 'Call connected', call_ended: 'Call ended', call_missed: 'Missed call', call_declined: 'Call declined', call_failed: 'Call couldn’t connect' };
+  var KIND = { to_store: 'Rider on the way to the store', picked_up: 'Rider picked up the order', order_photo: 'Rider sent a photo of the order', customer_received: 'Customer tapped “I received my order”', auto_assigned: 'Auto-assigned to the nearest On-duty rider (ringing)', accepted: 'Rider accepted the delivery', declined: 'Rider declined — offered to the next rider', assigned: 'Rider assigned', reassigned: 'Rider changed', unassigned: 'Rider removed', out_for_delivery: 'Rider left the store', arrived: 'Rider arrived', delivered: 'Delivered', locate: 'Rider opened navigation', location_shared: 'Customer shared GPS', location_declined: 'Customer declined GPS', location_stopped: 'Customer stopped GPS', location_blocked: 'GPS blocked on customer phone', tracking_stopped: 'Tracking stopped, GPS deleted', call_ring: 'Call started ringing', call_connected: 'Call connected', call_ended: 'Call ended', call_missed: 'Missed call', call_declined: 'Call declined', call_failed: 'Call couldn’t connect' };
   function dLog(o, el) {
     if (!el.hidden) { el.hidden = true; return; }
     el.hidden = false; el.textContent = 'Loading…';

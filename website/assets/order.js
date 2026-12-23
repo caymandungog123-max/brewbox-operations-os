@@ -28,7 +28,9 @@
     box.innerHTML = html; box.hidden = !html;
   }
 
+  var stopped = false; window.TBBOrderStop = function () { stopped = true; clearTimeout(timer); }; // the order was cancelled or voided
   function show(o) {
+    if (stopped) return;
     $('loading').hidden = true; $('content').hidden = false;
     $('o-ref').textContent = o.ref;
     $('o-name').textContent = o.name;
@@ -70,8 +72,8 @@
 
     var steps = STEPS, idx = Math.max(0, STEPS.map(function (s) { return s[0]; }).indexOf(o.status));
     if (isD && o.delivery) { // delivery steps follow real events only
-      var dv = o.delivery;
-      steps = [['', 'Confirmed'], ['', 'Preparing'], ['', dv.rider ? 'Rider assigned' : 'Waiting for rider'], ['', 'On the way'], ['', 'Delivered']];
+      var dv = o.delivery, cd = (window.TBBCare && TBBCare.data()) || {};
+      steps = [['', 'Confirmed'], ['', 'Preparing'], ['', cd.picked_at ? 'Picked up' : cd.to_store_at ? 'Rider going to store' : cd.store_team === 'Our store team' ? 'Store will deliver' : dv.rider || cd.store_team ? 'Rider assigned' : 'Waiting for rider'], ['', 'On the way'], ['', 'Delivered']];
       idx = dv.delivered_at || o.status === 'completed' ? 4 : dv.out_at ? 3 : (dv.assigned_at || o.status === 'ready') ? 2 : o.status === 'preparing' ? 1 : 0;
     }
     var cancelled = o.status === 'cancelled';
@@ -123,6 +125,8 @@
     var paidish = o.payment_status === 'paid' || o.payment_status === 'pay_at_counter';
     // ready banner + alert when it changes
     var isD = o.order_type === 'delivery';
+    if (window.TBBCare) TBBCare.update(o, ref, token);
+    if (stopped) return;
     if (isD && window.TBBDelivery) TBBDelivery.update(o, ref, token);
     var ready = o.status === 'ready' && !isD;
     $('o-ready').hidden = !ready;
@@ -282,6 +286,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && last && !last.picked_up_at) { clearTimeout(timer); poll(); } });
   function fail(msg) { $('loading').hidden = true; $('content').hidden = true; $('error').hidden = false; $('error-text').textContent = msg; }
   function poll() {
+    if (stopped) return;
     tries++;
     T.post('order-status', { ref: ref, token: token }).then(function (o) {
       if (o.error) return fail(o.error === 'Order not found.' ? 'We couldn’t find that order. Please check your link, or ask our team at the counter.' : o.error);

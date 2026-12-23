@@ -10,6 +10,7 @@
 
   function toast(t) { var e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 3800); }
   function msg(id, t, kind) { var e = $(id); e.hidden = !t; e.textContent = t || ''; e.className = 'msg ' + (kind === 'bad' ? 'm-bad' : kind === 'ok' ? 'm-ok' : 'm-info'); }
+  var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var CUR = 2;
   function step(n, fromBack) {
     [2, 3, 4, 5].forEach(function (i) { $('s' + i).hidden = i !== n; });
@@ -17,6 +18,7 @@
     // each step is a browser history entry, so the phone's Back button goes to the previous step instead of leaving the page
     if (!fromBack && n !== CUR) { try { history.pushState({ rstep: n }, '', location.pathname + location.search); } catch (_e) {} }
     CUR = n; if (n < 5) saveDraft(); else clearDraft();
+    if (n === 4 && $('who4')) $('who4').innerHTML = 'Applying as <b>' + esc($('full_name').value.trim()) + '</b> · mobile <b>' + esc(normPhone($('phone').value)) + '</b> · <a href="#" id="who4c">change</a>';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -63,6 +65,7 @@
       };
     }
     var n = Math.min(Math.max(Number(d.step) || 2, 2), 4);
+    if (FIELDS.some(function (k) { return d.f && d.f[k]; })) $('restart').hidden = false;
     if (n > 2) { step(n); toast('Welcome back — your application is right where you left it.'); }
   }
   document.addEventListener('input', function (e) { if (e.target && FIELDS.concat('agree', 'agree_terms').indexOf(e.target.id) > -1) saveDraft(); });
@@ -96,7 +99,18 @@
     var bd = $('birthdate').value; if (!bd) { fieldErr('birthdate', 'Enter your birthdate.'); bad = true; } else if (age(bd) < 18) { fieldErr('birthdate', 'Riders must be at least 18 years old.'); bad = true; }
     var em = $('email').value.trim(); if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { fieldErr('email', 'Check your email, or leave it blank.'); bad = true; }
     if ($('address').value.trim().length < 5) { fieldErr('address', 'Enter your barangay and town.'); bad = true; }
-    if (!bad) step(3);
+    if (bad) return;
+    // ask the store now if this mobile can apply, so nobody takes photos for nothing
+    var nb = this; nb.disabled = true; nb.textContent = 'CHECKING…';
+    T.post('rider-apply', { action: 'precheck', phone: normPhone($('phone').value) }).then(function (r) {
+      nb.disabled = false; nb.textContent = 'NEXT';
+      if (r && r.error) { fieldErr('phone', r.error); $('phone').focus(); return; }
+      step(3);
+    }).catch(function () { nb.disabled = false; nb.textContent = 'NEXT'; step(3); });
+  });
+  $('restart').addEventListener('click', function () {
+    if (!confirm('Clear this form and start a new application?')) return;
+    clearDraft(); location.replace(location.pathname);
   });
 
   /* ---------- 3. live camera ---------- */
@@ -242,6 +256,7 @@
   });
 
   /* ---------- 4. submit ---------- */
+  document.addEventListener('click', function (e) { if (e.target && e.target.id === 'who4c') { e.preventDefault(); step(2); $('phone').focus(); } });
   $('submit').addEventListener('click', function () {
     clearErrs(); msg('m4', '');
     if (!$('agree').checked) return msg('m4', 'Please tick the box to agree to the privacy notice.', 'bad');

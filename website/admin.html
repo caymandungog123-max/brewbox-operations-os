@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>if (location.hostname === 'rider-tbb.onrender.com') location.replace('https://backoffice-tbb.onrender.com/admin.html' + location.search + location.hash); /* the rider address can't load riders or team tools */</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Brew Box — Back office</title>
 <meta name="robots" content="noindex, nofollow">
@@ -138,6 +139,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 .skpi>div{background:#FBF8F2;border-radius:14px;padding:12px 14px}.skpi b{display:block;font-size:22px;color:#182D09}.skpi span{font-size:12px;color:#6B5A45}
 .fchip{border:1px solid #CDBF9F;background:#FFFFFF;border-radius:999px;padding:6px 12px;font:700 12px Manrope,system-ui,sans-serif;cursor:pointer;color:#182D09}
 .fchip[aria-pressed="true"]{background:#182D09;color:#F5EEDF;border-color:#182D09}
+#toast{width:max-content!important;max-width:min(92vw,520px)!important;border-radius:20px!important}
 </style>
 </head>
 <body>
@@ -258,7 +260,9 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button class="fbtn" data-f="today" aria-pressed="true" type="button">Today</button>
+        <button class="fbtn" data-f="completed" aria-pressed="false" type="button">✓ Completed</button>
         <button class="fbtn" data-f="cancelled" aria-pressed="false" type="button">Cancelled orders</button>
+        <button class="fbtn" data-f="voided" aria-pressed="false" type="button" hidden>🚫 Voided</button>
         <button class="fbtn" data-f="active" aria-pressed="false" type="button">In progress</button>
         <button class="fbtn" data-f="unpaid" aria-pressed="false" type="button">Unpaid</button>
         <button class="fbtn" data-f="all" aria-pressed="false" type="button">All</button>
@@ -272,6 +276,8 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
           <label class="switch"><input type="checkbox" id="kds-big"> 🔍 Big order cards</label>
           <label class="switch"><input type="checkbox" id="kds-auto"> 🖨 Print new orders automatically on this device</label>
+          <a class="abtn" href="kds.html?s=1" target="_blank" rel="noopener">🖥 OPEN KDS1 · BAR (ALL ITEMS)</a>
+          <a class="abtn" href="kds.html?s=2" target="_blank" rel="noopener">🍳 OPEN KDS2 · KITCHEN (FOOD)</a>
           <button type="button" id="kds-flush" class="abtn primary" hidden>🖨 PRINT WAITING</button>
         </div>
         <div id="kds-print-set" hidden style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -314,6 +320,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <div style="display:flex;justify-content:space-between;font-weight:700;font-size:20px"><span>Total</span><span id="po-total">₱0</span></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">SAVE PAST ORDER</button><button class="abtn ghost" id="past-close" type="button">CANCEL</button></div>
       </form>
+      <section id="o-problems" class="card" hidden aria-label="Customer reports" style="display:flex;flex-direction:column;gap:12px;border:2px solid #B5562B"></section>
       <div id="orders-empty" class="card" style="text-align:center;color:#6B5A45" hidden>No orders here yet.</div>
       <div id="alarm" hidden role="alert" style="position:sticky;top:8px;z-index:30;background:#B3261E;color:#FFFFFF;border-radius:16px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;box-shadow:0 10px 30px rgba(0,0,0,.25);margin-bottom:12px">
         <strong id="alarm-txt" style="font-size:17px">🔔 New order</strong>
@@ -488,7 +495,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;align-items:start">
         <div class="card" style="display:flex;flex-direction:column;gap:12px"><h2 style="font-size:24px">Active deliveries</h2><div id="d-list" style="display:flex;flex-direction:column;gap:12px">Loading…</div></div>
         <div style="display:flex;flex-direction:column;gap:18px">
-          <div class="card" style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="font-size:24px">Riders</h2><a href="#team" class="abtn ghost" id="d-add-rider" hidden>+ ADD RIDER</a></div><div id="d-riders">Loading…</div></div>
+          <div class="card" style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="font-size:24px">Riders</h2><a href="#team" class="abtn ghost" id="d-add-rider" hidden>+ ADD RIDER</a></div><div id="d-riders">Loading…</div><div id="d-off"></div></div>
           <div class="card" style="display:flex;flex-direction:column;gap:10px"><h2 style="font-size:24px">Finished today</h2><div id="d-done" style="font-size:14px">—</div></div>
         </div>
       </div>
@@ -653,7 +660,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         <label class="toggle"><input type="checkbox" id="s-take_out"><span><strong>Take-out</strong><small>Customers pick up their order at the counter.</small></span></label>
         <label class="toggle"><input type="checkbox" id="s-delivery"><span><strong>Delivery</strong><small>Riders bring orders to customers, who can follow them live. Customers tap their barangay for a fixed fee (rates below) and can share their exact spot for the rider. Set the store pin below first.</small></span></label>
         <div id="dlv-settings" style="background:#FBF8F2;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px;margin:4px 0 8px">
-          <label class="toggle"><input type="checkbox" id="s-auto_dispatch"><span><strong>⚡ Auto-dispatch to riders</strong><small>Each delivery goes straight to the nearest On-duty rider with the fewest active deliveries (max 3 each). If no rider is On duty, it waits in “Open deliveries” where any rider can accept it. You can still pick or change the rider yourself.</small></span></label>
+          <label class="toggle"><input type="checkbox" id="s-auto_dispatch"><span><strong>📍 Give to the nearest rider first</strong><small>OFF (your rule): every free On-duty rider sees a new delivery and the first to accept gets it. ON: only the nearest free rider is rung, and it moves to the next one after 3 minutes. Either way, one rider has one delivery at a time.</small></span></label>
           <div id="zones-card" style="background:#FFFFFF;border:1px solid #EADFC9;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><strong style="font-size:16px">📍 Delivery rates by barangay</strong><button type="button" class="abtn primary" id="z-add">+ ADD LOCATION</button></div>
             <small style="color:#6B5A45">Customers tap their barangay and pay its fee. Change a fee or name and it saves by itself. Each place learns its own standard delivery point from the real drop pins of completed deliveries. When at least one place is on, these rates replace the distance fare below.</small>
@@ -946,14 +953,14 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612201600"></script>
-<script src="assets/admin.js?v=202612221700"></script>
+<script src="assets/admin.js?v=202612230400"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
-<script src="assets/rider-pay-admin.js?v=202612221500"></script>
+<script src="assets/rider-pay-admin.js?v=202612221810"></script>
 <script src="assets/crm.js?v=202612201730"></script>
 <script src="assets/activity.js?v=202612211500"></script>
 <script src="assets/btprint.js?v=202612221700"></script>
-<script src="assets/reports.js?v=202612221700"></script>
+<script src="assets/reports.js?v=202612230130"></script>
 <script src="assets/kds-print.js?v=202612221700"></script>
 <script src="assets/wallet-admin.js?v=202612211600"></script>
 <div id="bo-bar" hidden role="region" aria-label="Install the back office app" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#F5EEDF;border-top:1px solid #CDBF9F;box-shadow:0 -6px 24px rgba(24,45,9,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom))">
