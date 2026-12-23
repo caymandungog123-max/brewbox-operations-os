@@ -454,12 +454,12 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
             <input id="cash-other" type="number" inputmode="numeric" min="1" step="1" placeholder="Other amount (₱)" hidden style="min-height: 44px; border: 1px solid #CDBF9F; border-radius: 10px; padding: 0 12px; font: inherit">
             <span id="cash-change" style="font-size: 13.5px; color: #3F6421; font-weight: 700"></span>
           </div>
-          <label class="payopt" id="pay-qr-row"><input type="radio" name="pay" value="qr"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 700">Scan our QR (Maya / GCash / bank app)</span><span style="font-size: 13px; color: #6B5A45">Pay now with our QR Ph (Maya), then type the reference or attach a screenshot</span></span><span class="paybadge">QR</span></label>
+          <label class="payopt" id="pay-qr-row"><input type="radio" name="pay" value="qr"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 700">Scan our QR (GCash / Maya / bank app)</span><span style="font-size: 13px; color: #6B5A45">Pay now with our QR Ph (GCash), then type the reference or attach a screenshot</span></span><span class="paybadge">QR</span></label>
           <div id="qr-box" hidden style="background: #FFFFFF; border: 1px solid #CDBF9F; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
-            <img src="assets/img/brewbox-qr-maya.png" alt="The Brew Box Co. QR Ph code (Maya)" style="width: 100%; max-width: 260px; height: auto; border-radius: 10px">
-            <a href="assets/img/brewbox-qr-maya.png" download="TheBrewBoxCo-QR.png" style="font-size: 13px; color: #182D09; font-weight: 700">Save QR to phone</a>
-            <p style="font-size: 13.5px; color: #4A3B2C; margin: 0">Open Maya, GCash or your bank app, choose <strong>Scan QR / InstaPay</strong>, scan this code and pay the exact total of <strong id="qr-total"></strong>.</p>
-            <p style="font-size: 12px; color: #6B5A45; margin: 0">Your app will show the receiver as <strong>JOHN CAYMAN DUNGOG</strong> — our owner’s Maya account for The Brew Box Co.</p>
+            <img src="assets/img/brewbox-qr-gcash.png" alt="The Brew Box Co. QR Ph code (GCash)" style="width: 100%; max-width: 260px; height: auto; border-radius: 10px">
+            <a href="assets/img/brewbox-qr-gcash.png" download="TheBrewBoxCo-QR.png" style="font-size: 13px; color: #182D09; font-weight: 700">Save QR to phone</a>
+            <p style="font-size: 13.5px; color: #4A3B2C; margin: 0">Open GCash, Maya or your bank app, choose <strong>Scan QR / InstaPay</strong>, scan this code and pay the exact total of <strong id="qr-total"></strong>.</p>
+            <p style="font-size: 12px; color: #6B5A45; margin: 0">Your app will show the receiver as <strong>JO*N CA***N D.</strong> — our owner’s GCash account for The Brew Box Co. Other apps may charge a small transfer fee.</p>
             <button type="button" id="qr-shot-btn" style="width: 100%; min-height: 46px; border: 1px dashed #182D09; background: #FBF8F2; color: #182D09; border-radius: 12px; font: 800 13px Manrope, system-ui, sans-serif; letter-spacing: .06em; cursor: pointer">📷 UPLOAD YOUR RECEIPT SCREENSHOT (REQUIRED)</button>
             <input type="file" id="qr-shot" accept="image/*" hidden>
             <div id="qr-shot-info" hidden style="display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; font-size: 13px"><img id="qr-shot-img" alt="Your receipt" style="width: 48px; height: 64px; object-fit: cover; border-radius: 8px"><span id="qr-shot-txt"></span></div>
@@ -494,7 +494,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 <script src="assets/receipt.js?v=202612091700" defer></script>
 <script src="assets/google.js?v=202612151520"></script>
 <script src="assets/verify.js?v=202612210100"></script>
-<script src="assets/menu.js?v=202612231500"></script>
+<script src="assets/menu.js?v=202612231850"></script>
 <script src="assets/club.js?v=202612210100"></script>
 <script src="assets/passkey.js?v=202612071640"></script>
 <script src="assets/app.js?v=202612230130"></script>

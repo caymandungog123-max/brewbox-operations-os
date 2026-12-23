@@ -661,7 +661,7 @@
     if (acctNeeded() && !acctOk()) { gate(); $('acct-gate').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (payEl && payEl.value === 'cash' && otype !== 'dine_in' && cashFor && cashFor < drawCart().total + fee() + cfee()) { err('payment', 'The cash you’ll pay with is less than your total.'); ok = false; }
     var payRef = $('co-payref').value.replace(/\s+/g, '').trim();
-    if (payEl && payEl.value === 'qr') { var rOk = !!qrShot; err('pay_ref', rOk ? '' : 'Upload the screenshot of your Maya / InstaPay receipt so our team can check your payment.'); if (!rOk) { ok = false; $('qr-shot-btn').scrollIntoView({ behavior: 'smooth', block: 'center' }); } } else err('pay_ref', ''); /* the receipt screenshot is required; the reference number is read from it */
+    if (payEl && payEl.value === 'qr') { var rOk = !!qrShot; err('pay_ref', rOk ? '' : 'Upload the screenshot of your GCash / Maya / InstaPay receipt so our team can check your payment.'); if (!rOk) { ok = false; $('qr-shot-btn').scrollIntoView({ behavior: 'smooth', block: 'center' }); } } else err('pay_ref', ''); /* the receipt screenshot is required; the reference number is read from it */
     var wpin = $('wallet-pin').value.trim(), wNeed = payEl && payEl.value === 'wallet' && !$('wallet-pin-wrap').hidden;
     if (wNeed && !(WAL && WAL.pin_set)) { err('wallet_pin', 'Set your wallet PIN in Rewards first.'); ok = false; }
     else if (wNeed && !/^\d{4}$/.test(wpin)) { err('wallet_pin', 'Enter your 4-digit wallet PIN.'); ok = false; } else err('wallet_pin', '');
