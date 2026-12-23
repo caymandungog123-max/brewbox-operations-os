@@ -43,13 +43,13 @@ Deno.serve(async (req) => {
       const { data: me } = await db.from("admins").select("user_id, name, role, active").eq("user_id", u.user.id).maybeSingle();
       if (!me || me.role !== "rider" || me.active === false) return json(req, { error: "This account isn’t an active rider account." }, 403);
       if (a === "rider_steps") {
-        const { data: rows } = await db.from("orders").select("ref, to_store_at, rider_picked_at, order_photo_path, voided_at").eq("rider_id", me.user_id).in("status", ["new", "preparing", "ready"]).is("delivered_at", null).limit(20);
+        const { data: rows } = await db.from("orders").select("ref, created_at, to_store_at, rider_picked_at, order_photo_path, voided_at, drop_lat, drop_lng, drop_acc").eq("rider_id", me.user_id).in("status", ["new", "preparing", "ready"]).is("delivered_at", null).limit(20);
         const { data: shut } = await db.from("orders").select("ref").eq("order_type", "delivery").not("voided_at", "is", null).is("rider_id", null).in("status", ["new", "preparing", "ready"]).limit(100);
         // hide from this rider: deliveries they passed on, and add-on batches whose first order is still waiting (they travel together)
         const { data: open } = await db.from("orders").select("id, ref, parent_ref").eq("order_type", "delivery").is("rider_id", null).is("offline_rider_id", null).is("delivered_at", null).in("status", ["new", "preparing", "ready"]).limit(100);
         const { data: no } = open?.length ? await db.from("delivery_events").select("order_id, meta").eq("rider_id", me.user_id).eq("kind", "declined").in("order_id", open.map((r: any) => r.id)) : { data: [] };
         const hide = (open || []).filter((r: any) => (no || []).some((n: any) => n.order_id === r.id && !n.meta?.timeout) || (r.parent_ref && (open || []).some((p: any) => p.ref === r.parent_ref)));
-        return json(req, { closed: [...(shut || []), ...hide].map((r: any) => r.ref), steps: Object.fromEntries((rows || []).map((r: any) => [r.ref, { to_store_at: r.to_store_at, picked_at: r.rider_picked_at, has_photo: !!r.order_photo_path, voided: !!r.voided_at }])) });
+        return json(req, { closed: [...(shut || []), ...hide].map((r: any) => r.ref), steps: Object.fromEntries((rows || []).map((r: any) => [r.ref, { to_store_at: r.to_store_at, picked_at: r.rider_picked_at, has_photo: !!r.order_photo_path, pin: r.drop_lat != null ? { lat: r.drop_lat, lng: r.drop_lng, acc: r.drop_acc, at: r.created_at, pin: true } : null, voided: !!r.voided_at }])) });
       }
       if (a === "pass") { // "can't take this one": stops ringing this rider only; the others still see it
         const { data: p } = await db.from("orders").select("id").eq("ref", clean(b.ref, 40)).eq("order_type", "delivery").is("rider_id", null).is("delivered_at", null).maybeSingle();

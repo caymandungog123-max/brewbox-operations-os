@@ -210,7 +210,7 @@
     return Promise.all([api('list'), api('rider_steps').catch(function () { return {}; })]).then(function (rr) {
       var r = rr[0], st = rr[1].steps || {};
       if (r.error) { if (!quiet) toast(r.error, true); return; }
-      (r.orders || []).forEach(function (o) { var old = orders.filter(function (x) { return x.ref === o.ref; })[0] || {}; Object.assign(o, st[o.ref] || { to_store_at: old.to_store_at, picked_at: old.picked_at, has_photo: old.has_photo }); });
+      (r.orders || []).forEach(function (o) { var old = orders.filter(function (x) { return x.ref === o.ref; })[0] || {}; Object.assign(o, st[o.ref] || { to_store_at: old.to_store_at, picked_at: old.picked_at, has_photo: old.has_photo, pin: old.pin }); if (!o.done) { if (o.cust && o.cust.pin && !o.pin) o.pin = o.cust; o.live = o.cust && !o.cust.pin ? o.cust : null; aim(o); } });
       r.orders = (r.orders || []).filter(function (o) { return !o.voided; }); // voided by the store: off the rider's list, no ringing
       r.pool = (r.pool || []).filter(function (o) { return (rr[1].closed || []).indexOf(o.ref) < 0 && !(Date.now() - gone[o.ref] < 8000); });
       if ((r.orders || []).some(function (o) { return !o.done; })) r.pool = []; // one delivery at a time: new ones show again after DELIVERED
@@ -296,12 +296,26 @@
     img.onerror = function () { toast('That file isn’t a photo we can read.', true); };
     img.src = url;
   });
+  // Where exactly to go: the gate the customer pinned at checkout wins. Live GPS is used when there is no pin, or when the pin was rough and the GPS is sharper.
+  function aim(o) {
+    var p = o.pin, l = o.live; o.cust = p && !(l && p.acc > 35 && l.acc && l.acc < p.acc) ? p : (l || p || null);
+    o.apart = p && l && o.cust === p && (!l.acc || l.acc < 60) ? TBBMap.metres(p.lat, p.lng, l.lat, l.lng) : 0; return o;
+  }
   function custLine(o) {
+    if (o.cust && o.cust.pin && o.apart > 150) return '<div class="banner b-warn">📍 LOCATE CUSTOMER goes to the gate the customer pinned. Their phone is now ' + esc(TBBMap.fmtDist(o.apart)) + ' away from it. Please call or chat to confirm po.</div>';
+    if (o.cust && !o.cust.pin && o.cust.acc > 60) return '<div class="banner b-warn">📍 The customer’s GPS is rough (±' + Math.round(o.cust.acc) + ' m). Call or chat when you’re near.</div>' + askBtn(o);
     if (o.cust && o.cust.pin) return '<div class="banner b-info">📍 Customer pinned their exact drop point on the map' + (o.drop_km != null ? ' · ' + o.drop_km + ' km from the store' : '') + '. LOCATE CUSTOMER navigates straight to the pin.</div>';
     if (o.cust) return '<div class="banner b-info">📍 Customer shared their exact GPS location · ' + esc(TBBMap.ago(o.cust.at)) + (o.cust.acc ? ' · ±' + Math.round(o.cust.acc) + ' m' : '') + '</div>';
     var why = { declined: 'The customer chose not to share GPS.', stopped: 'The customer stopped sharing GPS.', blocked: 'Location is blocked on the customer’s phone.' }[o.sharing] || 'The customer hasn’t shared GPS yet.';
-    return '<div class="banner b-warn">' + why + ' LOCATE will use the typed address — call or chat if unsure.</div>';
+    return '<div class="banner b-warn">' + why + ' No exact pin on this order, so LOCATE can only use the typed address.</div>' + askBtn(o);
   }
+  function askBtn(o) { return '<button type="button" class="btn b-line" data-askloc="' + esc(o.ref) + '" style="width:100%;margin-top:8px;min-height:50px">📍 ASK FOR EXACT LOCATION</button>'; }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-askloc]'); if (!b) return; b.disabled = true;
+    api('message', { ref: b.dataset.askloc, body: 'Hello po! Para mahanap ko po kayo agad, paki-tap po ng “SHARE MY LOCATION” sa order page ninyo. Salamat po! 🙏' }).then(function (r) {
+      if (r.error) { b.disabled = false; return toast(r.error, true); } b.textContent = '✓ ASKED. WAITING FOR THE CUSTOMER'; toast('Sent po. The pin moves by itself once they share.'); load(true);
+    }).catch(function () { b.disabled = false; toast('No connection. Try again.', true); });
+  });
   function steps(o) { // where this delivery is, at a glance
     var i = o.picked_at ? 2 : o.to_store_at ? 1 : 0;
     return '<ol aria-label="Delivery steps" style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px;font-weight:800;text-align:center">' + ['To store', 'Picked up', 'Going'].map(function (t, n) { return '<li style="border-top:5px solid ' + (n < i ? '#3F8A2C' : n === i ? '#B5562B' : '#E8DFCC') + ';padding-top:5px;color:' + (n <= i ? '#182D09' : '#6B5A45') + '">' + (n < i ? '✓ ' : '') + t + '</li>'; }).join('') + '</ol>';
@@ -386,7 +400,7 @@
     if (el && !maps[o.ref]) { maps[o.ref] = TBBMap.create(el); }
     else if (el && maps[o.ref] && maps[o.ref].map.getContainer() !== el) { maps[o.ref].destroy(); maps[o.ref] = TBBMap.create(el); }
     var m = maps[o.ref];
-    if (m) { m.setDest(o.cust ? o.cust.lat : null, o.cust ? o.cust.lng : null, o.cust && o.cust.acc, 'Customer location'); if (myPos) m.setRider(myPos.lat, myPos.lng); m.invalidate(); }
+    if (m) { m.setDest(o.cust ? o.cust.lat : null, o.cust ? o.cust.lng : null, o.cust && o.cust.acc, 'Customer location'); var mp = myPos || dutyPos; if (mp) m.setRider(mp.lat, mp.lng); m.invalidate(); }
     drawMsgs(o);
     card.querySelectorAll('[data-act]').forEach(function (b) { b.onclick = function () { act(o, b.dataset.act, b); }; });
     var bo = card.querySelector('[data-backout]'); if (bo) bo.onclick = function () { backOut(o); };
@@ -420,9 +434,10 @@
       api('locate', { ref: o.ref }).then(function (r) {
         btn.disabled = false; btn.textContent = '📍 LOCATE CUSTOMER';
         if (r.error) { if (w) w.close(); return toast(r.error, true); }
-        var url = r.cust ? TBBMap.navUrl(r.cust.lat, r.cust.lng) : 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent([r.address, r.landmark].filter(Boolean).join(', ')) + '&travelmode=driving&dir_action=navigate';
-        if (r.cust) { o.cust = r.cust; var c = $('cl-' + o.ref); if (c) c.innerHTML = custLine(o); if (maps[o.ref]) maps[o.ref].setDest(r.cust.lat, r.cust.lng, r.cust.acc); }
-        else toast('No GPS from the customer — navigating to the typed address.', true);
+        if (r.cust && !r.cust.pin) o.live = r.cust; else if (r.cust && !o.pin) o.pin = r.cust; r.cust = aim(o).cust;
+        var url = r.cust ? TBBMap.navUrl(r.cust.lat, r.cust.lng) : 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(r.address + ', Misamis Oriental, Philippines') + '&travelmode=driving&dir_action=navigate';
+        if (r.cust) { var c = $('cl-' + o.ref); if (c) c.innerHTML = custLine(o); if (maps[o.ref]) maps[o.ref].setDest(r.cust.lat, r.cust.lng, r.cust.acc); }
+        else toast('No exact pin on this order. Google can only guess from the typed address, so please call the customer.', true);
         if (w) w.location.href = url; else location.href = url;
       }).catch(function () { if (w) w.close(); btn.disabled = false; btn.textContent = '📍 LOCATE CUSTOMER'; toast('No connection. Try again.', true); });
       return;
@@ -503,8 +518,7 @@
         if (!o) { load(true); return; } // a new assignment
         var had = o.cust;
         o.sharing = t.cust_sharing;
-        if (o.cust && o.cust.pin) o.pinCust = o.cust;
-        o.cust = t.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : (o.pinCust || null); // live GPS when shared, else the confirmed pin
+        o.live = t.cust_lat != null ? { lat: t.cust_lat, lng: t.cust_lng, acc: t.cust_acc, at: t.cust_at } : null; aim(o);
         var c = $('cl-' + o.ref); if (c) c.innerHTML = custLine(o) + (had && o.cust && TBBMap.metres(had.lat, had.lng, o.cust.lat, o.cust.lng) > 30 ? '<div class="banner b-warn" style="margin-top:8px">The customer moved their pin — tap LOCATE CUSTOMER again to update navigation.</div>' : '');
         if (maps[o.ref]) maps[o.ref].setDest(o.cust ? o.cust.lat : null, o.cust ? o.cust.lng : null, o.cust && o.cust.acc);
       })
@@ -561,13 +575,16 @@
     if (!quiet) draw();
   }
   function heartbeat() { var p = myPos || dutyPos; api('here', p ? { lat: p.lat, lng: p.lng } : {}).then(function (r) { if (r && r.on_duty === false && onDuty) setDuty(false); }).catch(function () {}); }
+  var ROUGH = 300, roughSaid = 0;
+  function roughGps(acc) { pill('📍 ROUGH GPS', 'p-warn'); if (Date.now() - roughSaid > 600000) { roughSaid = Date.now(); toast('Your location is only known to about ' + TBBMap.fmtDist(Math.round(acc)) + '. Use your phone (not a computer), turn on GPS, and set Location to Precise.', true); } }
   function startDuty() {
     clearInterval(beat); beat = setInterval(heartbeat, 120000); // keeps you "available" (15 min without a heartbeat = not picked)
     if (dutyWatch != null || !navigator.geolocation) return;
     dutyWatch = navigator.geolocation.watchPosition(function (p) {
-      var first = !dutyPos; dutyPos = { lat: p.coords.latitude, lng: p.coords.longitude };
+      if (p.coords.accuracy > ROUGH) { roughGps(p.coords.accuracy); return; } // a guess from Wi-Fi or the internet line, not a real position
+      var first = !dutyPos; dutyPos = { lat: p.coords.latitude, lng: p.coords.longitude }; if (watchId == null) { pill('📍 GPS ±' + Math.round(p.coords.accuracy) + ' m', 'p-on'); Object.keys(maps).forEach(function (k) { maps[k].setRider(dutyPos.lat, dutyPos.lng); }); }
       if (first) heartbeat();
-    }, function (e) { if (e.code === 1) toast('Location is blocked — you still get deliveries, but the store can’t pick the nearest rider. Allow location in your browser settings.', true); }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
+    }, function (e) { if (e.code === 1) toast('Location is blocked — you still get deliveries, but the store can’t pick the nearest rider. Allow location in your browser settings.', true); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
   }
   function stopDuty() { clearInterval(beat); beat = null; if (dutyWatch != null) { navigator.geolocation.clearWatch(dutyWatch); dutyWatch = null; } dutyPos = null; }
   $('duty-btn').addEventListener('click', function () {
@@ -582,7 +599,7 @@
         load(true);
       }).catch(function () { b.disabled = false; toast('No connection. Try again.', true); });
     };
-    if (goOn && navigator.geolocation) navigator.geolocation.getCurrentPosition(function (p) { dutyPos = { lat: p.coords.latitude, lng: p.coords.longitude }; send(dutyPos); }, function () { send(null); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+    if (goOn && navigator.geolocation) navigator.geolocation.getCurrentPosition(function (p) { if (p.coords.accuracy > ROUGH) { roughGps(p.coords.accuracy); return send(null); } dutyPos = { lat: p.coords.latitude, lng: p.coords.longitude }; send(dutyPos); }, function () { send(null); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 });
     else send(null);
   });
 
@@ -608,7 +625,8 @@
     if (watchId != null) return;
     pill('📍 STARTING…', 'p-warn');
     watchId = navigator.geolocation.watchPosition(function (pos) {
-      fixAt = Date.now(); myPos = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, heading: pos.coords.heading, speed: pos.coords.speed };
+      fixAt = Date.now(); if (pos.coords.accuracy > ROUGH) { roughGps(pos.coords.accuracy); return; }
+      myPos = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, heading: pos.coords.heading, speed: pos.coords.speed };
       Object.keys(maps).forEach(function (k) { maps[k].setRider(myPos.lat, myPos.lng); });
       pill('📍 SHARING LIVE', 'p-on'); flushPos(false);
     }, function (err) {

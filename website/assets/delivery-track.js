@@ -42,7 +42,9 @@
   }
   function TBBMapAgo(iso) { return window.TBBMap ? TBBMap.ago(iso) : 'just now'; }
   function send(pos, force) {
-    var c = pos.coords; myLoc = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, at: new Date().toISOString() };
+    var c = pos.coords;
+    if (!force && myLoc && c.accuracy > Math.max(60, 2 * (myLoc.acc || 0)) && Date.now() - Date.parse(myLoc.at) < 120000) return; // keep the sharper reading
+    myLoc = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, at: new Date().toISOString() };
     if (map) map.setDest(myLoc.lat, myLoc.lng, myLoc.acc, 'Your location');
     var moved = lastSent && window.TBBMap ? TBBMap.metres(lastSent.lat, lastSent.lng, myLoc.lat, myLoc.lng) : 999;
     if (!force && lastSent && (Date.now() - lastSent.t < 15000 || (moved < 25 && Date.now() - lastSent.t < 60000))) return;
