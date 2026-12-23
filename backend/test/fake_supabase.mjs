@@ -31,6 +31,7 @@ export function fakeClient(sql) {
       gt(c, v) { where.push([c, ">", v]); return q; }, gte(c, v) { where.push([c, ">=", v]); return q; }, lt(c, v) { where.push([c, "<", v]); return q; },
       in(c, v) { where.push([c, "in", v]); return q; },
       is(c, v) { where.push([c, "is", v]); return q; },
+      ilike(c, v) { where.push([c, "ilike", v]); return q; },
       or(s) { where.push(["", "or", s]); return q; },
       order(c, o) { orders.push(ident(c) + (o && o.ascending === false ? " desc" : "")); return q; },
       limit(n) { lim = n; return q; },
