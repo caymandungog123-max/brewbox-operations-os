@@ -109,6 +109,10 @@
       return sb.auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token }).then(function (v) { b.disabled = false; if (v.error) { er.textContent = v.error.message; er.hidden = false; return; } boot(); });
     }).catch(function () { b.disabled = false; er.textContent = 'No connection. Please try again.'; er.hidden = false; });
   });
+  $('first-btn').addEventListener('click', function () { // approved before riders made their own password: prove the number is theirs, then create it
+    $('forgot-box').open = true; $('sms-why').innerHTML = '<b>For approved riders who don’t have a password yet.</b> We text a 6-digit code to your mobile to be sure it’s you. Then you create your own password and you’re in.';
+    if (/^[\d+\s-]+$/.test($('pl-login').value)) $('sms-phone').value = $('pl-login').value; $('sms-phone').focus(); $('forgot-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   // "Forgot password? Get a text code" signs them in by SMS, then asks for a new password
   if ($('sms-send')) $('sms-send').addEventListener('click', function () { if ($('forgot-box') && $('forgot-box').open) { try { sessionStorage.setItem('tbb-newpass', '1'); } catch (e) {} } });
 
@@ -118,8 +122,8 @@
   function setWait(w) { WAIT = w; try { if (w) localStorage.setItem('tbb_rider_wait', JSON.stringify(w)); else localStorage.removeItem('tbb_rider_wait'); } catch (e) {} clearTimeout(waitT); if (w) { show('v-wait'); waitText('pending', {}); waitPoll(); } }
   function waitText(st, r) {
     var ok = st === 'approved', no = st === 'rejected' || st === 'blocked'; $('wt-icon').className = ok || no ? '' : 'wt-spin'; $('wt-icon').style.fontSize = '54px'; $('wt-icon').textContent = ok ? '✅' : no ? '📄' : '';
-    $('wt-h').textContent = ok ? 'You’re approved!' : no ? 'Not approved this time' : 'We’re checking your account';
-    $('wt-p').textContent = ok ? 'Opening your rider app…' : no ? 'Thank you for applying. Please call the store if you have questions.' : 'Salamat po' + (r.name ? ', ' + r.name : '') + '! The store is reviewing your details. Keep this page open: once you’re approved, you’ll be signed in automatically. You can also come back later and sign in with your number and password.';
+    $('wt-h').textContent = ok ? 'You’re approved!' : no ? 'Not approved this time' : 'Waiting for approval';
+    $('wt-p').textContent = ok ? 'Opening your rider app…' : no ? 'Thank you for applying. Please call the store if you have questions.' : 'Salamat po' + (r.name ? ', ' + r.name : '') + '! Your application and password are saved ✓ The store is now checking your account. Keep this page open: once you’re approved, you’ll be signed in automatically. You can also come back later and sign in with your number and password.';
     $('wt-ref').textContent = 'Application ' + WAIT.ref + (r.phone ? ' · ' + r.phone : '');
   }
   function waitPoll() {
@@ -147,7 +151,7 @@
   /* ---------- first sign-in: privacy (1) then their own easy password (2) ---------- */
   var WORDS = ['kape', 'mangga', 'saging', 'niyog', 'palay', 'gatas', 'tubig', 'dagat', 'bundok', 'bituin', 'buwan', 'araw', 'ulan', 'isla', 'ilog', 'lakad', 'sakay', 'motor', 'gulong', 'kalsada'];
   function suggest() { var r = new Uint32Array(2); crypto.getRandomValues(r); return WORDS[r[0] % WORDS.length] + String(r[1] % 10000).padStart(4, '0'); }
-  var COMMON = ['12345678', '123456789', '1234567890', 'password', 'password1', '11111111', '00000000', '87654321', 'qwertyui', 'iloveyou', 'thebrewbox', 'brewbox1'];
+  var COMMON = ['123456', '654321', 'abc123', 'qwerty', '123123', 'brewbox', '1234567', '12345678', '123456789', '1234567890', 'password', 'password1', '11111111', '00000000', '87654321', 'qwertyui', 'iloveyou', 'thebrewbox', 'brewbox1'];
   function newPassFlag() { try { return sessionStorage.getItem('tbb-newpass') === '1'; } catch (e) { return false; } }
   function onboard(r) { // returns true when the rider still has a step to do
     var needPrivacy = !r.privacy_ok, needPass = !!r.must_change_password || newPassFlag();
@@ -155,10 +159,9 @@
     show('v-pass');
     var first = String(r.name || '').split(' ')[0]; $('ob-name').textContent = first ? ', ' + first : '';
     $('ob-login').textContent = r.login || ''; $('ob-user').value = r.login || '';
-    $('ob-privacy').hidden = !needPrivacy; $('pass-form').hidden = needPrivacy;
-    if (needPrivacy && needPass) r._two = true; // privacy first, then the password: label them 1 and 2
-    $('ob-w-step').textContent = r._two ? 'STEP 2 OF 2' : 'ONE QUICK STEP';
-    $('ob-privacy').querySelector('p').textContent = needPass ? 'STEP 1 OF 2' : 'ONE QUICK STEP';
+    $('ob-privacy').hidden = !needPrivacy; $('pass-form').hidden = !needPass; $('ob-p-next').hidden = needPass; // both on one screen: read, tick, make a password, done
+    AGREE = needPrivacy ? r.privacy_version : null;
+    $('ob-w-step').textContent = $('ob-privacy').querySelector('p').textContent = 'ONE QUICK STEP';
     $('ob-sugg-pw').textContent = suggest();
     $('ob-p-next').onclick = function () {
       if (!$('ob-agree').checked) { $('ob-p-err').textContent = 'Tick “I have read this and I agree” first.'; $('ob-p-err').hidden = false; return; }
@@ -170,13 +173,15 @@
     };
     return true;
   }
+  var AGREE = null;
   function savePass(pw) {
     var er = $('pass-err'); er.hidden = true;
+    if (AGREE && !$('ob-agree').checked) { er.textContent = 'Please tick “I have read this and I agree” above first.'; er.hidden = false; $('ob-agree').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     var digits = String($('ob-user').value || '').replace(/\D/g, '');
-    if (pw.length < 8) { er.textContent = 'Use at least 8 letters or numbers.'; er.hidden = false; return; }
-    if (COMMON.indexOf(pw.toLowerCase()) > -1 || /^(.)\1+$/.test(pw) || (digits && pw.replace(/\D/g, '') === digits && pw.length <= digits.length + 1)) { er.textContent = 'That one is too easy to guess. Use the easy password above instead.'; er.hidden = false; return; }
+    if (pw.length < 6) { er.textContent = 'Use at least 6 letters or numbers.'; er.hidden = false; return; }
+    if (COMMON.indexOf(pw.toLowerCase()) > -1 || /^(.)\1+$/.test(pw) || (digits && pw.replace(/\D/g, '') === digits && pw.length <= digits.length + 1)) { er.textContent = 'That one is too easy to guess. Mix a word and numbers, like kape2468.'; er.hidden = false; return; }
     $('ob-use').disabled = $('ob-save').disabled = true;
-    sb.auth.updateUser({ password: pw }).then(function (u) {
+    (AGREE ? api('consent', { agree: true, version: AGREE }).then(function (j) { if (j.error) return { error: { message: j.error } }; AGREE = null; return sb.auth.updateUser({ password: pw }); }) : sb.auth.updateUser({ password: pw })).then(function (u) {
       $('ob-use').disabled = $('ob-save').disabled = false;
       if (u.error) { er.textContent = /same/i.test(u.error.message) ? 'Pick a password you haven’t used here before.' : u.error.message; er.hidden = false; return; }
       try { sessionStorage.removeItem('tbb-newpass'); localStorage.setItem('tbb-rider-login', $('ob-user').value); } catch (e) {}

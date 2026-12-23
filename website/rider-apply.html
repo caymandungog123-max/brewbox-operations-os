@@ -72,6 +72,9 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
     <h2 id="h2">About you</h2>
     <p>Type everything <b>exactly as written on your ID</b>. We check it against the photo of your ID.</p>
     <div class="field" id="f-phone"><label for="phone">Mobile number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"><span class="bad" hidden></span></div>
+    <div class="field" id="f-password"><label for="password">Create your password</label>
+      <div style="position:relative"><input id="password" type="password" autocomplete="new-password" maxlength="72" style="width:100%;padding-right:84px"><button class="btn b-soft" id="pw-show" type="button" style="position:absolute;right:5px;top:5px;min-height:40px;padding:0 12px;font-size:12px;width:auto">SHOW</button></div>
+      <span class="hint">At least 6 letters or numbers. Make it easy for you to remember, like kape2468. You’ll sign in with your mobile number and this password.</span><span class="bad" hidden></span></div>
     <div class="field" id="f-full_name"><label for="full_name">Full name (as on your ID)</label><input id="full_name" autocomplete="name" maxlength="80" placeholder="Juan Dela Cruz"><span class="bad" hidden></span></div>
     <div class="grid2">
       <div class="field" id="f-birthdate"><label for="birthdate">Birthdate</label><input id="birthdate" type="date"><span class="hint">You must be 18 or older.</span><span class="bad" hidden></span></div>
@@ -126,10 +129,6 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
       <p style="margin-top:8px"><b>7. Others.</b> I hold The Brew Box Coffee free from claims by other people for anything I do while riding. These terms follow Philippine law.</p>
     </div>
     <label class="chk" id="f-agree_terms"><input type="checkbox" id="agree_terms"><span>I have read and I accept the Independent rider terms. I understand I am not an employee and I ride at my own risk.</span></label>
-    <h3 style="font-size:18px">Create your password</h3>
-    <div class="field" id="f-password"><label for="password">Your password for the rider app</label>
-      <div style="position:relative"><input id="password" type="password" autocomplete="new-password" maxlength="72" style="width:100%;padding-right:84px"><button class="btn b-soft" id="pw-show" type="button" style="position:absolute;right:5px;top:5px;min-height:40px;padding:0 12px;font-size:12px;width:auto">SHOW</button></div>
-      <span class="hint">At least 6 letters or numbers. Make it easy for you to remember, like kape2468. You’ll sign in with your mobile number and this password.</span><span class="bad" hidden></span></div>
     <p id="who4" style="margin:0;font-size:14px;background:#F5EEDF;border-radius:12px;padding:10px 12px"></p>
     <p id="m4" class="msg" hidden role="status"></p>
     <button class="btn b-main" id="submit" type="button">SUBMIT APPLICATION</button>
@@ -149,6 +148,6 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 </div>
 <div id="toast" hidden role="status"></div>
 <script src="assets/config.js?v=202612221200"></script>
-<script src="assets/rider-apply.js?v=202612230330"></script>
+<script src="assets/rider-apply.js?v=202612231930"></script>
 </body>
 </html>

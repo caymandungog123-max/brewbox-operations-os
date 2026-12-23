@@ -91,10 +91,15 @@
   function normPhone(v) { var d = String(v || '').replace(/\D/g, ''); if (d.indexOf('63') === 0 && d.length === 12) d = '0' + d.slice(2); if (d.length === 10 && d[0] === '9') d = '0' + d; return d; }
 
   /* ---------- 2. about you ---------- */
+  function passErr() {
+    var pw = $('password').value, dg = pw.replace(/\D/g, '');
+    return pw.length < 6 ? 'Create a password with at least 6 letters or numbers.' : /^(.)\1+$/.test(pw) || (dg === pw && normPhone($('phone').value).indexOf(dg) > -1) ? 'That one is too easy to guess. Mix a word and numbers, like kape2468.' : '';
+  }
   function age(bd) { var d = new Date(bd + 'T00:00:00'), n = new Date(), a = n.getFullYear() - d.getFullYear(); var m = n.getMonth() - d.getMonth(); if (m < 0 || (m === 0 && n.getDate() < d.getDate())) a--; return a; }
   $('next2').addEventListener('click', function () {
     clearErrs(); var bad = false;
     if (!/^09\d{9}$/.test(normPhone($('phone').value))) { fieldErr('phone', 'Enter your mobile number, e.g. 0917 123 4567.'); bad = true; }
+    if (passErr()) { fieldErr('password', passErr()); bad = true; }
     var nm = $('full_name').value.trim().replace(/\s+/g, ' ');
     if (!/^[A-Za-zÑñÀ-ÿ][A-Za-zÑñÀ-ÿ .'-]{2,79}$/.test(nm) || nm.split(' ').length < 2) { fieldErr('full_name', 'Type your full name exactly as on your ID.'); bad = true; }
     var bd = $('birthdate').value; if (!bd) { fieldErr('birthdate', 'Enter your birthdate.'); bad = true; } else if (age(bd) < 18) { fieldErr('birthdate', 'Riders must be at least 18 years old.'); bad = true; }
@@ -260,9 +265,7 @@
     clearErrs(); msg('m4', '');
     if (!$('agree').checked) return msg('m4', 'Please tick the box to agree to the privacy notice.', 'bad');
     if (!$('agree_terms').checked) return msg('m4', 'Please read and tick the box to accept the Independent rider terms.', 'bad');
-    var pw = $('password').value, dg = pw.replace(/\D/g, '');
-    if (pw.length < 6) { fieldErr('password', 'Use at least 6 letters or numbers.'); $('password').focus(); return; }
-    if (/^(.)\1+$/.test(pw) || (dg === pw && normPhone($('phone').value).indexOf(dg) > -1)) { fieldErr('password', 'That one is too easy to guess. Mix a word and numbers, like kape2468.'); $('password').focus(); return; }
+    var pw = $('password').value; if (passErr()) { step(2); fieldErr('password', pw ? passErr() : 'Please type your password again. For your safety it isn’t saved while you fill in the form.'); $('password').focus(); return; }
     var b = this; b.disabled = true; b.textContent = 'SENDING…';
     T.post('rider-apply', {
       action: 'submit', phone: normPhone($('phone').value), full_name: $('full_name').value.trim(), birthdate: $('birthdate').value, email: $('email').value.trim(), address: $('address').value.trim(),
@@ -278,7 +281,7 @@
       }
       if (r.fields) {
         var f = r.fields;
-        if (f.phone || f.full_name || f.birthdate || f.email || f.address) step(2); else if (f.id_type || f.id_photo || f.license_photo || f.selfie) step(3);
+        if (f.phone || f.password || f.full_name || f.birthdate || f.email || f.address) step(2); else if (f.id_type || f.id_photo || f.license_photo || f.selfie) step(3);
         showErrs(f); if (f.id_photo || f.license_photo || f.selfie) msg('m3', 'Please take the marked photo again.', 'bad');
         return;
       }

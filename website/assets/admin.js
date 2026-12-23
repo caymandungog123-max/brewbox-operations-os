@@ -859,12 +859,36 @@
   $('pay-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var env = $('pay-env-prod').checked ? 'production' : 'sandbox';
-    if (env === 'production' && !window.confirm('Switch to LIVE payments? Customers will be charged real money once you turn on “Accept online payment” in Store settings.')) return;
+    if (env === 'production' && !window.confirm('Switch to LIVE payments? Nobody is charged until you turn it on for customers.')) return;
     api('save_payment', { env: env, public_key: $('pay-pk').value.trim(), secret_key: $('pay-sk').value.trim() }).then(function (d) {
-      if (d.error) return toast(d.error, true);
-      drawPayment(d); toast('Payment settings saved.'); loadSettings();
-    });
+      if (d.error) { paySteps([['no', 'Keys not saved. ' + d.error]]); return toast(d.error, true); }
+      drawPayment(d); loadSettings(); connectMaya(env, d.shared_test_keys);
+    }).catch(function () { paySteps([['no', 'No connection. Try again.']]); });
   });
+  /* one tap: keys saved → checked with Maya → webhook registered → (live only) turn on for customers */
+  function paySteps(l) { $('pay-steps').hidden = false; $('pay-go').hidden = true; $('pay-steps').innerHTML = l.map(function (x) { return '<li style="color:' + (x[0] === 'no' ? '#A3341C' : x[0] === 'ok' ? '#2B6A1F' : '#6B5A45') + '">' + (x[0] === 'ok' ? '✅ ' : x[0] === 'no' ? '❌ ' : '⏳ ') + esc(x[1]) + '</li>'; }).join(''); }
+  function connectMaya(env, shared) {
+    var live = env === 'production', L = [['ok', 'Keys saved (' + (live ? 'LIVE' : 'test mode') + ')'], ['wait', 'Checking the keys with Maya…']], b = $('pay-connect');
+    b.disabled = true; $('pay-result').textContent = ''; paySteps(L);
+    api('test_payment').then(function (t) {
+      var ok = !t.error && t.public_key === 'OK' && t.secret_key === 'OK';
+      L[1] = ok ? ['ok', 'Maya accepted both keys'] : ['no', t.error || 'Maya said: public key ' + t.public_key + ', secret key ' + t.secret_key + '. ' + (t.hint || '')];
+      if (!ok) { b.disabled = false; return paySteps(L); }
+      if (shared) { b.disabled = false; L.push(['ok', 'These are Maya’s shared test keys, so no webhook is needed. Paste your own keys once Maya approves you.']); return paySteps(L); }
+      L.push(['wait', 'Setting up the webhook…']); paySteps(L);
+      return api('register_webhooks').then(function (w) {
+        b.disabled = false; var bad = w.error || Object.keys(w.results).filter(function (k) { return ['registered', 'already set'].indexOf(w.results[k]) < 0; }).map(function (k) { return k + ': ' + w.results[k]; }).join(' · ');
+        L[2] = bad ? ['no', 'Webhook not set up. ' + bad] : ['ok', 'Webhook registered. Paid orders update by themselves']; paySteps(L);
+        api('get_payment').then(drawPayment); $('pay-go').hidden = !!bad || !live;
+      });
+    }).catch(function () { b.disabled = false; L[L.length - 1] = ['no', 'No connection. Tap CONNECT MAYA again.']; paySteps(L); });
+  }
+  $('pay-on').addEventListener('click', function () {
+    if (!window.confirm('Turn on LIVE Maya payments? Customers will be charged real money, paid into your Maya Business account.')) return;
+    var b = this; b.disabled = true;
+    sb.from('store_settings').update({ accept_online: true }).eq('id', 1).then(function (r) { b.disabled = false; if (r.error) return toast(r.error.message, true); b.textContent = '✓ ON FOR CUSTOMERS'; b.disabled = true; loadSettings(); toast('Maya is on. Now place one small real order to check it.'); });
+  });
+  $('pay-wh-copy').addEventListener('click', function () { var u = $('pay-webhook').textContent; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('Webhook URL copied.'); }, function () { toast('Select the address and copy it by hand.', true); }); });
   $('hp-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var env = $('hp-env-prod').checked ? 'production' : 'sandbox';
@@ -1374,7 +1398,7 @@
   var raStatus = 'pending', raData = null;
   function raApi(action, extra) {
     return sb.auth.getSession().then(function (s) {
-      return fetch(T.fn('rider-admin'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + s.data.session.access_token }, body: JSON.stringify(Object.assign({ action: action }, extra || {})) }).then(function (r) { return r.json(); });
+      return fetch(T.fn(action === 'delete_blocked' ? 'rider-blocks' : 'rider-admin'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + s.data.session.access_token }, body: JSON.stringify(Object.assign({ action: action }, extra || {})) }).then(function (r) { return r.json(); });
     });
   }
   function raChip(ok, text, warn) { return '<span style="display:inline-flex;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;background:' + (ok ? '#E4F2DC;color:#2B6A1F' : warn ? '#FFF1C9;color:#7A5200' : '#FDE1DE;color:#A3341C') + '">' + (ok ? '✓ ' : '⚠ ') + esc(text) + '</span>'; }
@@ -1405,10 +1429,10 @@
           '<div style="display:flex;gap:6px;flex-wrap:wrap">' + chips + '</div>' +
           '<p style="font-size:12.5px;color:#6B5A45;margin:0">Check that the face matches the ID photo, that the license isn’t expired, and that there are no glasses, mask or cap. The automatic chips help, but they can’t spot a fake ID.</p>' +
           (a.status === 'pending' ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn primary" type="button" data-raact="approve" data-id="' + a.id + '">✓ APPROVE</button><button class="abtn ghost" type="button" data-raact="reject" data-id="' + a.id + '">REJECT</button><button class="abtn ghost" type="button" data-raact="block" data-id="' + a.id + '" style="color:#A3341C">⛔ BLOCK</button></div>' :
-           a.status === 'approved' ? '<div><button class="abtn ghost" type="button" data-raact="block" data-id="' + a.id + '" style="color:#A3341C">⛔ BLOCK THIS RIDER</button></div>' : '') +
+           a.status === 'blocked' ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn" type="button" data-raact="delete_blocked" data-id="' + a.id + '" data-nm="' + esc(a.full_name) + '" style="background:#A3341C;color:#fff">🗑 DELETE</button></div>' : a.status === 'approved' ? '<div><button class="abtn ghost" type="button" data-raact="block" data-id="' + a.id + '" style="color:#A3341C">⛔ BLOCK THIS RIDER</button></div>' : '') +
           '</article>';
       }).join('') : '<p style="color:#6B5A45;margin:0">Nothing here.</p>';
-      $('ra-bl').innerHTML = (d.blocklist || []).length ? d.blocklist.map(function (x) { return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid #F1C9C1;border-radius:12px;padding:8px 12px;font-size:14px"><span><b>' + esc(x.full_name || '—') + '</b> · ' + esc(x.phone || '') + ' · ' + esc(x.plate_no || '') + (x.reason ? '<br><span style="color:#6B5A45">' + esc(x.reason) + '</span>' : '') + '</span><button class="abtn ghost" type="button" data-raunblock="' + x.id + '">UNBLOCK</button></div>'; }).join('') : '<p style="color:#6B5A45;margin:0">No one is blocked.</p>';
+      $('ra-bl').innerHTML = (d.blocklist || []).length ? d.blocklist.map(function (x) { return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid #F1C9C1;border-radius:12px;padding:8px 12px;font-size:14px"><span><b>' + esc(x.full_name || '—') + '</b> · ' + esc(x.phone || '') + ' · ' + esc(x.plate_no || '') + (x.reason ? '<br><span style="color:#6B5A45">' + esc(x.reason) + '</span>' : '') + '</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="abtn ghost" type="button" data-raunblock="' + x.id + '">UNBLOCK</button><button class="abtn" type="button" data-raact="delete_blocked" data-block="' + x.id + '" data-nm="' + esc(x.full_name || 'this person') + '" style="background:#A3341C;color:#fff">🗑 DELETE</button></span></div>'; }).join('') : '<p style="color:#6B5A45;margin:0">No one is blocked.</p>';
     }).catch(function () { $('ra-list').innerHTML = '<p class="err">No connection.</p>'; });
     sb.from('admins').select('user_id,name,phone,plate_no,active,blocked_at').eq('role', 'rider').order('name').then(function (r) {
       $('ra-riders').innerHTML = (r.data || []).filter(function (x) { return !x.blocked_at; }).map(function (x) { return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid #E6D7BC;border-radius:12px;padding:8px 12px;font-size:14px"><span><b>' + esc(x.name) + '</b> · ' + esc(x.phone || '') + ' · ' + esc(x.plate_no || '') + (x.active ? '' : ' · off') + '</span><button class="abtn ghost" type="button" data-rablockrider="' + x.user_id + '" style="color:#A3341C">⛔ BLOCK</button></div>'; }).join('') || '<p style="color:#6B5A45;margin:0">No riders.</p>';
@@ -1426,17 +1450,18 @@
       var act = b.dataset.raact, body = {};
       if (b.dataset.raunblock) { act = 'unblock'; body.block_id = Number(b.dataset.raunblock); }
       else if (b.dataset.rablockrider) { act = 'block'; body.user_id = b.dataset.rablockrider; }
+      else if (b.dataset.block) body.block_id = Number(b.dataset.block);
       else body.id = b.dataset.id;
+      if (act === 'delete_blocked' && !confirmBox('Delete ' + b.dataset.nm + ' for good? This removes their application, their ID, license and face photos, and the block. It can’t be undone. If they apply again, you decide again.')) return;
       if (act === 'block') { var why = window.prompt('Why are you blocking? (kept on the block list, not sent to them)'); if (why === null) return; body.note = why; if (!confirmBox('Block for good? Their mobile, plate and name can’t apply or sign in again until you unblock.')) return; }
       if (act === 'reject') { var nt = window.prompt('Reason (optional). Tick OK to text them a polite “not approved” message.'); if (nt === null) return; body.note = nt; }
       var ap = act === 'approve' && raData ? raData.applications.filter(function (x) { return x.id === body.id; })[0] : null, own = !!(ap && ap.has_password);
-      if (act === 'approve' && !confirmBox(own ? 'Approve ' + ap.full_name + '? They can start right away with the password they made. Nothing to send.' : 'Approve this rider? This older application has no password yet, so you’ll get a setup link to send them.')) return;
+      if (act === 'approve' && !confirmBox(own ? 'Approve ' + ap.full_name + '? They can start right away with the password they made. Nothing to send.' : 'Approve this rider? They haven’t made a password yet. In the rider app they tap “APPROVED ALREADY? CREATE MY PASSWORD”. Nothing to send.')) return;
       b.disabled = true;
       raApi(act, body).then(function (r) {
         b.disabled = false; if (r.error) return toast(r.error, true);
-        if (act === 'approve' && !own && r.temp_password) showSecret('Rider login ready for ' + r.name + ' · ' + r.phone, r.email, r.temp_password, true, r.setup_url, r.phone);
-        toast(act === 'approve' && own ? 'Approved ✓ ' + r.name + ' is signed in automatically on their phone. Nothing to send.' : act === 'approve' ? 'Approved. Copy the welcome message below and send it to the rider.' : act === 'reject' ? 'Rejected.' : act === 'block' ? 'Blocked.' : (r.note || 'Unblocked.'));
-        raLoad(); if (act === 'approve' || act === 'block') loadTeam();
+        toast(act === 'approve' && own ? 'Approved ✓ ' + r.name + ' is signed in automatically on their phone. Nothing to send.' : act === 'approve' ? 'Approved ✓ In the rider app they tap “CREATE MY PASSWORD”. Nothing to send.' : act === 'delete_blocked' ? (r.note || 'Deleted ✓') : act === 'reject' ? 'Rejected.' : act === 'block' ? 'Blocked.' : (r.note || 'Unblocked.'));
+        raLoad(); if (act === 'approve' || act === 'block' || act === 'delete_blocked') loadTeam();
       }).catch(function () { b.disabled = false; toast('No connection.', true); });
     });
   }

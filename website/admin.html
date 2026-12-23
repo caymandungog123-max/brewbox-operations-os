@@ -766,11 +766,15 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           </div>
           <div class="field"><label for="pay-pk">Public key (starts with pk-)</label><input id="pay-pk" autocomplete="off" spellcheck="false"></div>
           <div class="field"><label for="pay-sk">Secret key (starts with sk-)</label><input id="pay-sk" type="password" autocomplete="new-password" spellcheck="false"><small style="color:#6B5A45">Stored only on our server. It is never shown again, never sent to the website, and never visible to customers.</small></div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">SAVE KEYS</button><button class="abtn ghost" id="pay-test" type="button">TEST KEYS WITH MAYA</button><button class="abtn ghost" id="pay-wh" type="button">REGISTER WEBHOOKS</button></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn" type="submit" id="pay-connect">🔌 CONNECT MAYA</button><small style="color:#6B5A45;flex:1;min-width:200px">One tap: saves your keys, checks them with Maya, and sets up the webhook for you. It never charges anyone.</small></div>
+          <ol id="pay-steps" hidden style="list-style:none;margin:0;padding:14px 16px;background:#FBF8F2;border-radius:14px;display:flex;flex-direction:column;gap:8px;font-size:14.5px" aria-live="polite"></ol>
+          <div id="pay-go" hidden style="background:#E4ECD5;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;font-size:14.5px"><strong>Maya is connected ✓ Ready for customers</strong><span>Turn it on, then place one small real order yourself and check that it shows PAID here and in Maya Business Manager.</span><div><button class="btn" type="button" id="pay-on">TURN ON FOR CUSTOMERS</button></div></div>
+          <details><summary style="cursor:pointer;font-weight:700;font-size:13.5px;min-height:36px;display:flex;align-items:center">Check again or fix one step</summary><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px"><button class="abtn ghost" id="pay-test" type="button">TEST KEYS WITH MAYA</button><button class="abtn ghost" id="pay-wh" type="button">REGISTER WEBHOOKS</button></div></details>
           <p id="pay-result" style="font-size:14px;color:#3F6421;font-weight:600" aria-live="polite"></p>
         </form>
         <div style="border-top:1px solid #EFE6D3;padding-top:14px;display:flex;flex-direction:column;gap:6px;font-size:14px">
-          <span><strong>Webhook URL</strong> (Maya sends payment results here): <code id="pay-webhook"></code></span>
+          <span><strong>Webhook URL</strong> (Maya sends payment results here): <code id="pay-webhook" style="word-break:break-all"></code> <button class="abtn ghost" type="button" id="pay-wh-copy" style="min-height:34px;padding:0 12px;font-size:12px">COPY</button></span>
+          <span style="color:#6B5A45;font-size:13px">CONNECT MAYA registers this for you. Copy it only if Maya asks for it. Paste your keys here only, never in a chat or message.</span>
           <span>Status: <span id="pay-wh-status"></span></span>
         </div>
       </div>
@@ -951,7 +955,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612201600"></script>
-<script src="assets/admin.js?v=202612230400"></script>
+<script src="assets/admin.js?v=202612231930"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
 <script src="assets/rider-pay-admin.js?v=202612221810"></script>
