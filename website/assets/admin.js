@@ -127,6 +127,7 @@
     exports: ['CSV exports', 'Download orders and customers'],
     purchasing: ['Commissary buying', 'Purchase requests, suppliers and items (purchasing page)'],
     purchase_approve: ['Approve purchases', 'Approve or reject purchase requests (Operations Manager)'],
+    purchase_team: ['Purchasing team lead', 'Add purchaser logins and switch Buy / Approve for others (purchasing page → TEAM)'],
     sms: ['CRM texts & campaigns', 'Automatic texts, seasonal campaigns, text costs (only the Owner turns texts on or live)'],
     insights: ['CRM customer insights', 'Sales, habits, favourites, pipeline, forecast and charts'],
     data_feeds: ['CRM data emails', 'Schedule customer data emails for AI tools, download files'],

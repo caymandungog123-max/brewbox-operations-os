@@ -60,6 +60,8 @@ h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:500;margin:0;letter-sp
 .s-draft{background:#E8E3D5;color:#4A3B2C}.s-submitted,.s-needs_owner{background:#FFF1C9;color:#7A5200}.s-approved,.s-ordered{background:#E4F2DC;color:#2B6A1F}
 .s-partly_received{background:#DCEAF7;color:#1F4E7A}.s-received{background:#182D09;color:#F5EEDF}.s-rejected,.s-cancelled{background:#FDE1DE;color:#A3341C}
 .thumb{width:56px;height:56px;border-radius:12px;object-fit:cover;background:#EFE6D3;flex:none}
+.sw{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;min-height:44px;cursor:pointer}.sw input{width:22px;height:22px;accent-color:#3F8A2C}
+.secret{font-family:ui-monospace,Menlo,monospace;font-size:17px;font-weight:800;background:#F5EEDF;border-radius:12px;padding:10px 12px;word-break:break-all;user-select:all}
 table.lines{width:100%;border-collapse:collapse;font-size:14px}table.lines td,table.lines th{padding:6px 4px;border-bottom:1px solid #EFE6D3;text-align:left;vertical-align:top}table.lines th{font-size:12px;color:#6B5A45}
 </style>
 </head>
@@ -101,6 +103,7 @@ table.lines{width:100%;border-collapse:collapse;font-size:14px}table.lines td,ta
     <button role="tab" data-tab="budgets">BUDGETS</button>
     <button role="tab" data-tab="suppliers">SUPPLIERS</button>
     <button role="tab" data-tab="items">ITEMS</button>
+    <button role="tab" data-tab="team" data-need="team" hidden>TEAM</button>
   </nav>
   <main class="wrap">
     <section id="t-requests" role="tabpanel"></section>
@@ -108,6 +111,7 @@ table.lines{width:100%;border-collapse:collapse;font-size:14px}table.lines td,ta
     <section id="t-budgets" role="tabpanel" hidden></section>
     <section id="t-suppliers" role="tabpanel" hidden></section>
     <section id="t-items" role="tabpanel" hidden></section>
+    <section id="t-team" role="tabpanel" hidden></section>
     <section id="t-detail" role="tabpanel" hidden></section>
   </main>
 </div>
@@ -115,6 +119,6 @@ table.lines{width:100%;border-collapse:collapse;font-size:14px}table.lines td,ta
 
 <script src="assets/supabase-2.45.4.js?v=202612071640"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/purchasing.js?v=202612121800"></script>
+<script src="assets/purchasing.js?v=202612242200"></script>
 </body>
 </html>
