@@ -16,4 +16,4 @@ Tests: `backend/test/run_purchasing.sh` (43 checks, local Postgres only).
 - **Owner's approval handover** (`purchase_delegates`, `purchase_delegate_set`): the Owner lets one approver also give the Owner's step (above the limit or over budget) until a date, at most 60 days ahead. Ends by itself after that date, when the person loses Approve or is switched off, or when the Owner ends it. A delegate never approves their own request. History says "approved for the owner (delegated)".
 - Nothing changes for anyone until the Owner sets it.
 
-Tests: `backend/test/run_purchasing_team.sh` (old purchasing checks again + 34 team checks, local Postgres) and `backend/test/run_pteam_fn.sh` (admin-api team actions, Node 22, no packages).
+Tests: `backend/test/run_purchasing_team.sh` (old purchasing checks again + 28 team checks, local Postgres) and `backend/test/run_pteam_fn.sh` (admin-api team actions, Node 22, no packages).
