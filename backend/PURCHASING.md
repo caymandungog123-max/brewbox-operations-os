@@ -8,3 +8,12 @@ A purchaser account for the commissary, in the Supabase hub. Page: `/purchasing.
 - **Photos:** private storage bucket `purchasing`, read by buying staff only.
 
 Tests: `backend/test/run_purchasing.sh` (43 checks, local Postgres only).
+
+## Purchasing team and delegation (migration `backend/migrations/20261224_purchasing_team.sql`)
+- **Page:** `/purchasing.html` → **TEAM** (the Owner, and a *team lead* the Owner picks).
+- **Buy / Approve per person:** switch them on for existing staff, or add a new purchaser login (temporary password shown once). Uses the `admin-api` actions `pteam_list`, `pteam_create`, `pteam_set`, `pteam_reset`.
+- **Team lead** (new permission `purchase_team`): adds purchasers, switches Buy / Approve for others, switches purchaser logins on or off and resets their passwords. Only the Owner gives or takes Team lead; nobody changes the Owner or their own access there; riders can't join. Other staff logins stay in back office → Team.
+- **Owner's approval handover** (`purchase_delegates`, `purchase_delegate_set`): the Owner lets one approver also give the Owner's step (above the limit or over budget) until a date, at most 60 days ahead. Ends by itself after that date, when the person loses Approve or is switched off, or when the Owner ends it. A delegate never approves their own request. History says "approved for the owner (delegated)".
+- Nothing changes for anyone until the Owner sets it.
+
+Tests: `backend/test/run_purchasing_team.sh` (old purchasing checks again + 28 team checks, local Postgres) and `backend/test/run_pteam_fn.sh` (admin-api team actions, Node 22, no packages).

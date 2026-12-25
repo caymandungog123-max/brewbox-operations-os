@@ -7,6 +7,8 @@ const HWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/hitpay-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
 const SHARED_SANDBOX_PK = "pk-Z0OSzLvIcOI2UIvDhdTGVVfRSSeiGStnceqwUE7n0Ah";
 const SHARED_SANDBOX_SK = "sk-X8qolYjy62kIzEbr0QRK1h4b4KDVHaNcwMYk39jInSl";
+const PURCHASE_PERMS = ["purchasing", "purchase_approve", "purchase_team"];
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 const mask = (k: string | null) => (k ? k.slice(0, 3) + "••••••••" + k.slice(-4) : null);
 
 Deno.serve(async (req) => {
@@ -33,12 +35,12 @@ Deno.serve(async (req) => {
         rider: ["deliver"],
         purchaser: ["purchasing"],
       };
-      const ALLOWED = ["orders", "backdate", "menu", "customers", "store", "exports", "purchasing", "purchase_approve", "sms", "insights", "data_feeds", "support", "void"];
+      const ALLOWED = ["orders", "backdate", "menu", "customers", "store", "exports", "purchasing", "purchase_approve", "sms", "insights", "data_feeds", "support", "void", "purchase_team"];
       // Riders get the delivery portal only; office roles never get the rider permission.
-      // Purchasers get the purchasing page only (buying, suppliers, items). Approving purchases is a separate tick for the Operations Manager.
+      // Purchasers get the purchasing page only: Buy (purchasing), and optionally Approve and Purchasing team lead.
       const cleanPerms = (role: string, perms: unknown) => {
         if (role === "rider") return ["deliver"];
-        if (role === "purchaser") return ["purchasing"];
+        if (role === "purchaser") { const l = (Array.isArray(perms) ? perms.map(String) : []).filter((x) => PURCHASE_PERMS.includes(x)); return l.length ? [...new Set(l)] : ["purchasing"]; }
         const list = Array.isArray(perms) ? perms.map(String) : PRESETS[role] || [];
         return [...new Set(list.filter((x) => ALLOWED.includes(x)))];
       };
@@ -151,6 +153,93 @@ Deno.serve(async (req) => {
     }
 
 
+
+    /* ---------- purchasing team (purchasing page → TEAM): the Owner, or a purchasing team lead the Owner picked ---------- */
+    // The lead adds purchaser logins and switches Buy / Approve on other staff. Only the Owner gives or takes "Team lead",
+    // hands over the Owner's approval (purchase_delegate_set), and nobody changes the Owner or their own access here.
+    if (String(b.action || "").startsWith("pteam_")) {
+      const perms0: string[] = Array.isArray(meRow.perms) ? meRow.perms : [];
+      const lead = isOwner || perms0.includes("purchase_team");
+      if (!lead) return json(req, { error: "Only the Owner or the purchasing team lead can manage the purchasing team." }, 403);
+      const tempPass = () => {
+        const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+        const bytes = crypto.getRandomValues(new Uint8Array(14));
+        let out = ""; for (const x of bytes) out += abc[x % abc.length];
+        return out.slice(0, 5) + "-" + out.slice(5, 10) + "-" + out.slice(10);
+      };
+      const flags = (p: string[]) => ({ buy: p.includes("purchasing"), approve: p.includes("purchase_approve"), lead: p.includes("purchase_team") });
+
+      if (b.action === "pteam_list") {
+        const { data, error } = await db.from("admins").select("user_id,email,name,role,perms,active,must_change_password,created_at").neq("role", "rider").order("created_at");
+        if (error) throw error;
+        const { data: dl } = await db.from("purchase_delegates").select("user_id,until,note,set_at");
+        const out = (data || []).map((r: any) => ({ user_id: r.user_id, email: r.email, name: r.name, role: r.role, active: r.active !== false,
+          new_login: !!r.must_change_password, owner: r.role === "owner", me: r.user_id === u.user.id, ...flags(r.perms || []),
+          delegate: (dl || []).find((d: any) => d.user_id === r.user_id) || null }));
+        return json(req, { team: out, me: { owner: isOwner, lead } });
+      }
+
+      if (b.action === "pteam_create") {
+        const email = String(b.email || "").trim().toLowerCase();
+        const name = String(b.name || "").trim().slice(0, 60);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(req, { error: "Enter a valid email address." }, 422);
+        if (!name) return json(req, { error: "Enter the person’s name." }, 422);
+        const perms = ["purchasing"]; if (b.approve === true) perms.push("purchase_approve");
+        if (b.lead === true) { if (!isOwner) return json(req, { error: "Only the Owner can make someone team lead." }, 403); perms.push("purchase_team"); }
+        const { data: dupe } = await db.from("admins").select("user_id").eq("email", email).maybeSingle();
+        if (dupe) return json(req, { error: "That email is already on the team. Find the person in the list and switch on Buy or Approve instead." }, 409);
+        const password = tempPass();
+        const { data: cu, error: ce } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name } });
+        if (ce) return json(req, { error: /already/i.test(ce.message) ? "That email already has an account here. Use a different email for this purchasing login." : ce.message }, 409);
+        const { error: ie } = await db.from("admins").insert({ user_id: cu.user!.id, email, name, role: "purchaser", perms, active: true, must_change_password: true, created_by: u.user.id });
+        if (ie) { await db.auth.admin.deleteUser(cu.user!.id); throw ie; }
+        return json(req, { ok: true, email, temp_password: password });
+      }
+
+      if (b.action === "pteam_set") { // {user_id, buy?, approve?, lead?, active?}
+        const { data: t } = await db.from("admins").select("*").eq("user_id", String(b.user_id || "")).maybeSingle();
+        if (!t) return json(req, { error: "That team member no longer exists." }, 404);
+        if (t.role === "owner") return json(req, { error: "The Owner always has everything." }, 422);
+        if (t.role === "rider") return json(req, { error: "Riders can’t be on the purchasing team." }, 422);
+        if (t.user_id === u.user.id) return json(req, { error: "You can’t change your own purchasing access. Ask the Owner." }, 403);
+        let perms: string[] = Array.isArray(t.perms) ? t.perms.slice() : [];
+        const setP = (p: string, on: unknown) => { if (on === true && !perms.includes(p)) perms.push(p); if (on === false) perms = perms.filter((x) => x !== p); };
+        if (b.lead !== undefined || perms.includes("purchase_team")) {
+          if (!isOwner && b.lead !== undefined) return json(req, { error: "Only the Owner can make someone team lead, or take it away." }, 403);
+          if (!isOwner && perms.includes("purchase_team")) return json(req, { error: "Only the Owner can change another team lead." }, 403);
+        }
+        setP("purchasing", b.buy); setP("purchase_approve", b.approve); setP("purchase_team", b.lead);
+        const upd: Record<string, unknown> = {};
+        if (!same(perms, t.perms || [])) {
+          if (!perms.length) return json(req, { error: t.role === "purchaser" ? "A purchaser needs Buy or Approve. Switch the login off instead." : "This person would have no areas left. Change them in the back office Team instead." }, 422);
+          upd.perms = perms;
+        }
+        if (typeof b.active === "boolean" && b.active !== (t.active !== false)) {
+          if (t.role !== "purchaser" && !isOwner) return json(req, { error: "Only the Owner can switch this login on or off (back office → Team)." }, 403);
+          upd.active = b.active;
+        }
+        if (!Object.keys(upd).length) return json(req, { ok: true, unchanged: true });
+        const { error } = await db.from("admins").update(upd).eq("user_id", t.user_id);
+        if (error) throw error;
+        // An approver who loses Approve, or is switched off, can't keep the Owner's step either.
+        if ((upd.perms && !perms.includes("purchase_approve")) || upd.active === false) await db.from("purchase_delegates").delete().eq("user_id", t.user_id);
+        return json(req, { ok: true });
+      }
+
+      if (b.action === "pteam_reset") { // a new temporary password for a purchaser login (other staff: back office → Team)
+        const { data: t } = await db.from("admins").select("*").eq("user_id", String(b.user_id || "")).maybeSingle();
+        if (!t) return json(req, { error: "That team member no longer exists." }, 404);
+        if (t.role !== "purchaser") return json(req, { error: "Only purchaser logins are reset here. Use the back office Team for other staff." }, 422);
+        if (t.user_id === u.user.id) return json(req, { error: "Change your own password from the sign-in screen." }, 422);
+        if (!isOwner && (t.perms || []).includes("purchase_team")) return json(req, { error: "Only the Owner can reset another team lead." }, 403);
+        const password = tempPass();
+        const { error } = await db.auth.admin.updateUserById(t.user_id, { password });
+        if (error) throw error;
+        await db.from("admins").update({ must_change_password: true }).eq("user_id", t.user_id);
+        return json(req, { ok: true, email: t.email, temp_password: password });
+      }
+      return json(req, { error: "Unknown action" }, 400);
+    }
 
     /* ---------- riders list for assigning deliveries (anyone who manages orders) ---------- */
     if (b.action === "riders") {
