@@ -21,9 +21,12 @@
   function when(s) { return s ? new Date(s).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
   function monthStart(d) { d = d || new Date(); var m = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Manila' })); return m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0') + '-01'; }
   function isOwner() { return !!acct && acct.role === 'owner'; }
+  function todayManila() { var m = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Manila' })); return m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0') + '-' + String(m.getDate()).padStart(2, '0'); }
   function can(p) { return isOwner() || (!!acct && (acct.perms || []).indexOf(p) >= 0); }
   function canBuy() { return can('purchasing'); }
   function canApprove() { return can('purchase_approve'); }
+  function canLead() { return can('purchase_team'); }
+  var team = null, actsForOwner = false;
   function err(e) { var m = (e && (e.message || e.error_description)) || String(e || 'Something went wrong.'); return m.replace(/^forbidden$/, 'You don’t have access to do that.'); }
   function rpc(name, args) { return sb.rpc(name, args).then(function (r) { if (r.error) throw r.error; return r.data; }); }
   function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
@@ -60,11 +63,12 @@
         if (!r.data) return no('This account has no staff access.');
         if (r.data.active === false) return no('This login has been switched off by the owner.');
         acct = r.data;
-        if (!(canBuy() || canApprove() || can('exports'))) return no('This account has no purchasing access. Ask the owner to add it.');
+        if (!(canBuy() || canApprove() || can('exports') || canLead())) return no('This account has no purchasing access. Ask the owner to add it.');
         if (acct.must_change_password) return show('v-pass');
         $('p-name').textContent = acct.name || me.email;
-        $('p-sub').textContent = isOwner() ? 'Owner · approves above ' + peso(10000) : [canBuy() ? 'Purchaser' : '', canApprove() ? 'Approver' : ''].filter(Boolean).join(' · ') || 'View only';
+        $('p-sub').textContent = isOwner() ? 'Owner · approves above ' + peso(10000) : [canBuy() ? 'Purchaser' : '', canApprove() ? 'Approver' : '', canLead() ? 'Team lead' : ''].filter(Boolean).join(' · ') || 'View only';
         document.querySelectorAll('[data-need="buy"]').forEach(function (b) { b.hidden = !canBuy(); });
+        document.querySelectorAll('[data-need="team"]').forEach(function (b) { b.hidden = !canLead(); });
         show('v-app'); loadAll().then(function () { tab((location.hash || '').replace('#', '') || 'dashboard'); live(); });
       });
     });
@@ -78,9 +82,12 @@
       q(sb.from('supplier_items').select('*')),
       q(sb.from('purchase_requests').select('id, ref, status, total, category_id, supplier_id, requested_by, needed_by, over_budget, created_at, submitted_at').order('created_at', { ascending: false }).limit(300)),
       q(sb.from('purchase_settings').select('*').maybeSingle()),
+      sb.from('purchase_delegates').select('user_id, until').eq('user_id', me.id).maybeSingle().then(function (r) { return r.error ? null : r.data; }),
       loadStock()
     ]).then(function (r) {
       cats = r[0]; sups = r[1]; items = r[2]; supItems = r[3]; reqs = r[4]; settings = r[5];
+      actsForOwner = !isOwner() && canApprove() && !!r[6] && r[6].until >= todayManila();
+      if (actsForOwner) $('p-sub').textContent += ' · gives the Owner’s approval until ' + day(r[6].until + 'T12:00:00');
       if (settings) $('p-sub').textContent = $('p-sub').textContent.replace(peso(10000), peso(settings.owner_approval_over));
     }).catch(function (e) { toast(err(e), true); });
   }
@@ -117,10 +124,11 @@
   function tab(name, arg) {
     if (!$('t-' + name)) name = 'dashboard';
     if (name === 'new' && !canBuy()) name = 'requests';
-    ['dashboard', 'stock', 'requests', 'new', 'budgets', 'suppliers', 'items', 'detail'].forEach(function (t) { $('t-' + t).hidden = t !== name; });
+    if (name === 'team' && !canLead()) name = 'dashboard';
+    ['dashboard', 'stock', 'requests', 'new', 'budgets', 'suppliers', 'items', 'team', 'detail'].forEach(function (t) { $('t-' + t).hidden = t !== name; });
     document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === name ? 'true' : 'false'); });
     if (name !== 'detail') history.replaceState(null, '', '#' + name);
-    ({ dashboard: drawDashboard, stock: drawStock, requests: drawRequests, new: function () { drawForm(arg); }, budgets: drawBudgets, suppliers: drawSuppliers, items: drawItems, detail: function () { drawDetail(arg); } })[name]();
+    ({ dashboard: drawDashboard, stock: drawStock, requests: drawRequests, new: function () { drawForm(arg); }, budgets: drawBudgets, suppliers: drawSuppliers, items: drawItems, team: drawTeam, detail: function () { drawDetail(arg); } })[name]();
     window.scrollTo(0, 0);
   }
 
@@ -237,7 +245,7 @@
   /* ---------- requests list ---------- */
   function waitingOnMe(r) {
     if (r.requested_by === me.id && !isOwner()) return false;
-    if (r.status === 'needs_owner') return isOwner();
+    if (r.status === 'needs_owner') return isOwner() || actsForOwner;
     if (r.status === 'submitted') return canApprove();
     return false;
   }
@@ -378,11 +386,11 @@
         add('EDIT DRAFT', 'b-soft', function () { tab('new', r); });
         add('SEND FOR APPROVAL', 'b-main', function () { run(rpc('purchase_request_submit', { p_id: id }), r.ref + ' sent for approval.'); });
       }
-      var decide = (r.status === 'submitted' && (canApprove() || isOwner())) || (r.status === 'needs_owner' && isOwner());
+      var decide = (r.status === 'submitted' && (canApprove() || isOwner())) || (r.status === 'needs_owner' && (isOwner() || actsForOwner));
       if (decide && (!mine || isOwner())) {
         var note = document.createElement('div'); note.className = 'field';
         note.innerHTML = '<label for="d-note">Note (needed if you reject)</label><textarea id="d-note" maxlength="500"></textarea>'; acts.appendChild(note);
-        var aprLabel = r.status === 'submitted' && !isOwner() && (Number(r.total) > lim || r.over_budget) ? 'APPROVE AND SEND TO OWNER' : 'APPROVE ' + peso(r.total);
+        var aprLabel = r.status === 'submitted' && !isOwner() && !actsForOwner && (Number(r.total) > lim || r.over_budget) ? 'APPROVE AND SEND TO OWNER' : (actsForOwner && (r.status === 'needs_owner' || Number(r.total) > lim || r.over_budget) ? 'APPROVE FOR THE OWNER ' : 'APPROVE ') + peso(r.total);
         add(aprLabel, 'b-ok', function () { run(rpc('purchase_request_decide', { p_id: id, p_approve: true, p_note: $('d-note').value || null }), r.ref + ' approved.'); });
         add('REJECT', 'b-line', function () {
           if (!$('d-note').value.trim()) { $('d-err').textContent = 'Say why, so the purchaser knows what to change.'; $('d-err').hidden = false; $('d-note').focus(); return; }
@@ -560,6 +568,133 @@
         .then(function () { toast('Item saved.'); return loadAll(); }).then(function () { drawItems(); })
         .catch(function (e2) { var m = err(e2); er.textContent = /duplicate key/.test(m) ? 'Another item already uses that code.' : m; er.hidden = false; });
     });
+  }
+
+  /* ---------- team (Owner, or the purchasing team lead the Owner picked) ---------- */
+  // Who can buy and who approves, new purchaser logins, and (Owner only) team lead and handing over the Owner's approval.
+  // The admin-api function and the database check every change; this screen only shows what is allowed.
+  function teamApi(action, extra) {
+    return sb.auth.getSession().then(function (s) {
+      return fetch(T.fn('admin-api'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: T.SUPABASE_KEY, Authorization: 'Bearer ' + s.data.session.access_token }, body: JSON.stringify(Object.assign({ action: action }, extra || {})) })
+        .then(function (r) { return r.json(); }).then(function (d) { if (d && d.error) throw new Error(d.error); return d; });
+    });
+  }
+  var ROLE = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', marketing: 'Marketing', custom: 'Staff', purchaser: 'Purchaser' };
+  function secretBox(title, email, pass) {
+    return '<div class="card pad" id="tm-secret" style="display:flex;flex-direction:column;gap:10px;box-shadow:inset 0 0 0 2px #3F8A2C">' +
+      '<h3 style="font-size:18px">' + esc(title) + '</h3><p class="muted">Shown only once. Send it to the person yourself (private message). They pick their own password at first sign-in.</p>' +
+      '<div class="kv"><dt>Page</dt><dd>' + esc(location.origin + location.pathname) + '</dd><dt>Email</dt><dd><strong>' + esc(email) + '</strong></dd></div>' +
+      '<div class="secret">' + esc(pass) + '</div>' +
+      '<div class="grid2"><button class="btn b-main" type="button" id="tm-copy">COPY LOGIN DETAILS</button><button class="btn b-soft" type="button" id="tm-hide">DONE</button></div></div>';
+  }
+  function drawTeam(note) {
+    var el = $('t-team');
+    el.innerHTML = '<div class="sk" style="height:120px"></div>';
+    teamApi('pteam_list').then(function (d) {
+      team = d.team || [];
+      var owner = d.me && d.me.owner;
+      var inTeam = team.filter(function (m) { return m.owner || m.buy || m.approve || m.lead; });
+      var others = team.filter(function (m) { return inTeam.indexOf(m) < 0 && m.active; });
+      var h = '<div style="display:flex;flex-direction:column;gap:12px">';
+      if (note) h += note;
+      h += '<div class="card pad" style="display:flex;flex-direction:column;gap:6px"><h2 style="font-size:22px">Purchasing team</h2>' +
+        '<p class="muted"><strong>Buy</strong> makes purchase requests, marks them ordered and checks deliveries. <strong>Approve</strong> approves or rejects requests (never their own). ' +
+        (owner ? '<strong>Team lead</strong> can add purchasers and switch Buy and Approve for others, like you do here. ' : '') +
+        'Requests above ' + peso(settings ? settings.owner_approval_over : 10000) + ' or over budget also need the Owner' + (owner ? ', or the person you hand that to below.' : '.') + '</p></div>';
+      h += inTeam.map(function (m) { return memberCard(m, owner); }).join('');
+      h += '<form id="tm-add" class="card pad" style="display:flex;flex-direction:column;gap:12px"><h3 style="font-size:18px">Add a purchaser login</h3>' +
+        '<p class="muted">A new login for this page only. Give it to someone who buys for the commissary.</p>' +
+        '<div class="grid2"><div class="field"><label for="tm-name">Name</label><input id="tm-name" maxlength="60" required></div>' +
+        '<div class="field"><label for="tm-email">Email (their sign-in)</label><input id="tm-email" type="email" required></div></div>' +
+        '<label class="sw"><input type="checkbox" checked disabled> Buy</label>' +
+        '<label class="sw"><input type="checkbox" id="tm-apr"> Approve too</label>' +
+        (owner ? '<label class="sw"><input type="checkbox" id="tm-lead"> Team lead (can manage this team)</label>' : '') +
+        '<p id="tm-err" class="err" hidden role="alert"></p><button class="btn b-main" type="submit">ADD TO THE TEAM</button></form>';
+      if (others.length) h += '<div class="card pad" style="display:flex;flex-direction:column;gap:10px"><h3 style="font-size:18px">Other staff</h3>' +
+        '<p class="muted">Already have a back-office login. Switch on Buy or Approve to add them to the team.</p>' +
+        others.map(function (m) { return memberCard(m, owner, true); }).join('') + '</div>';
+      h += '</div>';
+      el.innerHTML = h;
+      wireTeam(el, owner);
+    }).catch(function (e) { el.innerHTML = '<p class="err">' + esc(err(e)) + '</p>'; });
+  }
+  function memberCard(m, owner, plain) {
+    var locked = m.owner || m.me || (!owner && m.lead);
+    var chips = [m.owner ? 'Everything' : '', m.buy ? 'Buy' : '', m.approve ? 'Approve' : '', m.lead ? 'Team lead' : '', !m.active ? 'Switched off' : '', m.new_login ? 'Not signed in yet' : ''].filter(Boolean)
+      .map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join(' ');
+    var h = '<div class="' + (plain ? '' : 'card pad ') + 'tm-m" data-id="' + esc(m.user_id) + '" style="display:flex;flex-direction:column;gap:6px' + (plain ? ';border-top:1px solid #EFE6D3;padding-top:10px' : '') + '">' +
+      '<div class="row"><div><strong>' + esc(m.name || m.email) + '</strong> <span class="muted">' + esc(ROLE[m.role] || m.role) + (m.me ? ' · you' : '') + '</span><div class="muted">' + esc(m.email) + '</div></div><div>' + chips + '</div></div>';
+    if (locked) {
+      h += '<p class="muted">' + (m.owner ? 'The Owner always has full access.' : m.me ? 'You can’t change your own access. Ask the Owner.' : 'Only the Owner changes a team lead.') + '</p>';
+    } else {
+      h += '<div style="display:flex;gap:14px;flex-wrap:wrap">' +
+        '<label class="sw"><input type="checkbox" data-sw="buy"' + (m.buy ? ' checked' : '') + '> Buy</label>' +
+        '<label class="sw"><input type="checkbox" data-sw="approve"' + (m.approve ? ' checked' : '') + '> Approve</label>' +
+        (owner ? '<label class="sw"><input type="checkbox" data-sw="lead"' + (m.lead ? ' checked' : '') + '> Team lead</label>' : '') + '</div>';
+      if (!plain && owner && m.approve && m.active) {
+        var dl = m.delegate, live = dl && dl.until >= todayManila();
+        h += '<div class="banner ' + (live ? 'b-warn' : 'b-info') + '" style="display:flex;flex-direction:column;gap:8px">' +
+          (live ? '<span>Gives the Owner’s approval until <strong>' + esc(day(dl.until + 'T12:00:00')) + '</strong>' + (dl.note ? ' · ' + esc(dl.note) : '') + '</span>'
+                : '<span>Hand over the Owner’s approval while you’re away (requests above the limit or over budget). Never for their own requests.</span>') +
+          '<div class="grid2"><div class="field"><label for="dl-' + esc(m.user_id) + '">Until</label><input type="date" id="dl-' + esc(m.user_id) + '" data-until min="' + todayManila() + '" value="' + esc(live ? dl.until : '') + '"></div>' +
+          '<div class="field"><label for="dn-' + esc(m.user_id) + '">Note</label><input id="dn-' + esc(m.user_id) + '" data-dnote maxlength="200" value="' + esc(live && dl.note ? dl.note : '') + '" placeholder="e.g. Owner on leave"></div></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn b-ok" type="button" data-deleg="set" style="min-height:44px">' + (live ? 'CHANGE DATE' : 'HAND OVER') + '</button>' +
+          (live ? '<button class="btn b-line" type="button" data-deleg="end" style="min-height:44px">END NOW</button>' : '') + '</div></div>';
+      }
+      if (m.role === 'purchaser') h += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn b-soft" type="button" data-act="reset" style="min-height:40px;font-size:11px">NEW TEMPORARY PASSWORD</button>' +
+        '<button class="btn b-line" type="button" data-act="' + (m.active ? 'off' : 'on') + '" style="min-height:40px;font-size:11px">' + (m.active ? 'SWITCH LOGIN OFF' : 'SWITCH LOGIN ON') + '</button></div>';
+    }
+    return h + '<p class="err" data-merr hidden role="alert"></p></div>';
+  }
+  function wireTeam(el, owner) {
+    function mErr(card, e) { var p = card.querySelector('[data-merr]'); p.textContent = err(e); p.hidden = false; }
+    el.querySelectorAll('.tm-m').forEach(function (card) {
+      var id = card.dataset.id, m = team.filter(function (x) { return x.user_id === id; })[0];
+      card.querySelectorAll('[data-sw]').forEach(function (c) {
+        c.addEventListener('change', function () {
+          var body = { user_id: id }; body[c.dataset.sw] = c.checked;
+          if (c.dataset.sw === 'lead' && c.checked && !confirm('Make ' + (m.name || m.email) + ' team lead? They can add purchasers and switch Buy and Approve for others.')) { c.checked = false; return; }
+          if (c.dataset.sw === 'approve' && !c.checked && m.delegate) body.approve = false;
+          card.querySelectorAll('input,button').forEach(function (x) { x.disabled = true; });
+          teamApi('pteam_set', body).then(function () { toast('Saved for ' + (m.name || m.email) + '.'); drawTeam(); })
+            .catch(function (e) { card.querySelectorAll('input,button').forEach(function (x) { x.disabled = false; }); c.checked = !c.checked; mErr(card, e); });
+        });
+      });
+      card.querySelectorAll('[data-act]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var a = b.dataset.act;
+          if (a === 'reset') {
+            if (!confirm('Make a new temporary password for ' + (m.name || m.email) + '? Their old password stops working.')) return;
+            teamApi('pteam_reset', { user_id: id }).then(function (d) { drawTeam(secretBox('New temporary password for ' + (m.name || m.email), d.email, d.temp_password)); }).catch(function (e) { mErr(card, e); });
+          } else {
+            teamApi('pteam_set', { user_id: id, active: a === 'on' }).then(function () { toast(a === 'on' ? 'Login switched on.' : 'Login switched off.'); drawTeam(); }).catch(function (e) { mErr(card, e); });
+          }
+        });
+      });
+      card.querySelectorAll('[data-deleg]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var until = b.dataset.deleg === 'end' ? null : card.querySelector('[data-until]').value;
+          if (b.dataset.deleg === 'set' && !until) { mErr(card, 'Pick the last day they give your approval.'); return; }
+          if (until && !confirm((m.name || m.email) + ' will also give the Owner’s approval until ' + day(until + 'T12:00:00') + '. OK?')) return;
+          rpc('purchase_delegate_set', { p_user: id, p_until: until, p_note: card.querySelector('[data-dnote]').value || null })
+            .then(function () { toast(until ? 'Handed over until ' + day(until + 'T12:00:00') + '.' : 'Handover ended.'); drawTeam(); }).catch(function (e) { mErr(card, e); });
+        });
+      });
+    });
+    var f = $('tm-add');
+    if (f) f.addEventListener('submit', function (e) {
+      e.preventDefault(); var er = $('tm-err'); er.hidden = true;
+      var btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+      teamApi('pteam_create', { name: $('tm-name').value.trim(), email: $('tm-email').value.trim(), approve: $('tm-apr').checked, lead: !!($('tm-lead') && $('tm-lead').checked) })
+        .then(function (d) { drawTeam(secretBox('Login for ' + $('tm-name').value.trim(), d.email, d.temp_password)); })
+        .catch(function (e2) { btn.disabled = false; er.textContent = err(e2); er.hidden = false; });
+    });
+    var c = $('tm-copy');
+    if (c) c.addEventListener('click', function () {
+      var box = $('tm-secret'), txt = 'The Brew Box purchasing\n' + location.origin + location.pathname + '\nEmail: ' + box.querySelector('.kv strong').textContent + '\nTemporary password: ' + box.querySelector('.secret').textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast('Copied.'); }, function () { toast('Copy it by hand, please.', true); });
+    });
+    var hd = $('tm-hide'); if (hd) hd.addEventListener('click', function () { $('tm-secret').remove(); });
   }
 
   sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') show('v-login'); });
