@@ -5,13 +5,16 @@
   'use strict';
   var T = window.TBB, $ = function (id) { return document.getElementById(id); };
   var sb = window.supabase.createClient(T.SUPABASE_URL, T.SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
-  var me = null, acct = null, cats = [], sups = [], items = [], supItems = [], reqs = [], settings = null, people = {}, photoUrls = {};
+  var me = null, acct = null, cats = [], sups = [], items = [], supItems = [], reqs = [], stock = [], needs = [], settings = null, people = {}, photoUrls = {};
   var STATUS = { draft: 'DRAFT', submitted: 'WAITING FOR MANAGER', needs_owner: 'WAITING FOR OWNER', approved: 'APPROVED', rejected: 'REJECTED',
     ordered: 'ORDERED', partly_received: 'PARTLY RECEIVED', received: 'RECEIVED', cancelled: 'CANCELLED' };
   var KIND = { raw: 'Raw material', finished: 'Finished good', packaging: 'Packaging', supply: 'Supply' };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function peso(n) { return '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+  /* Commissary costs are often below ₱1 per gram, so a price each keeps up to 4 decimals. */
+  function each(n) { return '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 4 }); }
+  function qty(n) { return Number(n || 0).toLocaleString('en-PH', { maximumFractionDigits: 3 }); }
   function toast(m, bad) { var t = $('toast'); t.textContent = m; t.style.background = bad ? '#A3341C' : '#182D09'; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(function () { t.hidden = true; }, 4200); }
   function show(v) { ['v-login', 'v-pass', 'v-app'].forEach(function (x) { $(x).hidden = x !== v; }); }
   function day(s) { return s ? new Date(s).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; }
@@ -66,7 +69,7 @@
         $('p-sub').textContent = isOwner() ? 'Owner · approves above ' + peso(10000) : [canBuy() ? 'Purchaser' : '', canApprove() ? 'Approver' : '', canLead() ? 'Team lead' : ''].filter(Boolean).join(' · ') || 'View only';
         document.querySelectorAll('[data-need="buy"]').forEach(function (b) { b.hidden = !canBuy(); });
         document.querySelectorAll('[data-need="team"]').forEach(function (b) { b.hidden = !canLead(); });
-        show('v-app'); loadAll().then(function () { tab((location.hash || '').replace('#', '') || 'requests'); });
+        show('v-app'); loadAll().then(function () { tab((location.hash || '').replace('#', '') || 'dashboard'); live(); });
       });
     });
   }
@@ -79,7 +82,8 @@
       q(sb.from('supplier_items').select('*')),
       q(sb.from('purchase_requests').select('id, ref, status, total, category_id, supplier_id, requested_by, needed_by, over_budget, created_at, submitted_at').order('created_at', { ascending: false }).limit(300)),
       q(sb.from('purchase_settings').select('*').maybeSingle()),
-      sb.from('purchase_delegates').select('user_id, until').eq('user_id', me.id).maybeSingle().then(function (r) { return r.error ? null : r.data; })
+      sb.from('purchase_delegates').select('user_id, until').eq('user_id', me.id).maybeSingle().then(function (r) { return r.error ? null : r.data; }),
+      loadStock()
     ]).then(function (r) {
       cats = r[0]; sups = r[1]; items = r[2]; supItems = r[3]; reqs = r[4]; settings = r[5];
       actsForOwner = !isOwner() && canApprove() && !!r[6] && r[6].until >= todayManila();
@@ -88,17 +92,154 @@
     }).catch(function (e) { toast(err(e), true); });
   }
 
+  function loadStock() {
+    return Promise.all([
+      q(sb.from('purchase_stock').select('*').eq('active', true)),
+      q(sb.from('purchase_needs').select('*').in('status', ['open', 'requested', 'ordered']).order('sent_at', { ascending: false }))
+    ]).then(function (r) { stock = r[0]; needs = r[1]; });
+  }
+  /* The dashboard follows the Commissary by itself: at once when something is sent, and every minute for stock levels. */
+  var liveOn = false, reloading = null;
+  function shown(t) { return !$('t-' + t).hidden; }
+  function refresh() {
+    if (reloading || document.hidden || $('v-app').hidden) return;
+    var before = needs.map(function (n) { return n.id; });
+    reloading = loadAll().then(function () {
+      reloading = null;
+      var fresh = needs.filter(function (n) { return n.status === 'open' && before.indexOf(n.id) < 0; });
+      if (fresh.length) toast(fresh.length === 1 ? 'New from the Commissary: ' + itemName(fresh[0].item_id) : fresh.length + ' new items from the Commissary.');
+      if (shown('dashboard')) drawDashboard(); else if (shown('stock')) drawStockList();
+    });
+  }
+  function live() {
+    if (liveOn) return; liveOn = true;
+    var t = null, soon = function () { clearTimeout(t); t = setTimeout(refresh, 800); };
+    sb.channel('purchase-needs').on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_needs' }, soon).subscribe();
+    setInterval(refresh, 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) soon(); });
+  }
+
   /* ---------- tabs ---------- */
   document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { tab(b.dataset.tab); }); });
   function tab(name, arg) {
-    if (!$('t-' + name)) name = 'requests';
+    if (!$('t-' + name)) name = 'dashboard';
     if (name === 'new' && !canBuy()) name = 'requests';
-    if (name === 'team' && !canLead()) name = 'requests';
-    ['requests', 'new', 'budgets', 'suppliers', 'items', 'team', 'detail'].forEach(function (t) { $('t-' + t).hidden = t !== name; });
+    if (name === 'team' && !canLead()) name = 'dashboard';
+    ['dashboard', 'stock', 'requests', 'new', 'budgets', 'suppliers', 'items', 'team', 'detail'].forEach(function (t) { $('t-' + t).hidden = t !== name; });
     document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === name ? 'true' : 'false'); });
     if (name !== 'detail') history.replaceState(null, '', '#' + name);
-    ({ requests: drawRequests, new: function () { drawForm(arg); }, budgets: drawBudgets, suppliers: drawSuppliers, items: drawItems, team: drawTeam, detail: function () { drawDetail(arg); } })[name]();
+    ({ dashboard: drawDashboard, stock: drawStock, requests: drawRequests, new: function () { drawForm(arg); }, budgets: drawBudgets, suppliers: drawSuppliers, items: drawItems, team: drawTeam, detail: function () { drawDetail(arg); } })[name]();
     window.scrollTo(0, 0);
+  }
+
+  /* ---------- from the Commissary ---------- */
+  var LEVEL = { critical: 'Critical', low: 'Low stock', ok: 'Standard' }, unpicked = {};
+  function itemName(id) { var i = byId(items, id); return i ? i.name : 'an item'; }
+  function stockOf(id) { for (var i = 0; i < stock.length; i++) if (stock[i].item_id === id) return stock[i]; return null; }
+  function needOf(id) { for (var i = 0; i < needs.length; i++) if (needs[i].item_id === id) return needs[i]; return null; }
+  function textOn(hex) { var n = parseInt((hex || '#6B5A45').slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150 ? '#182D09' : '#fff'; }
+  function locChip(s) { return s && s.location ? '<span class="loc" style="background:' + esc(s.location_color || '#6B5A45') + ';color:' + textOn(s.location_color) + '">' + esc(s.location) + '</span>' : ''; }
+  function pic(it) { return '<button type="button" class="pic" data-item="' + esc(it.id) + '" aria-label="Details of ' + esc(it.name) + '">' + (it.photo_path ? '<img alt="" data-photo="' + esc(it.photo_path) + '">' : '') + '</button>'; }
+  function itemHead(it, s, level) {
+    return '<div class="row"><strong style="font-size:15.5px">' + esc(it.name) + '</strong><span class="st l-' + esc(level) + '">' + LEVEL[level] + '</span></div>' +
+      '<div class="row" style="justify-content:flex-start;align-items:center"><span class="muted">' + esc([s && s.sku, s && s.brand].filter(Boolean).join(' · ')) + '</span>' + locChip(s) + '</div>';
+  }
+  /* What to put on the request: the numbers now if we have them, else as they were when it was sent. */
+  function toBuy(n) { var s = stockOf(n.item_id); return Number(s && s.status !== 'ok' ? s.order_qty : n.order_qty) || 0; }
+  function priceFor(itemId, supId, s) { var p = supItems.filter(function (x) { return x.item_id === itemId && x.supplier_id === supId; })[0]; return p && p.last_price != null ? Number(p.last_price) : s && Number(s.unit_cost) > 0 ? Number(s.unit_cost) : null; }
+
+  function drawDashboard() {
+    var el = $('t-dashboard'), open = needs.filter(function (n) { return n.status === 'open' && byId(items, n.item_id); });
+    var n = function (st) { return stock.filter(function (s) { return s.status === st; }).length; };
+    var groups = {};
+    open.forEach(function (x) { var it = byId(items, x.item_id), s = stockOf(x.item_id), sup = (s && s.supplier_id) || '', k = sup + '|' + (it.category_id || ''); (groups[k] = groups[k] || { sup: sup, cat: it.category_id, supName: (s && s.supplier_name) || 'No supplier yet', rows: [] }).rows.push({ n: x, it: it, s: s }); });
+    var keys = Object.keys(groups).sort(function (a, b) { return !groups[a].sup - !groups[b].sup || groups[a].supName.localeCompare(groups[b].supName) || String(groups[a].cat).localeCompare(String(groups[b].cat)); });
+    var moving = needs.filter(function (x) { return x.status !== 'open'; });
+    var h = '<div class="tiles">' +
+      '<button class="tile" type="button" data-jump="sent"><b>' + open.length + '</b><span>Sent to buy</span></button>' +
+      '<button class="tile" type="button" data-f="critical"><b style="color:#A3341C">' + n('critical') + '</b><span>Critical</span></button>' +
+      '<button class="tile" type="button" data-f="low"><b style="color:#8A5A00">' + n('low') + '</b><span>Low stock</span></button>' +
+      '<button class="tile" type="button" data-f="ok"><b style="color:#2B6A1F">' + n('ok') + '</b><span>Standard</span></button></div>' +
+      '<h2 id="sent" style="font-size:22px">Sent by the Commissary</h2>';
+    if (!open.length) h += '<div class="card pad"><p>' + (stock.length ? 'Nothing is waiting to be bought. Items show here when the Commissary taps Send to Purchaser.' : 'The Commissary’s items have not arrived yet. They come in by themselves once the ERP is connected.') + '</p></div>';
+    keys.forEach(function (k) {
+      var g = groups[k], sup = byId(sups, g.sup);
+      g.rows.sort(function (a, b) { return (a.n.level === 'low') - (b.n.level === 'low') || a.it.name.localeCompare(b.it.name); });
+      h += '<div class="card pad" data-g="' + esc(k) + '"><h3 style="font-size:19px">' + esc(g.supName) + '</h3>' +
+        '<p class="muted" style="margin-bottom:8px">' + esc([catName(g.cat), sup && sup.contact_name, sup && sup.phone, sup && sup.address].filter(Boolean).join(' · ')) + '</p>' +
+        g.rows.map(function (r) {
+          var s = r.s, onHand = s ? s.on_hand : r.n.on_hand, std = s ? s.standard_qty : r.n.standard_qty, p = priceFor(r.it.id, g.sup, s), b = toBuy(r.n);
+          return '<div class="need' + (canBuy() ? '' : ' nopick') + '">' + (canBuy() ? '<input type="checkbox" data-pick="' + r.n.id + '"' + (unpicked[r.n.id] ? '' : ' checked') + ' aria-label="Buy ' + esc(r.it.name) + '">' : '') + pic(r.it) +
+            '<div style="min-width:0;display:flex;flex-direction:column;gap:4px">' + itemHead(r.it, s, s ? s.status : r.n.level) +
+            '<div class="nums"><span>On hand <b>' + qty(onHand) + '</b></span><span>Standard <b>' + qty(std) + '</b></span><span>Buy <b>' + qty(b) + ' ' + esc(r.it.unit) + '</b></span>' + (p != null ? '<span>About <b>' + peso(b * p) + '</b></span>' : '') + '</div>' +
+            '<div class="row" style="align-items:center"><span class="muted">Sent by ' + esc(r.n.sent_by) + ', ' + when(r.n.sent_at) + '</span><span style="display:flex;gap:6px"><button class="mini" type="button" data-item="' + r.it.id + '">DETAILS AND QR</button>' + (canBuy() ? '<button class="mini" type="button" data-skip="' + r.n.id + '">NOT BUYING</button>' : '') + '</span></div></div></div>';
+        }).join('') + (canBuy() ? '<button class="btn b-go" type="button" data-make="' + esc(k) + '" style="width:100%;margin-top:8px"></button>' : '') + '</div>';
+    });
+    if (moving.length) h += '<h2 style="font-size:22px">Already being bought</h2><div class="card pad">' + moving.map(function (x) {
+      var r = byId(reqs, x.request_id);
+      return '<div class="row" style="padding:8px 0;border-top:1px solid #EFE6D3;align-items:center"><span><strong>' + esc(itemName(x.item_id)) + '</strong> <span class="muted">' + qty(x.order_qty) + ' ' + esc(x.unit) + '</span></span><span style="display:flex;gap:8px;align-items:center">' + (r ? '<span class="st s-' + esc(r.status) + '">' + esc(STATUS[r.status]) + '</span>' : '') + (x.request_id ? '<button class="mini" type="button" data-open="' + x.request_id + '">' + esc(r ? r.ref : 'OPEN') + '</button>' : '') + '</span></div>';
+    }).join('') + '</div>';
+    el.innerHTML = '<div style="display:flex;flex-direction:column;gap:14px">' + h + '</div>';
+    fillPhotos(el); wireItems(el);
+    function count(card) { var b = card.querySelector('[data-make]'); if (!b) return; var c = card.querySelectorAll('[data-pick]:checked').length; b.disabled = !c; b.textContent = c ? 'MAKE REQUEST FOR ' + c + ' ITEM' + (c === 1 ? '' : 'S') : 'TICK AN ITEM TO BUY'; }
+    el.querySelectorAll('[data-g]').forEach(count);
+    el.querySelectorAll('[data-pick]').forEach(function (c) { c.addEventListener('change', function () { if (c.checked) delete unpicked[c.dataset.pick]; else unpicked[c.dataset.pick] = true; count(c.closest('[data-g]')); }); });
+    el.querySelectorAll('[data-make]').forEach(function (b) { b.addEventListener('click', function () {
+      var g = groups[b.dataset.make], rows = g.rows.filter(function (r) { return !unpicked[r.n.id]; });
+      if (rows.length > 100) { rows = rows.slice(0, 100); toast('One request holds 100 items. The rest stay on the list.'); }
+      tab('new', { category_id: g.cat || (cats[0] || {}).id, supplier_id: g.sup || null, note: 'From the Commissary’s low stock list', lines: rows.map(function (r) { return { item_id: r.it.id, qty: toBuy(r.n) || null, unit_price: priceFor(r.it.id, g.sup, r.s) }; }) });
+    }); });
+    el.querySelectorAll('[data-skip]').forEach(function (b) { b.addEventListener('click', function () {
+      var x = byId(needs, b.dataset.skip), why = prompt('Why is ' + itemName(x.item_id) + ' not being bought? The Commissary will see this.');
+      if (why == null) return;
+      rpc('purchase_need_dismiss', { p_id: x.id, p_note: why }).then(function () { toast('Taken off the list.'); return loadStock(); }).then(drawDashboard).catch(function (e) { toast(err(e), true); });
+    }); });
+    el.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { tab('detail', b.dataset.open); }); });
+    el.querySelectorAll('[data-f]').forEach(function (b) { b.addEventListener('click', function () { sf.level = b.dataset.f; tab('stock'); }); });
+    el.querySelector('[data-jump]').addEventListener('click', function () { $('sent').scrollIntoView({ behavior: 'smooth' }); });
+  }
+
+  /* Every raw material in the Commissary, with its live level. */
+  var sf = { level: 'all', cat: '', q: '' };
+  function drawStock() {
+    var el = $('t-stock'), kinds = stock.map(function (s) { return s.erp_category; }).filter(function (c, i, a) { return c && a.indexOf(c) === i; }).sort();
+    el.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px"><h2 style="font-size:22px">Raw materials</h2>' +
+      '<div class="field"><label for="sf-q">Find an item, code or supplier</label><input id="sf-q" type="search" value="' + esc(sf.q) + '"></div>' +
+      '<div class="fchips" role="group" aria-label="Stock level">' + ['all', 'critical', 'low', 'ok'].map(function (l) { return '<button type="button" data-l="' + l + '" aria-pressed="' + (sf.level === l) + '">' + (LEVEL[l] || 'All') + '</button>'; }).join('') + '</div>' +
+      '<div class="field"><label for="sf-kind">Commissary category</label><select id="sf-kind"><option value="">All categories</option>' + kinds.map(function (c) { return '<option' + (c === sf.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>' +
+      '<div id="sf-list"></div></div>';
+    $('sf-q').addEventListener('input', function () { sf.q = this.value; drawStockList(); });
+    $('sf-kind').addEventListener('change', function () { sf.cat = this.value; drawStockList(); });
+    el.querySelectorAll('[data-l]').forEach(function (b) { b.addEventListener('click', function () { sf.level = b.dataset.l; el.querySelectorAll('[data-l]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); drawStockList(); }); });
+    drawStockList();
+  }
+  function drawStockList() {
+    var w = sf.q.trim().toLowerCase(), order = { critical: 0, low: 1, ok: 2 };
+    var list = stock.map(function (s) { return { s: s, it: byId(items, s.item_id) }; }).filter(function (r) {
+      return r.it && (sf.level === 'all' || r.s.status === sf.level) && (!sf.cat || r.s.erp_category === sf.cat) && (!w || [r.it.name, r.s.sku, r.s.brand, r.s.supplier_name].join(' ').toLowerCase().indexOf(w) >= 0);
+    }).sort(function (a, b) { return order[a.s.status] - order[b.s.status] || a.it.name.localeCompare(b.it.name); });
+    var el = $('sf-list');
+    el.innerHTML = '<p class="muted" style="margin-bottom:8px">' + list.length + ' of ' + stock.length + ' items</p>' + (list.length ? '<div class="card pad" style="padding-top:4px">' + list.map(function (r) {
+      var nd = needOf(r.it.id);
+      return '<div class="need nopick">' + pic(r.it) + '<div style="min-width:0;display:flex;flex-direction:column;gap:4px">' + itemHead(r.it, r.s, r.s.status) +
+        '<div class="nums"><span>On hand <b>' + qty(r.s.on_hand) + ' ' + esc(r.it.unit) + '</b></span><span>Standard <b>' + qty(r.s.standard_qty) + '</b></span>' + (Number(r.s.order_qty) > 0 && r.s.status !== 'ok' ? '<span>To buy <b>' + qty(r.s.order_qty) + '</b></span>' : '') + '</div>' +
+        '<div class="row" style="align-items:center"><span class="muted">' + esc(r.s.supplier_name || 'No supplier yet') + (nd ? ' · ' + (nd.status === 'open' ? 'sent to buy' : nd.status === 'ordered' ? 'ordered' : 'on a request') : '') + '</span><button class="mini" type="button" data-item="' + r.it.id + '">DETAILS AND QR</button></div></div></div>';
+    }).join('') + '</div>' : '<p>No items match.</p>');
+    fillPhotos(el); wireItems(el);
+  }
+  function wireItems(root) { root.querySelectorAll('[data-item]').forEach(function (b) { b.addEventListener('click', function () { itemSheet(b.dataset.item); }); }); }
+  function itemSheet(id) {
+    var it = byId(items, id), s = stockOf(id), n = needOf(id), d = $('item-sheet'); if (!it) return;
+    var sup = s && byId(sups, s.supplier_id), kv = function (k, v) { return v ? '<dt>' + k + '</dt><dd>' + v + '</dd>' : ''; }, u = ' ' + esc(it.unit);
+    var svg = ''; try { if (s && s.qr) svg = window.TBBQR.toSVG(s.qr, { moduleSize: 6, margin: 4, ecc: 'M' }); } catch (e) {}
+    d.innerHTML = '<div class="sheet"><div class="row"><h2 style="font-size:22px">' + esc(it.name) + '</h2>' + (s ? '<span class="st l-' + esc(s.status) + '">' + LEVEL[s.status] + '</span>' : '') + '</div>' +
+      '<div class="two"><div class="big">' + (it.photo_path ? '<img alt="' + esc(it.name) + '" data-photo="' + esc(it.photo_path) + '">' : 'No photo yet') + '</div><div class="big" style="background:#fff" role="img" aria-label="QR code ' + esc(s && s.qr || '') + '">' + (svg || 'No QR code') + '</div></div>' +
+      '<dl class="kv">' + kv('Code', esc(s && s.sku || it.code || '')) + kv('Brand', esc(s && s.brand || (it.accepted_brands || []).join(', '))) + kv('Location', locChip(s)) +
+      (s ? kv('On hand', '<strong>' + qty(s.on_hand) + u + '</strong>') + kv('Standard', qty(s.standard_qty) + u) + kv('Low at', qty(s.reorder_qty) + u) + kv('Critical at', qty(s.min_qty) + u) + kv('To buy', '<strong>' + qty(s.order_qty) + u + '</strong>') + kv('Cost each', Number(s.unit_cost) > 0 ? each(s.unit_cost) + ' per ' + esc(it.unit) : 'Not set in the Commissary') : '') +
+      kv('Supplier', esc([s && s.supplier_name, sup && sup.phone, sup && sup.address].filter(Boolean).join(' · '))) + kv('Quality', esc(it.quality_standard || '')) + kv('Notes', esc(s && s.notes || '')) + kv('Budget', esc(it.category_id ? catName(it.category_id) : '')) +
+      (n ? kv('Sent', 'by ' + esc(n.sent_by) + ', ' + when(n.sent_at) + ', when ' + qty(n.on_hand) + u + ' was left') : '') + '</dl>' +
+      '<button class="btn b-main" type="button" data-x>CLOSE</button></div>';
+    fillPhotos(d); d.querySelector('[data-x]').addEventListener('click', function () { d.close(); }); d.onclick = function (e) { if (e.target === d) d.close(); }; d.showModal();
   }
 
   /* ---------- requests list ---------- */
@@ -154,7 +295,7 @@
       $('rq-lines').innerHTML = lines.map(function (l, i) {
         return '<div class="line" data-i="' + i + '"><div class="field"><label>Item</label><select data-f="item_id">' + itemOpts(l.item_id) + '</select></div>' +
           '<div class="field"><label>Qty</label><input data-f="qty" type="number" min="0" step="any" inputmode="decimal" value="' + esc(l.qty == null ? '' : l.qty) + '"></div>' +
-          '<div class="field"><label>Price each (₱)</label><input data-f="unit_price" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(l.unit_price == null ? '' : l.unit_price) + '"></div>' +
+          '<div class="field"><label>Price each (₱)</label><input data-f="unit_price" type="number" min="0" step="any" inputmode="decimal" value="' + esc(l.unit_price == null ? '' : l.unit_price) + '"></div>' +
           '<button class="btn b-soft" type="button" data-del="' + i + '" aria-label="Remove this item" style="min-height:44px">✕</button></div>';
       }).join('');
       $('rq-lines').querySelectorAll('[data-f]').forEach(function (inp) {
@@ -227,7 +368,7 @@
             '<input data-qn="' + l.id + '" placeholder="What was wrong?" value="' + esc(l.quality_note || '') + '" style="width:100%;margin-top:4px;min-height:36px;border:1px solid #CDBF9F;border-radius:10px;padding:4px 8px;font:inherit;font-size:13px"' + (l.quality_ok === false ? '' : ' hidden') + '></td>';
           else if (l.received_qty != null) rec = '<td>' + esc(l.received_qty) + (l.quality_ok === false ? '<div style="color:#A3341C;font-size:12.5px">✕ ' + esc(l.quality_note || 'Quality problem') + '</div>' : '') + '</td>';
           return '<tr><td><strong>' + esc(l.item) + '</strong>' + (it.quality_standard ? '<div class="muted">Standard: ' + esc(it.quality_standard) + '</div>' : '') + (it.accepted_brands && it.accepted_brands.length ? '<div class="muted">Brands: ' + esc(it.accepted_brands.join(', ')) + '</div>' : '') + '</td>' +
-            '<td>' + esc(l.qty) + ' ' + esc(l.unit) + '</td><td>' + peso(l.unit_price) + '</td><td>' + peso(l.line_total) + '</td>' + rec + '</tr>';
+            '<td>' + esc(l.qty) + ' ' + esc(l.unit) + '</td><td>' + each(l.unit_price) + '</td><td>' + peso(l.line_total) + '</td>' + rec + '</tr>';
         }).join('') + '</tbody></table>' +
         '<p id="d-err" class="err" hidden role="alert"></p><div id="d-acts" style="display:flex;flex-direction:column;gap:10px"></div></div>' +
         '<div class="card pad"><h3 style="font-size:18px;margin-bottom:8px">History</h3>' + (r.events || []).map(function (e) { return '<div class="muted"><strong style="color:#182D09">' + esc(e.action) + '</strong>' + (e.note ? ' · ' + esc(e.note) : '') + ' · ' + esc(e.by || '') + ' · ' + when(e.at) + '</div>'; }).join('') + '</div>';
@@ -325,7 +466,7 @@
     }).catch(function () {}).then(function () {
       var h = (canBuy() ? '<button class="btn b-main" id="sup-new" type="button">+ ADD SUPPLIER</button>' : '') + '<div id="sup-form"></div>' +
         (sups.length ? sups.map(function (s) {
-          var carried = supItems.filter(function (x) { return x.supplier_id === s.id; }).map(function (x) { var i = byId(items, x.item_id); return i ? i.name + (x.last_price != null ? ' ' + peso(x.last_price) : '') : ''; }).filter(Boolean);
+          var carried = supItems.filter(function (x) { return x.supplier_id === s.id; }).map(function (x) { var i = byId(items, x.item_id); return i ? i.name + (x.last_price != null ? ' ' + each(x.last_price) : '') : ''; }).filter(Boolean);
           var iss = issues[s.id];
           return '<div class="card pad" style="display:flex;gap:12px;align-items:flex-start' + (s.active ? '' : ';opacity:.6') + '">' + (s.photo_path ? '<img class="thumb" alt="" data-photo="' + esc(s.photo_path) + '">' : '<div class="thumb"></div>') +
             '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div class="row"><strong style="font-size:16px">' + esc(s.name) + (s.active ? '' : ' (not used)') + '</strong>' + (canBuy() ? '<button class="btn b-soft" type="button" data-edit="' + s.id + '" style="min-height:34px;font-size:11px">EDIT</button>' : '') + '</div>' +

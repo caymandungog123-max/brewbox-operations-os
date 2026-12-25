@@ -1,4 +1,4 @@
-# Commissary purchasing (migration `backend/migrations/20261212_purchasing.sql`, not yet live)
+# Commissary purchasing (migration `backend/migrations/20261212_purchasing.sql`)
 A purchaser account for the commissary, in the Supabase hub. Page: `/purchasing.html` (same staff sign-in as the back office).
 - **Who:** new `purchaser` role (permission `purchasing`: requests, suppliers, items). New permission `purchase_approve` for the Operations Manager. The Owner can do everything.
 - **Suppliers** (`suppliers`, `supplier_items`): contact, address, map location, photo, items carried and the last price paid. Short deliveries and quality problems are logged in `supplier_issues`.
@@ -17,3 +17,11 @@ Tests: `backend/test/run_purchasing.sh` (43 checks, local Postgres only).
 - Nothing changes for anyone until the Owner sets it.
 
 Tests: `backend/test/run_purchasing_team.sh` (old purchasing checks again + 28 team checks, local Postgres) and `backend/test/run_pteam_fn.sh` (admin-api team actions, Node 22, no packages).
+
+## Low stock from the ERP Commissary (migration `20261224_purchase_low_stock.sql`)
+- `purchase_stock`: live copy of the Commissary's raw materials (levels, Standard, location, QR value, cost, supplier). Written only by the ERP; `purchase_items` and `suppliers` are created or matched from it.
+- `purchase_needs`: items the Commissary sent to be bought: open → requested → ordered → received, or dismissed with a reason. One open need per item. Status follows the purchase request by trigger.
+- Function `erp-purchasing` (deploy with `verify_jwt` off): accepts only calls signed by the ERP server, checked against the public key the ERP serves. No shared secret.
+- Page: Dashboard (what to buy, by supplier, with "Make request") and Raw materials. Receiving here does not add stock to the Commissary.
+
+Tests: `backend/test/run_purchase_low_stock.sh`, and `test/purchasing/e2e.js` in the ERP repository.
