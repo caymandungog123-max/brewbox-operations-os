@@ -1,0 +1,25 @@
+let handler; globalThis.Deno = { serve: (h) => { handler = h; }, env: { get: () => "" } };
+const sent = []; globalThis.fetch = async (url, o) => { sent.push({ url, body: JSON.parse(o.body), headers: o.headers }); return new Response(JSON.stringify({ id: "e1" }), { status: 200 }); };
+await import('/tmp/otptest/otp.mjs'); const state = globalThis.__state;
+
+let fails = 0; const ok = (c, m) => { console.log((c ? '  ok  ' : '  FAIL ') + m); if (!c) fails++; };
+const call = async (b) => { const r = await handler(new Request('http://x/otp', { method: 'POST', body: JSON.stringify(b) })); return { s: r.status, j: await r.json() }; };
+let r = await call({ action: 'otp_send', channel: 'email', purpose: 'signin', email: 'JUAN@Example.com' });
+ok(r.s === 200 && r.j.channel === 'email' && /^j•••@example\.com$/.test(r.j.sent_to), 'email sign-in sends, masked address back ' + JSON.stringify(r.j));
+ok(state.rpcCalls[0].email === 'juan@example.com' && state.rpcCalls[0].channel === 'email', 'rpc gets lower-cased email');
+ok(sent[0].url === 'https://api.resend.com/emails' && sent[0].body.from === 'The Brew Box <onboarding@resend.dev>' && /654321/.test(sent[0].body.subject) && /654321/.test(sent[0].body.text), 'Resend called, code in subject + text, test sender by default');
+ok(sent[0].headers['Idempotency-Key'] === 'otp-11111111-1111-1111-1111-111111111111', 'idempotency key set (no double emails)');
+state.ps.resend_from = 'The Brew Box <codes@mail.example.ph>'; r = await call({ action: 'otp_send', channel: 'email', purpose: 'verify', token: '22222222-2222-2222-2222-222222222222' });
+ok(r.s === 200 && sent[1].body.from === 'The Brew Box <codes@mail.example.ph>', 'own-domain sender used once saved');
+r = await call({ action: 'otp_send', channel: 'email', purpose: 'signin', email: 'nope' });
+ok(r.s === 422, 'bad email refused before any send');
+state.issued = { error: 'email_shared' }; r = await call({ action: 'otp_send', channel: 'email', purpose: 'signin', email: 'a@b.co' });
+ok(r.s === 409 && /mobile/.test(r.j.error), 'shared email: asks to use mobile');
+state.issued = { error: 'not_found' }; r = await call({ action: 'otp_send', channel: 'email', purpose: 'signin', email: 'a@b.co' });
+ok(r.s === 404 && r.j.code === 'not_found', 'unknown email -> not_found (page opens sign-up)');
+state.ps.resend_api_key = null; state.issued = null; r = await call({ action: 'otp_send', channel: 'email', purpose: 'signin', email: 'a@b.co' });
+ok(r.s === 409 && r.j.code === 'no_email_provider', 'no Resend key -> clear refusal');
+globalThis.fetch = async () => new Response('{"message":"You can only send testing emails to your own email address"}', { status: 403 });
+state.ps.resend_api_key = 're_test'; r = await call({ action: 'otp_send', channel: 'email', purpose: 'signin', email: 'a@b.co' });
+ok(r.s === 502, 'Resend refusal (no domain) -> customer sees try-again, nothing saved as sent');
+console.log(fails ? fails + ' FAILED' : 'ALL PASS');

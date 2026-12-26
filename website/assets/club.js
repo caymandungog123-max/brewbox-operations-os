@@ -69,7 +69,7 @@
       '<label>Your name<input type="text" name="name" maxlength="60" autocomplete="name" required></label><span class="club-err" data-e="name" hidden></span>' +
       '<label>Mobile number<input type="tel" name="phone" placeholder="0917 123 4567" autocomplete="tel" inputmode="tel" required></label><span class="club-err" data-e="phone" hidden></span>' +
       '<label>Email ' + (opts.requireEmail ? '<span style="font-weight:500;color:#6B5A45">(for your receipts)</span><input type="email" name="email" autocomplete="email" inputmode="email" required>' : '<span style="font-weight:500;color:#6B5A45">(optional — for your receipts and offers)</span><input type="email" name="email" autocomplete="email">') + '</label><span class="club-err" data-e="email" hidden></span>' +
-      (opts.requireEmail ? '<p style="margin:0;font-size:13px;color:#4A3B2C">Next we text a 6-digit code to your mobile to confirm it’s you.</p>' : '') +
+      (opts.requireEmail ? '<p style="margin:0;font-size:13px;color:#4A3B2C">' + (opts.codeBy === 'email' ? 'Next we email you a 6-digit security code to confirm it’s you. No order goes through without it.' : 'Next we text a 6-digit code to your mobile to confirm it’s you.') + '</p>' : '') +
       '<label>Birthday <span style="font-weight:500;color:#6B5A45">(optional — for a birthday treat)</span><input type="date" name="birthday"></label>' +
       '<details class="club-priv"><summary style="cursor:pointer;font-weight:700;padding:10px 0">Read the privacy notice (Data Privacy Act)</summary>' + PRIVACY + '</details>' +
       '<label class="club-check"><input type="checkbox" name="agree"><span>I have read the privacy notice and I agree to The Brew Box using my information as described. <strong>(Required)</strong></span></label><span class="club-err" data-e="agree" hidden></span>' +
@@ -86,6 +86,7 @@
     f.agree.addEventListener('change', function () { btn.disabled = !f.agree.checked; });
     function err(k, m) { var el = f.querySelector('[data-e="' + k + '"]'); if (el) { el.textContent = m || ''; el.hidden = !m; } }
     if (opts.phone) f.phone.value = String(opts.phone).trim();
+    if (opts.email && f.email) f.email.value = String(opts.email).trim();
     setTimeout(function () { f.name.focus(); }, 50);
     f.addEventListener('submit', function (e) {
       e.preventDefault(); ['name', 'phone', 'email', 'agree', 'form'].forEach(function (k) { err(k, ''); });

@@ -1,5 +1,5 @@
 /* The Brew Box — one-time codes by text (or email): sign in on a new phone, or verify the mobile/email on an account.
-   TBBVerify.mount(el, { mode: 'signin' | 'verify', channel: 'sms' | 'email', token, phone, onDone(result), onNotFound(phone), autoSend }) */
+   TBBVerify.mount(el, { mode: 'signin' | 'verify', channel: 'sms' | 'email', token, phone, email, onDone(result), onNotFound(phoneOrEmail), autoSend }) */
 (function () {
   var T = window.TBB;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -9,7 +9,8 @@
   function mount(el, o) {
     o = o || {}; var ch = o.channel === 'email' ? 'email' : 'sms', id = null, timer = null;
     el.innerHTML = '<div style="' + CSS + '">' +
-      (o.mode === 'signin' ? '<label style="font-size:13px;font-weight:700">Mobile number<input data-v="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="09XX XXX XXXX" value="' + esc(o.phone || '') + '" style="' + INP + ';margin-top:4px"></label>' : '') +
+      (o.mode === 'signin' && ch === 'sms' ? '<label style="font-size:13px;font-weight:700">Mobile number<input data-v="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="09XX XXX XXXX" value="' + esc(o.phone || '') + '" style="' + INP + ';margin-top:4px"></label>' : '') +
+      (o.mode === 'signin' && ch === 'email' ? '<label style="font-size:13px;font-weight:700">Email<input data-v="email" type="email" autocomplete="email" inputmode="email" placeholder="juan@gmail.com" value="' + esc(o.email || '') + '" style="' + INP + ';margin-top:4px"></label>' : '') +
       '<button type="button" data-v="send" style="' + BTN + '">' + (ch === 'sms' ? 'TEXT ME A CODE' : 'EMAIL ME A CODE') + '</button>' +
       '<div data-v="step2" hidden style="' + CSS + '"><span data-v="sent" style="font-size:13.5px;color:#3F6421;font-weight:700"></span>' +
       '<label style="font-size:13px;font-weight:700">6-digit code<input data-v="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" placeholder="••••••" style="' + INP + ';margin-top:4px;letter-spacing:.4em;font-size:22px;text-align:center"></label>' +
@@ -23,16 +24,16 @@
     }
     q('send').onclick = function () {
       err(''); var b = this, body = { action: 'otp_send', channel: ch, purpose: o.mode === 'signin' ? 'signin' : 'verify' };
-      if (o.mode === 'signin') body.phone = q('phone').value; else body.token = o.token;
+      if (o.mode === 'signin') { if (ch === 'sms') body.phone = q('phone').value; else body.email = q('email').value.trim(); } else body.token = o.token;
       b.disabled = true; b.textContent = 'SENDING…';
       T.post('otp', body).then(function (r) {
         if (r.error || !r.id) {
           b.disabled = false; b.textContent = ch === 'sms' ? 'TEXT ME A CODE' : 'EMAIL ME A CODE';
           // a new mobile number: go straight to the short sign-up instead of a dead end
-          if (o.mode === 'signin' && r.code === 'not_found' && o.onNotFound) return o.onNotFound(q('phone').value);
+          if (o.mode === 'signin' && r.code === 'not_found' && o.onNotFound) return o.onNotFound(ch === 'sms' ? q('phone').value : q('email').value.trim());
           return err(r.error || 'We couldn’t send the code.');
         }
-        id = r.id; q('step2').hidden = false; q('sent').textContent = 'Code sent to ' + r.sent_to + '. It expires in 10 minutes.'; q('code').focus(); cool(45);
+        id = r.id; q('step2').hidden = false; q('sent').textContent = 'Code sent to ' + r.sent_to + '. It expires in 10 minutes.' + (ch === 'email' ? ' Not there? Check Spam or Promotions.' : ''); q('code').focus(); cool(45);
         if (ch === 'sms') autoFill();
       }).catch(function () { b.disabled = false; b.textContent = 'TRY AGAIN'; err('No connection. Please try again.'); });
     };
