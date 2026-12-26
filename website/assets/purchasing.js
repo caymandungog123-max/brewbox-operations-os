@@ -16,7 +16,7 @@
   function each(n) { return '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 4 }); }
   function qty(n) { return Number(n || 0).toLocaleString('en-PH', { maximumFractionDigits: 3 }); }
   function toast(m, bad) { var t = $('toast'); t.textContent = m; t.style.background = bad ? '#A3341C' : '#182D09'; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(function () { t.hidden = true; }, 4200); }
-  function show(v) { ['v-login', 'v-pass', 'v-app'].forEach(function (x) { $(x).hidden = x !== v; }); }
+  function show(v) { if (EMBED && (v === 'v-login' || v === 'v-pass')) v = 'v-erp'; ['v-login', 'v-pass', 'v-erp', 'v-app'].forEach(function (x) { $(x).hidden = x !== v; }); }
   function day(s) { return s ? new Date(s).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; }
   function when(s) { return s ? new Date(s).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
   function monthStart(d) { d = d || new Date(); var m = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Manila' })); return m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0') + '-01'; }
@@ -27,6 +27,34 @@
   function canApprove() { return can('purchase_approve'); }
   function canLead() { return can('purchase_team'); }
   var team = null, actsForOwner = false;
+
+  /* ---------- opened inside the ERP (Dec 26, 2026) ----------
+     The ERP shows this page inside itself with ?from=erp. The ERP has already checked who is signed in there and
+     hands over a one-time sign-in for them, so nobody types a second email and password. Only the ERP's own
+     address is listened to. Each time it opens, any earlier sign-in on this device is dropped first, so the page
+     is always the person signed in to the ERP right now. */
+  var ERP_ORIGIN = T.ERP_ORIGIN || 'https://brewbox-erp.onrender.com';
+  var EMBED = /(?:^|[?&])from=erp(?:&|$)/.test(location.search);
+  var erpWin = EMBED ? (window.parent !== window ? window.parent : window.opener) : null, erpTimer = null;
+  function erpSay(m) { $('erp-msg').textContent = m; show('v-erp'); }
+  function erpAsk() {
+    erpSay('Opening with your ERP sign-in…');
+    clearTimeout(erpTimer);
+    erpTimer = setTimeout(function () { erpSay('The ERP did not answer. Close Purchasing and open it again from the ERP menu.'); }, 20000);
+    try { erpWin.postMessage({ type: 'bb-purchasing-ready' }, ERP_ORIGIN); } catch (e) { erpSay('Open Purchasing from the ERP menu.'); }
+  }
+  if (EMBED) {
+    window.addEventListener('message', function (e) {
+      if (e.origin !== ERP_ORIGIN || e.source !== erpWin || !e.data || typeof e.data !== 'object') return;
+      if (e.data.type === 'bb-purchasing-error') { clearTimeout(erpTimer); erpSay(String(e.data.message || 'The ERP could not open Purchasing.')); return; }
+      if (e.data.type !== 'bb-purchasing-token' || typeof e.data.token_hash !== 'string') return;
+      clearTimeout(erpTimer);
+      sb.auth.verifyOtp({ token_hash: e.data.token_hash, type: 'magiclink' }).then(function (r) {
+        if (r.error) { erpSay('That sign-in from the ERP did not work. Close Purchasing and open it again from the ERP menu.'); return; }
+        boot();
+      });
+    });
+  }
   function err(e) { var m = (e && (e.message || e.error_description)) || String(e || 'Something went wrong.'); return m.replace(/^forbidden$/, 'You don’t have access to do that.'); }
   function rpc(name, args) { return sb.rpc(name, args).then(function (r) { if (r.error) throw r.error; return r.data; }); }
   function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
@@ -82,7 +110,7 @@
       if (!s.data.session) return show('v-login');
       me = s.data.session.user;
       sb.from('admins').select('*').eq('user_id', me.id).maybeSingle().then(function (r) {
-        var no = function (m) { show('v-login'); $('login-err').textContent = m; $('login-err').hidden = false; sb.auth.signOut(); };
+        var no = function (m) { if (EMBED) { sb.auth.signOut({ scope: 'local' }); erpSay(m); return; } show('v-login'); $('login-err').textContent = m; $('login-err').hidden = false; sb.auth.signOut(); };
         if (!r.data) return no('This account has no staff access.');
         if (r.data.active === false) return no('This login has been switched off by the owner.');
         acct = r.data;
@@ -643,16 +671,18 @@
   }
   function memberCard(m, owner, plain) {
     var locked = m.owner || m.me || (!owner && m.lead);
-    var chips = [m.owner ? 'Everything' : '', m.buy ? 'Buy' : '', m.approve ? 'Approve' : '', m.lead ? 'Team lead' : '', !m.active ? 'Switched off' : '', m.new_login ? 'Not signed in yet' : ''].filter(Boolean)
+    var erp = !!m.from_erp;
+    var chips = [m.owner ? 'Everything' : '', m.buy ? 'Buy' : '', m.approve ? 'Approve' : '', m.lead ? 'Team lead' : '', !m.active ? 'Switched off' : '', m.new_login && !erp ? 'Not signed in yet' : '', erp ? 'From the ERP' : ''].filter(Boolean)
       .map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join(' ');
     var h = '<div class="' + (plain ? '' : 'card pad ') + 'tm-m" data-id="' + esc(m.user_id) + '" style="display:flex;flex-direction:column;gap:6px' + (plain ? ';border-top:1px solid #EFE6D3;padding-top:10px' : '') + '">' +
-      '<div class="row"><div><strong>' + esc(m.name || m.email) + '</strong> <span class="muted">' + esc(ROLE[m.role] || m.role) + (m.me ? ' · you' : '') + '</span><div class="muted">' + esc(m.email) + '</div></div><div>' + chips + '</div></div>';
+      '<div class="row"><div><strong>' + esc(m.name || m.email) + '</strong> <span class="muted">' + esc(ROLE[m.role] || m.role) + (m.me ? ' · you' : '') + '</span><div class="muted">' + (erp ? 'Signs in through the ERP' : esc(m.email)) + '</div></div><div>' + chips + '</div></div>';
     if (locked) {
       h += '<p class="muted">' + (m.owner ? 'The Owner always has full access.' : m.me ? 'You can’t change your own access. Ask the Owner.' : 'Only the Owner changes a team lead.') + '</p>';
     } else {
+      if (erp) h += '<p class="muted">Buy, Approve and switching off follow the ERP: Commissary → User Management → Purchasing team.</p>';
       h += '<div style="display:flex;gap:14px;flex-wrap:wrap">' +
-        '<label class="sw"><input type="checkbox" data-sw="buy"' + (m.buy ? ' checked' : '') + '> Buy</label>' +
-        '<label class="sw"><input type="checkbox" data-sw="approve"' + (m.approve ? ' checked' : '') + '> Approve</label>' +
+        (erp ? '' : '<label class="sw"><input type="checkbox" data-sw="buy"' + (m.buy ? ' checked' : '') + '> Buy</label>' +
+        '<label class="sw"><input type="checkbox" data-sw="approve"' + (m.approve ? ' checked' : '') + '> Approve</label>') +
         (owner ? '<label class="sw"><input type="checkbox" data-sw="lead"' + (m.lead ? ' checked' : '') + '> Team lead</label>' : '') + '</div>';
       if (!plain && owner && m.approve && m.active) {
         var dl = m.delegate, live = dl && dl.until >= todayManila();
@@ -664,7 +694,7 @@
           '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn b-ok" type="button" data-deleg="set" style="min-height:44px">' + (live ? 'CHANGE DATE' : 'HAND OVER') + '</button>' +
           (live ? '<button class="btn b-line" type="button" data-deleg="end" style="min-height:44px">END NOW</button>' : '') + '</div></div>';
       }
-      if (m.role === 'purchaser') h += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn b-soft" type="button" data-act="reset" style="min-height:40px;font-size:11px">NEW TEMPORARY PASSWORD</button>' +
+      if (m.role === 'purchaser' && !erp) h += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn b-soft" type="button" data-act="reset" style="min-height:40px;font-size:11px">NEW TEMPORARY PASSWORD</button>' +
         '<button class="btn b-line" type="button" data-act="' + (m.active ? 'off' : 'on') + '" style="min-height:40px;font-size:11px">' + (m.active ? 'SWITCH LOGIN OFF' : 'SWITCH LOGIN ON') + '</button></div>';
     }
     return h + '<p class="err" data-merr hidden role="alert"></p></div>';
@@ -720,6 +750,7 @@
     var hd = $('tm-hide'); if (hd) hd.addEventListener('click', function () { $('tm-secret').remove(); });
   }
 
-  sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') show('v-login'); });
-  boot();
+  sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && !EMBED) show('v-login'); });
+  if (EMBED) { $('signout').hidden = true; sb.auth.signOut({ scope: 'local' }).then(erpAsk, erpAsk); }
+  else boot();
 })();
