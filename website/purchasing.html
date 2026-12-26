@@ -88,6 +88,14 @@ dialog{border:0;border-radius:22px;padding:0;width:min(520px,94vw);max-height:92
       <p id="login-err" class="err" hidden role="alert"></p>
       <button class="btn b-main" id="login-btn" type="submit">SIGN IN</button>
     </form>
+    <button type="button" id="forgot-link" style="background:none;border:0;padding:0;color:#3B5B1E;text-decoration:underline;font:inherit;font-size:14px;cursor:pointer;align-self:flex-start">Forgot password?</button>
+    <form id="forgot-form" hidden style="display:flex;flex-direction:column;gap:10px">
+      <p class="muted" style="margin:0">This page uses your back-office login, not your commissary (ERP) password. Type your email and we'll send a link to set a new password.</p>
+      <div class="field"><label for="forgot-email">Email</label><input id="forgot-email" type="email" autocomplete="username"></div>
+      <p id="forgot-err" class="err" hidden role="alert"></p>
+      <p id="forgot-ok" class="muted" hidden role="status"></p>
+      <button class="btn b-soft" id="forgot-btn" type="submit">SEND RESET LINK</button>
+    </form>
     <p class="muted">No account? Ask the owner to add you in the back office.</p>
   </div>
 </main>
@@ -137,6 +145,6 @@ dialog{border:0;border-radius:22px;padding:0;width:min(520px,94vw);max-height:92
 <script src="assets/supabase-2.45.4.js?v=202612071640"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/qrcode.js?v=202612251600"></script>
-<script src="assets/purchasing.js?v=202612251600"></script>
+<script src="assets/purchasing.js?v=202612251800"></script>
 </body>
 </html>

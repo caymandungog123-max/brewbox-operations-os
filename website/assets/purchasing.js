@@ -39,8 +39,31 @@
     e.preventDefault(); var b = $('login-btn'); b.disabled = true; $('login-err').hidden = true;
     sb.auth.signInWithPassword({ email: $('login-email').value.trim(), password: $('login-pass').value }).then(function (r) {
       b.disabled = false;
-      if (r.error) { $('login-err').textContent = r.error.message === 'Invalid login credentials' ? 'Wrong email or password.' : r.error.message; $('login-err').hidden = false; return; }
+      if (r.error) { $('login-err').textContent = r.error.message === 'Invalid login credentials' ? 'Wrong email or password. Use your back-office password, not your commissary (ERP) one.' : r.error.message; $('login-err').hidden = false; return; }
       boot();
+    });
+  });
+  $('forgot-link').addEventListener('click', function () {
+    var f = $('forgot-form'); f.hidden = !f.hidden;
+    if (!f.hidden) { $('forgot-email').value = $('login-email').value.trim(); $('forgot-email').focus(); }
+  });
+  $('forgot-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = $('forgot-email').value.trim(), btn = $('forgot-btn');
+    $('forgot-err').hidden = true; $('forgot-ok').hidden = true;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $('forgot-err').textContent = 'Type the email you sign in with.'; $('forgot-err').hidden = false; return; }
+    btn.disabled = true;
+    // Same reset flow as the back office: the link opens the back office to set the new password.
+    sb.auth.resetPasswordForEmail(email, { redirectTo: 'https://thebrewbox.onrender.com/admin.html' }).then(function (r) {
+      if (r.error && /security purposes|rate limit|too many/i.test(r.error.message)) {
+        btn.disabled = false; $('forgot-err').textContent = 'Too many tries. Wait a minute, then try again.'; $('forgot-err').hidden = false; return;
+      }
+      if (r.error && !/not found|user/i.test(r.error.message)) {
+        btn.disabled = false; $('forgot-err').textContent = 'We couldn’t send the link just now. Try again in a minute.'; $('forgot-err').hidden = false; return;
+      }
+      $('forgot-ok').textContent = 'If ' + email + ' has a login, a reset link is on its way. Open it, set a new password, then come back here and sign in with it.';
+      $('forgot-ok').hidden = false;
+      setTimeout(function () { btn.disabled = false; }, 60000);
     });
   });
   $('pass-form').addEventListener('submit', function (e) {
