@@ -324,7 +324,10 @@
   function memberTok() { try { return localStorage.getItem('tbb_member'); } catch (e) { return null; } }
   function acctNeeded() { return !!S.require_account; } /* owner switch: every order needs a complete, verified account */
   function acctDone() { return !!(ACCT && !ACCT.error && String(ACCT.name || '').trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ACCT.email || '') && /^09\d{9}$/.test(ACCT.phone || '')); } /* name + email + mobile on file */
-  function acctVerified() { return !!(ACCT && !ACCT.error && ACCT.phone_verified && (!S.require_email_verified || ACCT.email_verified)); } /* strict: mobile verified by a texted code */
+  /* which security codes the owner requires (back office → Verified accounts): email code and/or text code, at least one */
+  function needPhone() { return S.require_phone_verified !== false; }
+  function needEmail() { return !!S.require_email_verified || !needPhone(); }
+  function acctVerified() { return !!(ACCT && !ACCT.error && (!needPhone() || ACCT.phone_verified) && (!needEmail() || ACCT.email_verified)); }
   function acctOk() { return acctDone() && acctVerified(); }
   function loadAcct() {
     var t = memberTok(); if (!t || !S.require_account) { ACCT = null; return gate(); }
@@ -339,16 +342,17 @@
     g.hidden = !need; $('co-phone').readOnly = !!(acctNeeded() && acctOk());
     if (!need) { gateFor = ''; return; }
     var pv = $('ag-priv'); if (pv && !pv.innerHTML) pv.innerHTML = window.TBB_PRIVACY || '';
-    var t = memberTok(), mode = !ACCT ? 'signin' : !acctDone() ? 'profile' : !ACCT.phone_verified ? 'sms' : 'email';
+    var t = memberTok(), mode = !ACCT ? 'signin' : !acctDone() ? 'profile' : needPhone() && !ACCT.phone_verified ? 'sms' : 'email';
+    var byMail = !needPhone(); /* email codes only (text codes not switched on yet) */
     if (gateFor === mode) return; gateFor = mode;
     $('ag-title').textContent = mode === 'signin' ? '🔒 Sign in to order' : mode === 'profile' ? '📝 Add your name and email to continue' : mode === 'sms' ? '📱 Verify your mobile to continue' : '✉️ Verify your email to continue';
-    $('ag-sub').textContent = mode === 'signin' ? 'Every order needs a verified Brew Box account. It protects you and our team from fake orders. Already a member? Type your mobile and we text you a code.'
-      : mode === 'profile' ? 'One last detail, then you can order.' : mode === 'sms' ? 'Type the 6-digit code we text to your mobile. You only do this once on this phone.' : 'Type the 6-digit code we email you.';
+    $('ag-sub').textContent = mode === 'signin' ? 'Every order needs a verified Brew Box account. It protects you and our team from fake orders. ' + (byMail ? 'New here? Tap Sign up. Already a member? Type your email and we email you a security code.' : 'Already a member? Type your mobile and we text you a code.')
+      : mode === 'profile' ? 'One last detail, then you can order.' : mode === 'sms' ? 'Type the 6-digit code we text to your mobile. You only do this once on this phone.' : 'Type the 6-digit security code we email you. No order goes through without it. You only do this once.';
     if (mode === 'profile') { $('ag-join').hidden = true; var gp = $('ag-g'); if (gp) gp.innerHTML = ''; profileForm($('ag-box'), t); return; }
     $('ag-join').hidden = mode !== 'signin';
     var gb = $('ag-g'); if (gb) { gb.innerHTML = ''; if (mode === 'signin' && window.TBBGoogle) TBBGoogle.enabled().then(function (ok) { if (!ok) return; var b = TBBGoogle.button('Continue with Google — fastest'); b.addEventListener('click', function () { TBBGoogle.start('menu.html'); }); gb.appendChild(b); }); }
     var auto = justJoined; justJoined = false;
-    TBBVerify.mount($('ag-box'), mode === 'signin' ? { mode: 'signin', channel: 'sms', phone: $('co-phone').value, onDone: function () { gateFor = ''; loadAcct(); }, onNotFound: joinClub }
+    TBBVerify.mount($('ag-box'), mode === 'signin' ? { mode: 'signin', channel: byMail ? 'email' : 'sms', phone: $('co-phone').value, onDone: function () { gateFor = ''; loadAcct(); }, onNotFound: joinClub }
       : { mode: 'verify', channel: mode, token: t, autoSend: auto, onDone: function () { gateFor = ''; loadAcct(); } });
   }
   function profileForm(el, t) {
@@ -375,9 +379,11 @@
     });
   }
   // New customer: short sign-up (name, mobile, email, privacy notice) → the code is texted right away → order. 3 steps.
-  function joinClub(phone) {
+  function joinClub(x) {
     if (!window.TBBClub) return;
-    window.TBBClub.join({ phone: typeof phone === 'string' ? phone : $('co-phone').value, requireEmail: true, onJoined: function () { justJoined = true; gateFor = ''; loadAcct(); } });
+    var isMail = typeof x === 'string' && x.indexOf('@') > 0;
+    window.TBBClub.join({ phone: typeof x === 'string' && !isMail ? x : $('co-phone').value, email: isMail ? x : '', requireEmail: true, codeBy: needPhone() ? 'sms' : 'email',
+      onJoined: function () { justJoined = true; gateFor = ''; loadAcct(); } });
   }
   $('ag-join').addEventListener('click', function () { joinClub(); });
   document.addEventListener('change', function (e) { if (e.target && e.target.name === 'pay') gate(); });

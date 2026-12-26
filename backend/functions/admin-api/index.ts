@@ -405,25 +405,47 @@ Deno.serve(async (req) => {
     }
 
     /* ---------- verified accounts: Semaphore SMS key + anti-fraud switches (owner only) ---------- */
-    if (b.action === "get_sms" || b.action === "save_sms" || b.action === "test_sms") {
+    if (b.action === "get_sms" || b.action === "save_sms" || b.action === "test_sms" || b.action === "test_code_email") {
       if (!isOwner) return json(req, { error: "Only the owner can change verified-account settings." }, 403);
-      const { data: cur } = await db.from("payment_settings").select("semaphore_api_key, semaphore_sender, resend_api_key").eq("id", 1).single();
+      const { data: cur } = await db.from("payment_settings").select("semaphore_api_key, semaphore_sender, resend_api_key, resend_from").eq("id", 1).single();
+      const { data: cst } = await db.from("store_settings").select("require_account, require_email_verified, require_phone_verified").eq("id", 1).single();
       if (b.action === "save_sms") {
         const upd: Record<string, unknown> = {};
         const key = String(b.api_key || "").trim(), sender = b.sender === undefined ? undefined : String(b.sender || "").trim();
         if (key) { if (!/^[A-Za-z0-9]{20,64}$/.test(key)) return json(req, { error: "That doesn’t look like a Semaphore API key — copy it again from semaphore.co → Account → API." }, 422); upd.semaphore_api_key = key; }
         if (sender !== undefined) { if (sender && !/^[A-Za-z0-9 ]{3,11}$/.test(sender)) return json(req, { error: "Sender names are 3–11 letters or numbers." }, 422); upd.semaphore_sender = sender || null; }
+        if (typeof b.resend_from === "string") { // sender for code emails, from a domain verified in Resend
+          const f = b.resend_from.trim().slice(0, 120);
+          if (f && !/^([^<>@]{1,60}<[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+>|[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+)$/.test(f)) return json(req, { error: "Type the sender like: The Brew Box <codes@yourdomain.com>" }, 422);
+          if (/@resend\.dev>?$/i.test(f)) return json(req, { error: "Use an address on your own domain verified in Resend, not resend.dev." }, 422);
+          upd.resend_from = f || null;
+        }
         if (Object.keys(upd).length) { const { error } = await db.from("payment_settings").update(upd).eq("id", 1); if (error) throw error; }
         const st: Record<string, unknown> = {};
-        if (typeof b.require === "boolean") {
-          if (b.require && !(key || cur?.semaphore_api_key)) return json(req, { error: "Add your Semaphore key and send a test text first — customers need text codes to verify." }, 409);
-          st.require_account = b.require;
-        }
-        if (typeof b.require_email === "boolean") {
-          if (b.require_email && !cur?.resend_api_key) return json(req, { error: "Set up your Resend email first (Team email alerts above)." }, 409);
-          st.require_email_verified = b.require_email;
-        }
+        // which codes a customer must enter before any order: email (Resend) and/or text (Semaphore). At least one when required.
+        const want = {
+          require: typeof b.require === "boolean" ? b.require : !!cst?.require_account,
+          email: typeof b.require_email === "boolean" ? b.require_email : !!cst?.require_email_verified,
+          phone: typeof b.require_phone === "boolean" ? b.require_phone : cst?.require_phone_verified !== false,
+        };
+        if (want.require && !want.email && !want.phone) return json(req, { error: "Pick at least one: email code or text code." }, 422);
+        if (want.require && want.phone && !(key || cur?.semaphore_api_key)) return json(req, { error: "Add your Semaphore key and send a test text first — customers need text codes to verify." }, 409);
+        if (want.require && want.email && !cur?.resend_api_key) return json(req, { error: "Set up your Resend email first (Team email alerts above)." }, 409);
+        if (typeof b.require === "boolean") st.require_account = b.require;
+        if (typeof b.require_email === "boolean") st.require_email_verified = b.require_email;
+        if (typeof b.require_phone === "boolean") st.require_phone_verified = b.require_phone;
         if (Object.keys(st).length) { const { error } = await db.from("store_settings").update(st).eq("id", 1); if (error) throw error; }
+      }
+      if (b.action === "test_code_email") { // a sample security-code email, so the owner sees what customers get
+        const to = String(b.to || "").trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return json(req, { error: "Type the email to send the test to." }, 422);
+        if (!cur?.resend_api_key) return json(req, { error: "Set up your Resend email first (Team email alerts above)." }, 409);
+        const from = cur.resend_from || "The Brew Box <onboarding@resend.dev>";
+        const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + cur.resend_api_key, "Content-Type": "application/json" },
+          body: JSON.stringify({ from, to: [to], subject: "Your Brew Box code: 123456 (test)", text: "This is a test from your back office. Customers get a 6-digit code like 123456 that expires in 10 minutes.",
+            html: `<div style="font-family:Arial,sans-serif;font-size:16px;color:#2E2418"><p>This is a test from your back office.</p><p>Customers get a code like</p><p style="font-size:34px;font-weight:bold;letter-spacing:8px;color:#182D09">123456</p><p>It expires in 10 minutes.</p></div>` }) });
+        const out = await r.text();
+        if (!r.ok) return json(req, { error: /only send testing emails|verify a domain/i.test(out) ? "Resend can only email your own inbox until your domain is verified in Resend. Add the domain, then save its sender address here." : "Resend refused: " + out.slice(0, 200) }, 422);
       }
       if (b.action === "test_sms") {
         const to = String(b.to || "").replace(/[\s-]/g, "").replace(/^\+63/, "0");
@@ -435,9 +457,11 @@ Deno.serve(async (req) => {
         const out = await r.text();
         if (!r.ok || /error|invalid/i.test(out.slice(0, 200))) return json(req, { error: "Semaphore refused: " + out.slice(0, 200) }, 422);
       }
-      const { data: p2 } = await db.from("payment_settings").select("semaphore_api_key, semaphore_sender").eq("id", 1).single();
-      const { data: s2 } = await db.from("store_settings").select("require_account, require_email_verified").eq("id", 1).single();
-      return json(req, { has_key: !!p2?.semaphore_api_key, key_masked: p2?.semaphore_api_key ? mask(p2.semaphore_api_key) : null, sender: p2?.semaphore_sender || null, require: !!s2?.require_account, require_email: !!s2?.require_email_verified });
+      const { data: p2 } = await db.from("payment_settings").select("semaphore_api_key, semaphore_sender, resend_api_key, resend_from").eq("id", 1).single();
+      const { data: s2 } = await db.from("store_settings").select("require_account, require_email_verified, require_phone_verified").eq("id", 1).single();
+      return json(req, { has_key: !!p2?.semaphore_api_key, key_masked: p2?.semaphore_api_key ? mask(p2.semaphore_api_key) : null, sender: p2?.semaphore_sender || null,
+        has_email: !!p2?.resend_api_key, resend_from: p2?.resend_from || null,
+        require: !!s2?.require_account, require_email: !!s2?.require_email_verified, require_phone: s2?.require_phone_verified !== false });
     }
 
     /* ---------- TBB Wallet: Owner and staff with "Customers & points" can look; only the Owner changes anything ---------- */

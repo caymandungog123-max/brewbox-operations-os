@@ -102,17 +102,19 @@ Deno.serve(async (req) => {
         if (magic) proof = { bytes, ext: m[1] === "jpeg" ? "jpg" : m[1], type: "image/" + m[1] };
       }
     }
-    // Anti-fraud: when the owner turns it on, EVERY order (dine-in too) needs a Brew Box account with a name, an email and a mobile verified by a texted code.
+    // Anti-fraud: when the owner turns it on, EVERY order (dine-in too) needs a Brew Box account with a name, an email and a mobile,
+    // confirmed with the code(s) the owner requires: email code (Resend) and/or text code (Semaphore). A Google sign-in proves the email.
     const needAcct = !!st.require_account;
     if (needAcct) {
       const tok = /^[0-9a-f-]{36}$/i.test(String(b.member || "")) ? String(b.member) : null;
       const { data: acct } = tok ? await db.rpc("member_otp", { p: { action: "status", token: tok } }) : { data: null };
-      // verified = a texted code on the mobile, or a Google-verified email (Continue with Google)
-      // Strict: the mobile must be verified by a code we texted (Google sign-in alone is not enough)
-      const verified = acct && !acct.error && acct.phone_verified && (!st.require_email_verified || acct.email_verified);
-      const complete = acct && !acct.error && String(acct.name || "").trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(acct.email || "")) && /^09\d{9}$/.test(String(acct.phone || ""));
-      if (!verified || !complete) return json(req, { error: "Please finish your Brew Box sign-in first: your name, email and mobile number, then the code we text you.", need_account: true,
-        need: !acct || acct.error ? "signin" : !complete ? "profile" : !acct.phone_verified ? "phone" : "email" }, 401);
+      const needPhone = st.require_phone_verified !== false, needEmail = !!st.require_email_verified || !needPhone; // at least one code, always
+      const ok = acct && !acct.error;
+      const verified = ok && (!needPhone || acct.phone_verified) && (!needEmail || acct.email_verified);
+      const complete = ok && String(acct.name || "").trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(acct.email || "")) && /^09\d{9}$/.test(String(acct.phone || ""));
+      if (!verified || !complete) return json(req, { error: needPhone && !needEmail ? "Please finish your Brew Box sign-in first: your name, email and mobile number, then the code we text you."
+          : "Please finish your Brew Box sign-in first: your name, email and mobile number, then the security code we email you.", need_account: true,
+        need: !ok ? "signin" : !complete ? "profile" : needPhone && !acct.phone_verified ? "phone" : "email" }, 401);
       ph = acct.phone; // orders always go to the verified mobile on the account
     }
     const errs: Record<string, string> = {};

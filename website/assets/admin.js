@@ -1798,7 +1798,10 @@
     $('sm-key').value = ''; $('sm-key').placeholder = d.has_key ? 'Saved: ' + d.key_masked + ' (paste to replace)' : 'Paste to add';
     $('sm-sender').value = d.sender || '';
     var st = $('sm-state'); st.textContent = d.require ? 'REQUIRED' : d.has_key ? 'READY' : 'NOT SET UP'; st.className = 'pill ' + (d.require ? 'ok' : d.has_key ? 'wait' : '');
-    $('sm-require').checked = !!d.require; $('sm-require-email').checked = !!d.require_email; $('sm-require').disabled = !d.has_key && !d.require;
+    $('sm-require').checked = !!d.require; $('sm-require-email').checked = !!d.require_email; $('sm-require').disabled = !d.has_key && !d.has_email && !d.require;
+    if ($('sm-require-phone')) $('sm-require-phone').checked = d.require_phone !== false;
+    if ($('sm-from')) { $('sm-from').value = d.resend_from || ''; $('sm-from-note').textContent = d.resend_from ? 'Codes go out from this address.' : 'Not set: codes go out from Resend’s test sender, which only reaches your own inbox. Add your domain in Resend first.'; }
+    if (d.require) st.textContent = 'REQUIRED · ' + [d.require_email ? 'EMAIL CODE' : '', d.require_phone !== false ? 'TEXT CODE' : ''].filter(Boolean).join(' + ');
   }
   if ($('sm-form')) {
     $('sm-form').addEventListener('submit', function (e) {
@@ -1811,14 +1814,27 @@
       var r = $('sm-result'); r.style.color = '#6B5A45'; r.textContent = 'Sending…';
       api('test_sms', { to: $('sm-to').value.trim() }).then(function (d) { if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Sent! The text should arrive within a minute.'; });
     });
-    ['sm-require', 'sm-require-email'].forEach(function (id) {
+    ['sm-require', 'sm-require-email', 'sm-require-phone'].forEach(function (id) {
+      if (!$(id)) return;
       $(id).addEventListener('change', function () {
         var r = $('sm-result');
-        api('save_sms', { require: $('sm-require').checked, require_email: $('sm-require-email').checked }).then(function (d) {
-          if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; api('get_sms').then(smsView); return; } r.style.color = '#3F6421'; r.textContent = d.require ? 'On: take-out, delivery and online payments now need a verified account.' : 'Off: guests can order without an account.'; smsView(d);
+        api('save_sms', { require: $('sm-require').checked, require_email: $('sm-require-email').checked, require_phone: $('sm-require-phone') ? $('sm-require-phone').checked : true }).then(function (d) {
+          if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; api('get_sms').then(smsView); return; }
+          var how = [d.require_email ? 'the email code' : '', d.require_phone !== false ? 'the text code' : ''].filter(Boolean).join(' and ');
+          r.style.color = '#3F6421'; r.textContent = d.require ? 'On: no order goes through until the customer types ' + how + '.' : 'Off: guests can order without an account.'; smsView(d);
         });
       });
     });
+    if ($('sm-mail')) {
+      $('sm-mail').addEventListener('submit', function (e) {
+        e.preventDefault(); var r = $('sm-mail-result');
+        api('save_sms', { resend_from: $('sm-from').value.trim() }).then(function (d) { if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Saved.'; smsView(d); });
+      });
+      $('sm-mail-test').addEventListener('click', function () {
+        var r = $('sm-mail-result'); r.style.color = '#6B5A45'; r.textContent = 'Sending…';
+        api('test_code_email', { to: $('sm-mail-to').value.trim() }).then(function (d) { if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Sent! Check that inbox (and Spam the first time).'; });
+      });
+    }
   }
 
   /* ---------- Catering: "Moments with TBB" inquiries + page content ---------- */

@@ -62,7 +62,8 @@
       Array.prototype.forEach.call($('a-sec-rows').querySelectorAll('[data-ver]'), function (b) {
         b.onclick = function () { $('a-sec-box').hidden = false; TBBVerify.mount($('a-sec-box'), { mode: 'verify', channel: b.dataset.ver, token: t, onDone: function () { $('a-sec-box').hidden = true; security(); } }); };
       });
-      $('a-next').hidden = !(NEXT && st.phone_verified); if (NEXT) $('a-next').href = NEXT;
+      var byMail = SS && SS.require_phone_verified === false;
+      $('a-next').hidden = !(NEXT && (byMail ? st.email_verified : st.phone_verified)); if (NEXT) $('a-next').href = NEXT;
     });
   }
   function drawQr(text) {
@@ -132,7 +133,13 @@
       .catch(function () { $('a-loading').textContent = 'We couldn’t reach our system. Please refresh.'; });
   }
 
-  if (window.TBBVerify) TBBVerify.mount($('a-otp'), { mode: 'signin', channel: 'sms', onDone: function (r) { if (r.token) { load(); offerBio(); goNext(); } } });
+  // sign in by code: text code, or email code while only email codes are switched on (back office → Verified accounts)
+  var SS = null;
+  function mountSignin(ch) { if (window.TBBVerify) TBBVerify.mount($('a-otp'), { mode: 'signin', channel: ch, onDone: function (r) { if (r.token) { load(); offerBio(); goNext(); } } }); }
+  mountSignin('sms');
+  if (T.rest) T.rest('store_settings?select=require_phone_verified,require_email_verified,require_account&id=eq.1').then(function (rows) {
+    SS = rows && rows[0] || null; if (SS && SS.require_phone_verified === false) mountSignin('email');
+  }).catch(function () {});
   $('a-join').addEventListener('click', function () { if (window.TBBClub) window.TBBClub.join(); });
   var UA = navigator.userAgent || '', BIO = /iPhone|iPad|iPod/.test(UA) ? 'FACE ID' : /Android/.test(UA) ? 'FINGERPRINT' : 'FINGERPRINT OR FACE';
   $('a-pk').textContent = 'SIGN IN WITH ' + BIO;
