@@ -67,6 +67,14 @@ j = await call('ll', { action: 'pteam_reset', user_id: id('dd') }); ok(j._s === 
 j = await call('ll', { action: 'pteam_reset', user_id: id('l2') }); ok(j._s === 422, 'a manager-role lead is not reset here');
 const l3 = T.admins.find((r) => r.email === 'l3@t.ph');
 j = await call('ll', { action: 'pteam_reset', user_id: l3.user_id }); ok(j._s === 403, 'a lead can’t reset another lead');
+console.log('logins the ERP made (Dec 26, 2026)');
+add('ee', 'purchaser', ['purchasing'], { erp_user: 'p_ee', email: 'erp-0123@erp.thebrewbox.onrender.com' });
+j = await call('aa', { action: 'pteam_list' }); const ee = j.team.find((m) => m.user_id === id('ee'));
+ok(ee && ee.from_erp && ee.email === '' && !j.team.find((m) => m.user_id === id('cc')).from_erp, 'the list marks a login the ERP made and hides its made-up email');
+j = await call('aa', { action: 'pteam_set', user_id: id('ee'), approve: true }); ok(j._s === 422 && !A('ee').perms.includes('purchase_approve'), 'its Buy and Approve are changed in the ERP, not here');
+j = await call('aa', { action: 'pteam_set', user_id: id('ee'), active: false }); ok(j._s === 422 && A('ee').active, 'and so is switching it off');
+j = await call('aa', { action: 'pteam_set', user_id: id('ee'), lead: true }); ok(j._s === 200 && A('ee').perms.includes('purchase_team'), 'the Owner can still make them team lead');
+j = await call('aa', { action: 'pteam_reset', user_id: id('ee') }); ok(j._s === 422 && !A('ee').must_change_password, 'it has no password to reset here');
 console.log('back office team still guarded');
 j = await call('ll', { action: 'team_list' }); ok(j._s === 403, 'the lead still can’t open the back office team');
 j = await call('aa', { action: 'team_update', user_id: id('cc'), role: 'purchaser', perms: ['purchasing', 'purchase_approve', 'orders'] }); ok(A('cc').perms.join() === 'purchasing,purchase_approve', 'back office: a purchaser keeps Approve, never other areas');

@@ -99,6 +99,12 @@ dialog{border:0;border-radius:22px;padding:0;width:min(520px,94vw);max-height:92
     <p class="muted">No account? Ask the owner to add you in the back office.</p>
   </div>
 </main>
+<!-- Opened inside the ERP: the ERP signs the person in, no second login -->
+<main id="v-erp" class="wrap" hidden style="min-height:60vh;justify-content:center">
+  <div class="card pad" style="display:flex;flex-direction:column;gap:12px;padding:28px">
+    <div style="display:flex;align-items:center;gap:12px"><img src="assets/img/logo-mark.svg" alt="" width="46" height="46" style="border-radius:50%;background:#182D09;padding:4px"><div><h1 style="font-size:26px">Purchasing</h1><p class="muted" id="erp-msg" role="status">Opening with your ERP sign-in…</p></div></div>
+  </div>
+</main>
 <!-- First sign-in: new password -->
 <main id="v-pass" class="wrap" hidden style="min-height:100vh;justify-content:center">
   <form id="pass-form" class="card pad" style="display:flex;flex-direction:column;gap:14px;padding:28px">
@@ -145,6 +151,6 @@ dialog{border:0;border-radius:22px;padding:0;width:min(520px,94vw);max-height:92
 <script src="assets/supabase-2.45.4.js?v=202612071640"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/qrcode.js?v=202612251600"></script>
-<script src="assets/purchasing.js?v=202612251800"></script>
+<script src="assets/purchasing.js?v=202612261600"></script>
 </body>
 </html>

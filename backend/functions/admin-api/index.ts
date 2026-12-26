@@ -170,10 +170,10 @@ Deno.serve(async (req) => {
       const flags = (p: string[]) => ({ buy: p.includes("purchasing"), approve: p.includes("purchase_approve"), lead: p.includes("purchase_team") });
 
       if (b.action === "pteam_list") {
-        const { data, error } = await db.from("admins").select("user_id,email,name,role,perms,active,must_change_password,created_at").neq("role", "rider").order("created_at");
+        const { data, error } = await db.from("admins").select("user_id,email,name,role,perms,active,must_change_password,created_at,erp_user").neq("role", "rider").order("created_at");
         if (error) throw error;
         const { data: dl } = await db.from("purchase_delegates").select("user_id,until,note,set_at");
-        const out = (data || []).map((r: any) => ({ user_id: r.user_id, email: r.email, name: r.name, role: r.role, active: r.active !== false,
+        const out = (data || []).map((r: any) => ({ user_id: r.user_id, email: r.erp_user ? "" : r.email, from_erp: !!r.erp_user, name: r.name, role: r.role, active: r.active !== false,
           new_login: !!r.must_change_password, owner: r.role === "owner", me: r.user_id === u.user.id, ...flags(r.perms || []),
           delegate: (dl || []).find((d: any) => d.user_id === r.user_id) || null }));
         return json(req, { team: out, me: { owner: isOwner, lead } });
@@ -202,6 +202,8 @@ Deno.serve(async (req) => {
         if (t.role === "owner") return json(req, { error: "The Owner always has everything." }, 422);
         if (t.role === "rider") return json(req, { error: "Riders can’t be on the purchasing team." }, 422);
         if (t.user_id === u.user.id) return json(req, { error: "You can’t change your own purchasing access. Ask the Owner." }, 403);
+        // A login the ERP made follows the Commissary for Buy, Approve and on/off. Only team lead is set here.
+        if (t.erp_user && (b.buy !== undefined || b.approve !== undefined || b.active !== undefined)) return json(req, { error: "This person’s purchasing comes from the ERP. Change it in Commissary → User Management → Purchasing team." }, 422);
         let perms: string[] = Array.isArray(t.perms) ? t.perms.slice() : [];
         const setP = (p: string, on: unknown) => { if (on === true && !perms.includes(p)) perms.push(p); if (on === false) perms = perms.filter((x) => x !== p); };
         if (b.lead !== undefined || perms.includes("purchase_team")) {
@@ -230,6 +232,7 @@ Deno.serve(async (req) => {
         const { data: t } = await db.from("admins").select("*").eq("user_id", String(b.user_id || "")).maybeSingle();
         if (!t) return json(req, { error: "That team member no longer exists." }, 404);
         if (t.role !== "purchaser") return json(req, { error: "Only purchaser logins are reset here. Use the back office Team for other staff." }, 422);
+        if (t.erp_user) return json(req, { error: "This person signs in through the ERP, so there is no password to reset here." }, 422);
         if (t.user_id === u.user.id) return json(req, { error: "Change your own password from the sign-in screen." }, 422);
         if (!isOwner && (t.perms || []).includes("purchase_team")) return json(req, { error: "Only the Owner can reset another team lead." }, 403);
         const password = tempPass();
