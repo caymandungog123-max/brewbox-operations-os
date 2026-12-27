@@ -1,0 +1,166 @@
+[
+ {
+  "id": "start-of-shift",
+  "title": "Get the Orders screen ready",
+  "sub": "Do this when you open the back office on the counter tablet: sound on, big cards, printer, kitchen screens.",
+  "who": "Everyone at the counter",
+  "secs": 57,
+  "steps": [
+   "Sign in, open Orders, and tap TURN ON ORDER SOUNDS. Without sound you will miss new orders.",
+   "Turn on Big order cards so the team can read orders from a distance.",
+   "Using the Bluetooth printer? Tap PAIR PRINTER once on this tablet, then TEST PRINT.",
+   "Turn on Print new orders automatically. Every new order then prints a kitchen ticket by itself.",
+   "On the bar screen, open KDS1 (all items). On the kitchen screen, open KDS2 (food only).",
+   "When a new order rings, tap GOT IT — STOP ALARM and look at the yellow NEW ORDER card."
+  ],
+  "tips": [
+   "Today shows open orders only. Finished orders move to Completed. Pick a day on the calendar to see older orders."
+  ]
+ },
+ {
+  "id": "setup-order-types",
+  "title": "Turn on dine-in, take-out and delivery",
+  "sub": "Store settings tab. Choose which order types customers see at checkout, set delivery fees and how customers pay.",
+  "who": "Owner or manager",
+  "secs": 84,
+  "steps": [
+   "Open Store settings in the top menu. These switches decide what customers can pick at checkout.",
+   "Turn on Accept online orders. When it is off, customers can look at the menu but nobody can order.",
+   "Turn on Dine-in so customers can order to eat here. They can type their table number.",
+   "Turn on Take-out for pick-up orders. The customer collects the order at the counter.",
+   "Turn on Delivery only when a rider or the store can deliver today. The delivery options open below.",
+   "Add each barangay you deliver to with its fee. Customers tap their barangay and pay that fee. Fees save by themselves.",
+   "Stand inside the store and tap USE THIS DEVICE’S LOCATION. Riders start from this pin and customers see it on the map.",
+   "Turn on Pay at the counter if customers may pay cash or QR when they get the order.",
+   "Nothing changes until you tap SAVE SETTINGS. Check the switches once more, then save."
+  ],
+  "tips": [
+   "Out of a drink or the kitchen is full? Turn off Accept online orders for a while, then save. Turn it back on when you are ready."
+  ]
+ },
+ {
+  "id": "dine-in",
+  "title": "Handle a dine-in order",
+  "sub": "From the new order ringing to serving it at the table. Buttons in the order you tap them.",
+  "who": "Counter and bar",
+  "secs": 56,
+  "steps": [
+   "A dine-in order shows the table number at the top. Read the items and any request like Less sugar.",
+   "Check the payment first. PAY AT COUNTER means the customer still pays you. PAID means it is already paid online.",
+   "Tap START PREPARING. The customer sees it on their phone and the timer starts.",
+   "When every item is made, tap MARK READY. The customer’s phone buzzes.",
+   "Customer paid at the counter? Tap MARK PAID only after the cash or QR payment is in your hand.",
+   "Serve it to table 5, then tap COMPLETE. The order moves to Completed."
+  ],
+  "tips": [
+   "Customer wants to bring it home instead? Tap MAKE IT TAKE-OUT before you serve it, and add containers if needed."
+  ]
+ },
+ {
+  "id": "take-out",
+  "title": "Handle a take-out (pick-up) order",
+  "sub": "The customer orders on the app and picks it up at the counter. They show you their order number.",
+  "who": "Counter and bar",
+  "secs": 54,
+  "steps": [
+   "CHECK QR PAYMENT means the customer paid by QR and typed a reference. It is not confirmed yet.",
+   "Open your Maya app and find a payment with the same amount and reference number.",
+   "Found it? Tap MARK PAID. Not found? Do not mark paid. Ask the customer in CHAT or call them.",
+   "Tap START PREPARING.",
+   "Need extra cups, bags or boxes? Tap + CONTAINERS. They show on the customer’s order with their price.",
+   "Pack everything, then tap MARK READY. The customer’s phone buzzes: “Your order is ready.”",
+   "The customer shows order number TBB-DEMO2. Check it matches, hand it over, then tap COMPLETE."
+  ],
+  "tips": []
+ },
+ {
+  "id": "delivery",
+  "title": "Handle a delivery order",
+  "sub": "What the counter does while the rider brings the order to the customer.",
+  "who": "Counter",
+  "secs": 72,
+  "steps": [
+   "A delivery card has a blue box with the address, landmark, fee and who delivers.",
+   "Tap START PREPARING, the same as any order.",
+   "You do not have to pick a rider. Every free On-duty rider is rung, and the first to accept gets it.",
+   "Want a certain rider? Tap their name. Only their phone rings.",
+   "The card says it is ringing the rider. If they do not accept in 3 minutes, it moves to the next rider by itself.",
+   "Rider accepted and the order is packed? Tap MARK READY so the rider can pick it up.",
+   "Customer pays cash? Prepare the change for the rider before they arrive.",
+   "Hand the order to the rider. The stage changes by itself: Rider going to store, Rider has the order, On the way.",
+   "On the way: the customer and the Deliveries tab map show the rider live."
+  ],
+  "tips": [
+   "The rider taps DELIVERED and the order completes by itself. Use MARK DELIVERED only if the rider’s phone fails."
+  ]
+ },
+ {
+  "id": "rider-app",
+  "title": "Deliver an order with the rider app",
+  "sub": "Every tap a rider makes, from going on duty to DELIVERED. Each tap tells the store and the customer.",
+  "who": "Riders",
+  "secs": 70,
+  "steps": [
+   "Open the rider app and tap GO ON DUTY. Keep the app open so deliveries can ring.",
+   "A new delivery rings. Read the address, then tap ACCEPT DELIVERY. The first rider to accept gets it.",
+   "Tap ON MY WAY TO THE STORE when you leave for the store.",
+   "Still being prepared? Wait. The button to pick up appears once the store taps MARK READY.",
+   "Check the order and the change, then tap I PICKED UP THE ORDER.",
+   "Take a photo of the packed order. The customer sees it. You can skip this.",
+   "Tap GOING TO (customer name) as you leave. The customer sees you on the map and the trip time starts.",
+   "Tap I’VE ARRIVED the moment you reach the customer.",
+   "Cash order? Collect the money, then tick I collected the cash.",
+   "Hand over the order and tap DELIVERED. The order completes in the back office by itself."
+  ],
+  "tips": []
+ },
+ {
+  "id": "store-delivery",
+  "title": "When the store delivers the order",
+  "sub": "All riders busy and a team member delivers instead? The counter taps the delivery steps.",
+  "who": "Counter",
+  "secs": 41,
+  "steps": [
+   "All riders busy? Under Who will deliver this, tap Store will deliver. Only the Owner sees it unless the Owner lets the team use it.",
+   "Riders stop ringing for this order. The customer sees “Our store team” as the rider.",
+   "Pick about how long the trip takes, then tap ON THE WAY when the order leaves the store.",
+   "The customer can tap “I received my order”. You see it on the card.",
+   "When the delivery person is back with the cash, tap DELIVERED."
+  ],
+  "tips": []
+ },
+ {
+  "id": "kitchen-screens",
+  "title": "Use the kitchen screens (KDS)",
+  "sub": "KDS1 at the bar shows every item. KDS2 in the kitchen shows only food.",
+  "who": "Bar and kitchen",
+  "secs": 38,
+  "steps": [
+   "Bar screen (KDS1): tap START when you begin the order. The customer sees Preparing.",
+   "Kitchen screen (KDS2) shows only food. Tap FOOD DONE when the food is plated.",
+   "The bar screen now shows FOOD READY, so the bar knows the food is waiting.",
+   "Drinks done too? Tap READY. The customer’s phone buzzes and the Orders tab shows READY."
+  ],
+  "tips": [
+   "Tapped by mistake? Tap UNDO right away, at the top of the screen."
+  ]
+ },
+ {
+  "id": "cancel",
+  "title": "Cancel an order the right way",
+  "sub": "Cancelling needs a reason and a second tap. It never refunds money.",
+  "who": "Counter",
+  "secs": 53,
+  "steps": [
+   "Still need to cancel? At the bottom of the card, tap Cancel this order… It is kept apart so nobody taps it by mistake.",
+   "Tap CANCEL ORDER.",
+   "Pick the reason. It is required. Add a short detail so the Owner understands later.",
+   "Read the money note. If the order was already PAID, cancelling does NOT refund it. Tell the Owner.",
+   "Tap NEXT.",
+   "Check it is the right order number, then tap YES, CANCEL. The customer is told right away."
+  ],
+  "tips": [
+   "Before cancelling, try CHAT or call the customer. Many problems are fixed with one message."
+  ]
+ }
+]
