@@ -140,6 +140,16 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 .fchip{border:1px solid #CDBF9F;background:#FFFFFF;border-radius:999px;padding:6px 12px;font:700 12px Manrope,system-ui,sans-serif;cursor:pointer;color:#182D09}
 .fchip[aria-pressed="true"]{background:#182D09;color:#F5EEDF;border-color:#182D09}
 #toast{width:max-content!important;max-width:min(92vw,520px)!important;border-radius:20px!important}
+.trgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px;align-items:start}
+.trcard{display:flex;flex-direction:column;gap:10px;padding:18px}
+.trcard video{width:100%;aspect-ratio:16/9;border-radius:14px;background:#182D09;display:block}
+.trcard details{background:#FBF8F2;border-radius:14px;padding:10px 14px}
+.trcard summary{cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center}
+.trcard ol{margin:8px 0 4px;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.trtip{font-size:14px;background:#FFF4D6;color:#5A3D06;border-radius:10px;padding:8px 10px;margin-top:8px}
+.trrules{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:15px}
+.trflow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}
+.trflow>div{background:#FBF8F2;border-radius:14px;padding:12px 14px;font-size:14px;display:flex;flex-direction:column;gap:6px}
 </style>
 </head>
 <body>
@@ -207,6 +217,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     </div>
     <div class="wrap"><nav class="tabs" aria-label="Back office sections">
       <button class="tabbtn" data-tab="orders" type="button">Orders</button>
+      <button class="tabbtn" data-tab="training" type="button">📘 How to handle orders</button>
       <button class="tabbtn" data-tab="reports" type="button">Reports &amp; printing</button>
       <button class="tabbtn" data-tab="delivery" type="button">Deliveries <span id="d-badge" class="pill st-new" hidden style="padding:2px 8px"></span></button>
       <button class="tabbtn" data-tab="customers" type="button">Customers &amp; points</button>
@@ -933,6 +944,40 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       </div>
     </section>
 
+    <!-- How to handle orders: step videos and house rules for the team (assets/training.js; videos made by tools/training-videos) -->
+    <section id="t-training" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px">
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <h2 style="font-size:28px">How to handle orders</h2>
+        <p style="color:#4A3B2C">Short step videos for dine-in, take-out (pick-up) and delivery orders, from the order ringing to done. Each video shows which button to tap, in order. The steps are also written under each video. The videos use demo orders, not real customers.</p>
+        <p style="font-size:14px;color:#6B5A45">New team member? Watch them in this order: Get the Orders screen ready, Dine-in, Take-out, Delivery, Cancel. Riders watch the rider app video.</p>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:12px">
+        <h3 style="font-size:22px">Every order goes the same way</h3>
+        <div class="trflow">
+          <div><strong>🍽 Dine-in</strong><span>START PREPARING → MARK READY → serve to the table → COMPLETE</span></div>
+          <div><strong>🥡 Take-out / pick-up</strong><span>START PREPARING → MARK READY → match the order number → hand over → COMPLETE</span></div>
+          <div><strong>🛵 Delivery</strong><span>START PREPARING → rider accepts → MARK READY → hand to the rider → rider taps DELIVERED</span></div>
+          <div><strong>💵 Payment</strong><span>PAY AT COUNTER or CHECK QR PAYMENT = not paid yet. Tap MARK PAID only when the money is in your hand or in the Maya app.</span></div>
+        </div>
+      </div>
+      <div id="tr-filter" style="display:flex;gap:8px;flex-wrap:wrap" aria-label="Show lessons for"></div>
+      <div id="tr-lessons" class="trgrid" aria-live="polite"></div>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <h3 style="font-size:22px">House rules for orders</h3>
+        <ol class="trrules">
+          <li>Keep the counter tablet plugged in, signed in and on the Orders tab, with order sounds on.</li>
+          <li>Tap START PREPARING within a minute of a new order. The customer is watching their phone, and the timer turns red when an order waits too long.</li>
+          <li>Check the payment before you make a QR order. CHECK QR PAYMENT is not paid yet: find the same reference in the Maya app first.</li>
+          <li>Tap MARK PAID only when you have the money. Never to “fix it later”.</li>
+          <li>Hand a take-out order only to the person who shows the same order number.</li>
+          <li>For cash deliveries, prepare the change for the rider before they arrive.</li>
+          <li>Leave DELIVERED to the rider. Use MARK DELIVERED in the back office only when the rider’s phone fails.</li>
+          <li>Try CHAT or a call before cancelling. A cancel needs a reason, and cancelling never refunds money. If the order was paid, tell the Owner.</li>
+          <li>Not sure what to tap? Don’t guess. Ask the shift lead, or watch the video again.</li>
+        </ol>
+      </div>
+    </section>
+
     <!-- Account -->
     <section id="t-account" class="tabpanel" hidden>
       <div class="card" style="max-width:520px;display:flex;flex-direction:column;gap:14px">
@@ -962,7 +1007,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612201600"></script>
-<script src="assets/admin.js?v=202612261500"></script>
+<script src="assets/admin.js?v=202612271000"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
 <script src="assets/rider-pay-admin.js?v=202612221810"></script>
@@ -972,6 +1017,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/reports.js?v=202612230130"></script>
 <script src="assets/kds-print.js?v=202612221700"></script>
 <script src="assets/wallet-admin.js?v=202612211600"></script>
+<script src="assets/training.js?v=202612271000"></script>
 <div id="bo-bar" hidden role="region" aria-label="Install the back office app" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#F5EEDF;border-top:1px solid #CDBF9F;box-shadow:0 -6px 24px rgba(24,45,9,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom))">
   <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
     <img src="assets/img/bo-icon-192.png?v=2" alt="" width="44" height="44" style="border-radius:12px;flex:none">
