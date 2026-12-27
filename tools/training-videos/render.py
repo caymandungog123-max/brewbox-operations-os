@@ -10,10 +10,41 @@ Run:  python3 tools/training-videos/make.py   (needs Pillow + ffmpeg, fonts in /
 import math, os, shutil, subprocess, tempfile
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1280, 720
+W, H = 1280, 720   # logical size; frames are drawn Z times bigger
 TOP_H = 64
 CAP_Y = 588
+Z = 1
+PORTRAIT = False
 FPS = 15
+
+
+def configure(portrait=False):
+    """Landscape 1280x720 for the back office, or portrait 720x1280 (360x640 drawn at 2x) for phones."""
+    global W, H, CAP_Y, Z, PORTRAIT
+    PORTRAIT = portrait
+    if portrait: W, H, CAP_Y, Z = 360, 640, 450, 2
+    else: W, H, CAP_Y, Z = 1280, 720, 588, 1
+    _fc.clear()
+
+
+class LF:
+    def __init__(self, real, size): self.real, self.size = real, size
+
+
+class ZDraw:
+    """ImageDraw that takes logical coordinates and draws them Z times bigger, so phone frames stay sharp."""
+    def __init__(self, img): self.d = ImageDraw.Draw(img)
+    def _b(self, box): return [v * Z for v in box]
+    def text(self, xy, t, font, fill): self.d.text((xy[0] * Z, xy[1] * Z), t, font=font.real, fill=fill)
+    def textlength(self, t, font): return self.d.textlength(t, font=font.real) / Z
+    def rectangle(self, box, fill=None): self.d.rectangle(self._b(box), fill=fill)
+    def rounded_rectangle(self, box, r, fill=None, outline=None, width=0):
+        self.d.rounded_rectangle(self._b(box), r * Z, fill=fill, outline=outline, width=int(width * Z))
+    def ellipse(self, box, fill=None, outline=None, width=0): self.d.ellipse(self._b(box), fill=fill, outline=outline, width=int(width * Z))
+    def line(self, pts, fill=None, width=1): self.d.line(self._b(pts), fill=fill, width=int(width * Z))
+
+
+def canvas(w, h, col): return Image.new('RGB', (int(w * Z), int(h * Z)), col)
 FONT_DIR = os.environ.get('TBB_FONTS', '/tmp/fonts')
 
 C = {
@@ -41,12 +72,12 @@ _fc = {}
 def font(size, weight='Bold', serif=False):
     key = (size, weight, serif)
     if key not in _fc:
-        f = ImageFont.truetype(os.path.join(FONT_DIR, 'Fraunces.ttf' if serif else 'Manrope.ttf'), size)
+        f = ImageFont.truetype(os.path.join(FONT_DIR, 'Fraunces.ttf' if serif else 'Manrope.ttf'), int(round(size * Z)))
         if serif:
             f.set_variation_by_axes([48, 500, 0, 0])
         else:
             f.set_variation_by_name(weight)
-        _fc[key] = f
+        _fc[key] = LF(f, size)
     return _fc[key]
 
 def tw(d, text, f):
@@ -247,8 +278,15 @@ def caption(d, step_no, total, text):
     fb = font(16, 'ExtraBold')
     badge = 'STEP %d OF %d' % (step_no, total) if step_no else 'TIP'
     bw = tw(d, badge, fb) + 28
-    d.rounded_rectangle([28, CAP_Y + 22, 28 + bw, CAP_Y + 54], 16, fill=C['amber'])
-    d.text((42, CAP_Y + 29), badge, font=fb, fill=C['ink'])
+    bx = 20 if PORTRAIT else 28
+    d.rounded_rectangle([bx, CAP_Y + 22, bx + bw, CAP_Y + 54], 16, fill=C['amber'])
+    d.text((bx + 14, CAP_Y + 29), badge, font=fb, fill=C['ink'])
+    if PORTRAIT:
+        f = font(21, 'Bold'); lines = wrap(d, text, f, W - 40)
+        if len(lines) > 4: f = font(18, 'Bold'); lines = wrap(d, text, f, W - 40)
+        for i, ln in enumerate(lines):
+            d.text((20, CAP_Y + 66 + i * (f.size + 7)), ln, font=f, fill=C['cream'])
+        return
     f = font(25, 'Bold')
     lines = wrap(d, text, f, W - 56 - bw - 30)
     if len(lines) > 3:
@@ -272,14 +310,16 @@ def draw_pointer(d, x, y, tap=0.0, glow=None):
 
 def title_card(d, title, sub, kicker):
     d.rectangle([0, 0, W, H], fill=C['ink'])
-    d.text((80, 170), kicker, font=font(20, 'ExtraBold'), fill=C['amber'])
-    y = 210
-    for ln in wrap(d, title, font(64, serif=True), W - 160):
-        d.text((80, y), ln, font=font(64, serif=True), fill=C['cream']); y += 78
+    m, ts, ss = (28, 38, 19) if PORTRAIT else (80, 64, 26)
+    d.text((m, H * .24), kicker, font=font(16 if PORTRAIT else 20, 'ExtraBold'), fill=C['amber'])
+    y = H * .24 + 40
+    for ln in wrap(d, title, font(ts, serif=True), W - 2 * m):
+        d.text((m, y), ln, font=font(ts, serif=True), fill=C['cream']); y += ts * 1.22
     y += 10
-    for ln in wrap(d, sub, font(26, 'Medium'), W - 160):
-        d.text((80, y), ln, font=font(26, 'Medium'), fill='#D9CFB8'); y += 36
-    d.text((80, H - 80), 'THE BREW BOX · BACK OFFICE TRAINING · demo data, not real orders', font=font(16, 'Bold'), fill='#8F9A7E')
+    for ln in wrap(d, sub, font(ss, 'Medium'), W - 2 * m):
+        d.text((m, y), ln, font=font(ss, 'Medium'), fill='#D9CFB8'); y += ss * 1.4
+    foot = 'THE BREW BOX · TRAINING · demo data, not real orders' if PORTRAIT else 'THE BREW BOX · BACK OFFICE TRAINING · demo data, not real orders'
+    d.text((m, H - 60), foot, font=font(12 if PORTRAIT else 16, 'Bold'), fill='#8F9A7E')
 
 
 def ease(t):
@@ -288,14 +328,14 @@ def ease(t):
 
 def render_scene(step, pressed=None):
     """Returns (image, boxes, scroll) for one step's screen."""
-    img = Image.new('RGB', (W, H), C['bg'])
-    d = ImageDraw.Draw(img)
+    img = canvas(W, H, C['bg'])
+    d = ZDraw(img)
     sc = step['screen']
     width = sc.get('width', 820)
     x = (W - width) / 2
     lay = Layout(d, x, width)
     # measure first, then scroll so the target is on screen
-    probe = Image.new('RGB', (W, 4000)); pd = ImageDraw.Draw(probe)
+    probe = canvas(W, 2000, '#000000'); pd = ZDraw(probe)
     lay.d = pd
     lay.stack(sc['body'], x, 0, width, False)
     lay.boxes = {}
@@ -307,11 +347,11 @@ def render_scene(step, pressed=None):
         bottom = lay.boxes[t][3] + top
         if bottom > CAP_Y - 30: shift = bottom - (CAP_Y - 30)
     if sc.get('scroll') is not None: shift = sc['scroll']
-    body = Image.new('RGB', (W, max(4000, full_h + 200)), C['bg'])
-    bd = ImageDraw.Draw(body)
+    body = canvas(W, max(2000, full_h + 200), C['bg'])
+    bd = ZDraw(body)
     lay.d = bd; lay.boxes = {}
     lay.stack(sc['body'], x, 0, width, True, pressed)
-    img.paste(body.crop((0, shift, W, shift + CAP_Y - top)), (0, top))
+    img.paste(body.crop((0, int(shift * Z), int(W * Z), int((shift + CAP_Y - top) * Z))), (0, int(top * Z)))
     d.rectangle([0, 0, W, top], fill=C['bg'])
     top_bar(d, sc.get('title', 'Back office'), sc.get('tabs', []), sc.get('tab'))
     boxes = {k: (v[0], v[1] + top - shift, v[2], v[3] + top - shift) for k, v in lay.boxes.items()}
@@ -319,6 +359,7 @@ def render_scene(step, pressed=None):
 
 
 def make_video(name, video, outdir):
+    configure(video.get('portrait', False))
     steps = video['steps']
     tmp = tempfile.mkdtemp(prefix='tbbvid-')
     n = 0
@@ -326,7 +367,7 @@ def make_video(name, video, outdir):
         nonlocal n
         im.save(os.path.join(tmp, '%05d.png' % n)); n += 1
     # title card
-    tc = Image.new('RGB', (W, H)); title_card(ImageDraw.Draw(tc), video['title'], video['sub'], video.get('kicker', 'HOW TO'))
+    tc = canvas(W, H, C['ink']); title_card(ZDraw(tc), video['title'], video['sub'], video.get('kicker', 'HOW TO'))
     tc.convert('RGB').save(os.path.join(outdir, name + '.jpg'), quality=82)
     for _ in range(int(FPS * 3)): save(tc)
     px, py = W / 2, CAP_Y - 60
@@ -341,7 +382,7 @@ def make_video(name, video, outdir):
         if target and target not in boxes:
             raise SystemExit('%s: no element %r on step %r' % (name, target, s['caption'][:40]))
         def frame(base, ptr=None, tap=0.0, glow=None):
-            im = base.copy(); dd = ImageDraw.Draw(im)
+            im = base.copy(); dd = ZDraw(im)
             caption(dd, cap_no, len(counted), s['caption'])
             if ptr: draw_pointer(dd, ptr[0], ptr[1], tap, glow)
             return im
@@ -362,11 +403,11 @@ def make_video(name, video, outdir):
             for i in range(int(FPS * .6)): save(frame(pimg, (tx, ty), (i + 1) / (FPS * .6)))
         px, py = tx, ty
     # end card
-    ec = Image.new('RGB', (W, H)); title_card(ImageDraw.Draw(ec), video.get('end', 'That’s it.'), video.get('endsub', 'Watch again anytime from How to handle orders in the back office.'), 'DONE')
+    ec = canvas(W, H, C['ink']); title_card(ZDraw(ec), video.get('end', 'That’s it.'), video.get('endsub', 'Watch again anytime from How to handle orders in the back office.'), 'DONE')
     for _ in range(int(FPS * 3)): save(ec)
     out = os.path.join(outdir, name + '.mp4')
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-i', os.path.join(tmp, '%05d.png'),
-                    '-vf', 'scale=1280:720', '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-tune', 'stillimage',
+                    '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-tune', 'stillimage',
                     '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], check=True)
     shutil.rmtree(tmp)
     return out, n / FPS

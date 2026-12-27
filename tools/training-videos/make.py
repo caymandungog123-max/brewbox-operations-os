@@ -213,13 +213,13 @@ VIDEOS['delivery'] = dict(
     ])
 
 # ---------------------------------------------------------------- 6. rider app
-def rider(stage):
+def rider(stage, width=560):
     head = [('card', [('row', [('p', 'Rider Demo', '#182D09', 20, 'ExtraBold'),
                                ('btns', [('duty', 'GO OFF DUTY' if stage != 'off' else 'GO ON DUTY', 'default' if stage != 'off' else 'ok', 'full')])]),
                       ('p', 'You’re On duty. The next delivery comes to you automatically with a sound. Keep this page open.' if stage != 'off'
                        else 'You’re Off duty. Tap GO ON DUTY and new deliveries come to you automatically, with a sound.', None, 15)], {'pad': 16, 'id': 'dutycard'})]
     if stage == 'off':
-        return dict(title='Rider app', tabs=[], width=560, body=head)
+        return dict(title='Rider app', tabs=[], width=width, body=head)
     info = [('p', 'TBB-DEMO3 · Pedro Test', '#182D09', 20, 'ExtraBold'), ('p', 'Purok 3, Upper Jasaan (demo) · near the chapel', None, 16),
             ('p', '1 × Bulad Pasta · 1 × Spanish Latte', None, 15)]
     acts = {
@@ -236,7 +236,7 @@ def rider(stage):
         'here': [('toggle', 'cash', 'I collected ₱500 cash', None, False), ('btns', [('delivered', 'DELIVERED', 'ok', 'full')])],
         'cash': [('toggle', 'cash', 'I collected ₱500 cash', None, True), ('btns', [('delivered', 'DELIVERED', 'ok', 'full')])],
     }[stage]
-    return dict(title='Rider app', tabs=[], width=560, body=head + [('card', info + acts, {'pad': 18, 'id': 'job'})])
+    return dict(title='Rider app', tabs=[], width=width, body=head + [('card', info + acts, {'pad': 18 if width > 400 else 14, 'id': 'job'})])
 
 VIDEOS['rider-app'] = dict(
     kicker='RIDER APP · FOR RIDERS', title='Deliver an order with the rider app',
@@ -345,6 +345,11 @@ VIDEOS['kitchen-screens'] = dict(
         dict(screen=kds('prep', food_done=True), look='kcard', tip=True, caption='Tapped by mistake? Tap UNDO right away, at the top of the screen.'),
     ])
 
+# the same rider lesson, upright for the rider app on a phone
+_rv = VIDEOS['rider-app']
+VIDEOS['rider-app-phone'] = dict(_rv, portrait=True, kicker='RIDER APP', sub='Every tap from going on duty to DELIVERED. Each tap tells the store and the customer.', endsub='Watch again anytime under How to deliver on this page.', steps=[
+    dict(s, screen=rider(st, width=340)) for s, st in zip(_rv['steps'], ['off', 'pool', 'acc', 'wait', 'ready', 'photo', 'go', 'out', 'here', 'cash'])])
+
 ORDER = ['start-of-shift', 'setup-order-types', 'dine-in', 'take-out', 'delivery', 'rider-app', 'store-delivery', 'kitchen-screens', 'cancel']
 
 FOR = {'start-of-shift': 'Everyone at the counter', 'setup-order-types': 'Owner or manager', 'dine-in': 'Counter and bar',
@@ -367,13 +372,13 @@ def lesson_list(lengths):
 if __name__ == '__main__':
     import json
     os.makedirs(OUT, exist_ok=True)
-    names = sys.argv[1:] or ORDER
+    names = sys.argv[1:] or ORDER + ['rider-app-phone']
     lengths = {}
     lj = os.path.join(OUT, 'lessons.json')
     if os.path.exists(lj):
         lengths = {x['id']: x['secs'] for x in json.load(open(lj))}
     for nm in names:
         path, secs = make_video(nm, VIDEOS[nm], OUT)
-        lengths[nm] = secs
+        if nm in ORDER: lengths[nm] = secs
         print('%-18s %5.1fs %6.0f KB' % (nm, secs, os.path.getsize(path) / 1024))
     lesson_list(lengths)
