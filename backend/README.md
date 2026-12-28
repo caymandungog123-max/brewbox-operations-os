@@ -44,3 +44,12 @@ Tests: `test/run_void.sh` (10 checks), `node test/reports_jsdom.js ..` (17 check
 
 ## TBB Wallet (migrations `20261215_tbb_wallet.sql` + `20261221_wallet_phase1.sql`, not yet live)
 Closed-loop store credit loaded through HitPay, spent on app orders. Rules, limits and the going-live steps are in `WALLET.md`. Tests: `test/run_wallet.sh` (54 checks).
+
+## Delivery fee by the customer's live GPS pin (migration `20261228_zone_by_gps.sql`)
+`barangay_areas`: the official PSA barangay boundaries (PSGC 3Q 2026, high resolution, from github.com/faeldon/philippines-json-maps, MIT)
+of every barangay of Jasaan and Villanueva; read-only. `delivery_zones.areas`: the PSGC codes each rate covers (Villanueva = the whole town).
+`store_settings.zone_by_gps` (default ON) and `zone_pin_max_m` (default 150). With the switch ON, place-order ignores the tapped barangay:
+it needs the phone's GPS reading (`gps`: ±200 m or better, under 15 minutes old), the pin within `zone_pin_max_m` of it, and charges the rate
+whose barangay holds the pin (`place-order/zones.ts`, same logic as `website/assets/zonegeo.js`). A rate with no map area counts only inside its
+own point + radius. A pin in a barangay with no rate, or outside both towns, can't order delivery.
+Tests: `test/run_zone_gps.sh` (SQL 7 checks, place-order 34 checks, checkout in jsdom 15 checks).

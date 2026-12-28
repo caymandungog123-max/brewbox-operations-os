@@ -674,7 +674,9 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <label class="toggle"><input type="checkbox" id="s-auto_dispatch"><span><strong>📍 Give to the nearest rider first</strong><small>OFF (your rule): every free On-duty rider sees a new delivery and the first to accept gets it. ON: only the nearest free rider is rung, and it moves to the next one after 3 minutes. Either way, one rider has one delivery at a time.</small></span></label>
           <div id="zones-card" style="background:#FFFFFF;border:1px solid #EADFC9;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><strong style="font-size:16px">📍 Delivery rates by barangay</strong><button type="button" class="abtn primary" id="z-add">+ ADD LOCATION</button></div>
-            <small style="color:#6B5A45">Customers tap their barangay and pay its fee. Change a fee or name and it saves by itself. Each place learns its own standard delivery point from the real drop pins of completed deliveries. When at least one place is on, these rates replace the distance fare below.</small>
+            <label class="toggle" style="margin:0"><input type="checkbox" id="s-zone_by_gps"><span><strong>🛰 Fee follows the customer’s live location</strong><small>ON (recommended): the app reads the customer’s GPS, finds which barangay their pin is in on the official barangay map, and charges that rate. The customer can’t pick a cheaper barangay, and can move the pin only a short distance from their phone’s location. OFF: customers tap their barangay (old way). Press SAVE SETTINGS after changing.</small></span></label>
+            <div class="field" style="max-width:340px"><label for="s-zone_pin_max_m">Customer can move the pin up to … m from their phone’s GPS</label><input id="s-zone_pin_max_m" type="number" min="30" max="1000" step="10" inputmode="numeric"></div>
+            <small style="color:#6B5A45">Each rate covers the barangay chosen under “Map area”. Change a fee, name or map area and it saves by itself. A place with no map area (for example a sitio) only counts within its own point. When at least one place is on, these rates replace the distance fare below.</small>
             <div id="z-list" style="display:flex;flex-direction:column;gap:8px"><small style="color:#6B5A45">Loading…</small></div>
           </div>
           <details style="background:#FFFFFF;border-radius:14px;padding:10px 14px"><summary style="cursor:pointer;font-weight:700;font-size:14px">Distance fare &amp; other delivery options</summary>
@@ -1007,7 +1009,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612201600"></script>
-<script src="assets/admin.js?v=202612271000"></script>
+<script src="assets/admin.js?v=202612281700"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
 <script src="assets/rider-pay-admin.js?v=202612221810"></script>
