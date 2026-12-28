@@ -14,7 +14,7 @@
   function when(iso) { return new Date(iso).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }); }
   function time(t) { if (!t) return ''; var h = +t.slice(0, 2), m = t.slice(3, 5); return ((h % 12) || 12) + ':' + m + (h < 12 ? ' AM' : ' PM'); }
   function toast(m) { var e = $('ev-toast'); e.textContent = m; e.hidden = false; clearTimeout(e._t); e._t = setTimeout(function () { e.hidden = true; }, 4500); }
-  function call(action, extra) { return T.post('member', Object.assign({ action: action, ref: ref, t: tok }, extra || {})); }
+  function call(action, extra) { return T.post('catering', Object.assign({ action: action, ref: ref, t: tok }, extra || {})); }
   function payErr(m) { var e = $('ev-pay-err'); e.textContent = m || ''; e.hidden = !m; }
 
   /* pictures of the drinks on the bill, from our menu */

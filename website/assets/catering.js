@@ -255,7 +255,7 @@
     $('ct-err').hidden = true;
     if (!ok) { var first = document.querySelector('#ct-form .err:not([hidden])'); if (first) first.closest('.field, fieldset, label, span').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('ct-err').textContent = 'Please check the highlighted details.'; $('ct-err').hidden = false; return; }
     var btn = $('ct-send'); btn.disabled = true; btn.textContent = 'SENDING…';
-    T.post('member', body).then(function (r) {
+    T.post('catering', body).then(function (r) {
       btn.disabled = false; btn.textContent = 'SEND MY EVENT DETAILS';
       if (r && r.ok) {
         $('ct-form').hidden = true; $('ct-done-name').textContent = body.name.split(' ')[0]; $('ct-done-ref').textContent = r.ref;
