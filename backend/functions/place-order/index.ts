@@ -1,4 +1,5 @@
 import { admin, json, cors, siteFor, paySettings, createCheckout, createGcash, createHitpay, hitpayTest, xenditTest } from "./shared.ts";
+import { matchZone, meters } from "./zones.ts";
 
 function manilaYmd() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
@@ -69,19 +70,41 @@ Deno.serve(async (req) => {
     const delivery_landmark = order_type === "delivery" ? (root ? root.delivery_landmark : clean(b.delivery_landmark, 200) || null) : null;
     // Exact drop pin (required for delivery) → road distance from the store → delivery fee. Same formula as menu.js deliveryFare().
     const dp = b.drop || null;
-    const drop = order_type === "delivery" && !root && dp && Number.isFinite(+dp.lat) && Number.isFinite(+dp.lng) && +dp.lat > 4 && +dp.lat < 22 && +dp.lng > 116 && +dp.lng < 127
+    let drop = order_type === "delivery" && !root && dp && Number.isFinite(+dp.lat) && Number.isFinite(+dp.lng) && +dp.lat > 4 && +dp.lat < 22 && +dp.lng > 116 && +dp.lng < 127
       ? { lat: +dp.lat, lng: +dp.lng, acc: Number.isFinite(+dp.acc) ? Math.min(99999, Math.max(0, Math.round(+dp.acc))) : null } : null;
-    const drop_km = drop && st.store_lat != null ? roadKm(st, drop.lat, drop.lng) : null;
+    let drop_km = drop && st.store_lat != null ? roadKm(st, drop.lat, drop.lng) : null;
     // Barangay zones (back office → Delivery zones): the customer taps their barangay and pays that zone's fixed fee.
     // With no zones set up, the older distance fare (base + per km) still applies.
     const { data: zoneRows } = order_type === "delivery" && !root ? await db.from("delivery_zones").select("*").eq("active", true) : { data: [] as any[] };
     const zones: any[] = zoneRows || [];
-    const zone = zones.find((z) => String(z.id) === String(b.zone ?? "")) || null;
     const useZones = order_type === "delivery" && zones.length > 0;
+    // Owner switch zone_by_gps (default ON): the barangay is the one the pin is in (official PSA boundaries), never the customer's tap.
+    // The pin must be near the phone's own GPS reading, so a customer can't drop it in a cheaper barangay.
+    const gpsMode = useZones && st.zone_by_gps !== false;
+    let zone: any = gpsMode ? null : zones.find((z) => String(z.id) === String(b.zone ?? "")) || null;
+    let gpsErr: string | null = null;
+    if (gpsMode) {
+      const g = b.gps || null;
+      const gps = g && Number.isFinite(+g.lat) && Number.isFinite(+g.lng) && +g.lat > 4 && +g.lat < 22 && +g.lng > 116 && +g.lng < 127
+        ? { lat: +g.lat, lng: +g.lng, acc: Number.isFinite(+g.acc) ? Math.round(+g.acc) : 99999, age: Number.isFinite(+g.age) ? +g.age : 0 } : null;
+      const maxM = Math.max(30, Number(st.zone_pin_max_m) || 150);
+      if (!drop && gps) drop = { lat: gps.lat, lng: gps.lng, acc: gps.acc };
+      if (!gps) gpsErr = "Tap “Use my location” and allow Location. Your delivery fee comes from where you are right now.";
+      else if (gps.acc > 200) gpsErr = `Your phone’s GPS is too rough right now (±${gps.acc} m). Step outside or near a window, then tap “Use my location” again.`;
+      else if (gps.age > 15 * 60e3) gpsErr = "Your location is from a while ago. Tap “Use my location” again.";
+      else if (drop && meters(drop, gps) > maxM) gpsErr = `Your pin is ${Math.round(meters(drop, gps))} m from where your phone is. We deliver to where you are, so keep the pin within ${maxM} m of you.`;
+      else {
+        const { data: areaRows } = await db.from("barangay_areas").select("*");
+        const m = matchZone(zones, areaRows || [], drop!);
+        zone = m.zone;
+        if (drop_km == null && st.store_lat != null) drop_km = roadKm(st, drop!.lat, drop!.lng);
+        if (!zone) gpsErr = m.area ? `We don’t deliver to ${m.area.name}, ${m.area.town} yet. Please choose take-out or call the store.` : "Your spot is outside our delivery area. Please choose take-out or call the store.";
+      }
+    }
     const delivery_fee = order_type === "delivery" && !root ? (useZones ? (zone ? zone.fee : 0) : fareFor(st, drop_km)) : 0;
     // A pin far from the chosen barangay's learned point is flagged for the store (never blocks the order).
     let zone_flag: string | null = null;
-    if (zone && drop && zone.lat != null && zone.samples >= 3) {
+    if (!gpsMode && zone && drop && zone.lat != null && zone.samples >= 3) {
       const d = Math.hypot((drop.lat - zone.lat) * 110.57, (drop.lng - zone.lng) * 111.32 * Math.cos(zone.lat * Math.PI / 180));
       if (d > Math.max(Number(zone.radius_km) * 2, 1)) {
         const near = zones.filter((z) => z.lat != null && z.samples >= 3).map((z) => ({ z, d: Math.hypot((drop.lat - z.lat) * 110.57, (drop.lng - z.lng) * 111.32 * Math.cos(z.lat * Math.PI / 180)) })).sort((a, b) => a.d - b.d)[0];
@@ -126,7 +149,8 @@ Deno.serve(async (req) => {
     else if (order_type === "take_out" && !st.take_out) errs.order_type = "Take-out orders are paused right now.";
     else if (order_type === "delivery" && (!st.delivery || st.store_lat == null)) errs.order_type = "Delivery isn’t available right now. Please choose take-out.";
     if (!root) {
-      if (useZones && !zone) errs.delivery_zone = "Tap your barangay.";
+      if (gpsErr) errs.delivery_pin = gpsErr;
+      else if (useZones && !zone) errs.delivery_zone = "Tap your barangay.";
       if (order_type === "delivery" && !useZones && (delivery_address || "").length < 5) errs.delivery_address = "Type your full address so the rider can find you.";
       if (order_type === "delivery" && !drop && !delivery_landmark && !(delivery_address && delivery_address.length >= 8 && !useZones)) errs.delivery_address = "Add your house or a landmark — or tap “Use my location”.";
       if (order_type === "delivery" && !useZones && !drop) errs.delivery_pin = "Pin your exact location on the map so the rider finds you.";

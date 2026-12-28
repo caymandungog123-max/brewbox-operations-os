@@ -723,7 +723,7 @@
   });
 
   /* ---------- store settings ---------- */
-  var SETS = ['ordering_open', 'dine_in', 'take_out', 'delivery', 'auto_dispatch', 'accept_online', 'accept_gcash', 'accept_hitpay', 'accept_cash'];
+  var SETS = ['ordering_open', 'dine_in', 'take_out', 'delivery', 'auto_dispatch', 'zone_by_gps', 'accept_online', 'accept_gcash', 'accept_hitpay', 'accept_cash'];
   var pinMap = null, pinMarker = null, storePin = null;
   function setPin(lat, lng, pan) {
     $('s-store_lat').value = lat == null ? '' : Number(lat).toFixed(6); $('s-store_lng').value = lng == null ? '' : Number(lng).toFixed(6);
@@ -781,7 +781,7 @@
       if (r.error) return toast(r.error.message, true);
       SETS.forEach(function (k) { $('s-' + k).checked = !!r.data[k]; }); mtDraw(r.data);
       $('s-announcement').value = r.data.announcement || '';
-      loadZones();
+      loadZones(); $('s-zone_pin_max_m').value = r.data.zone_pin_max_m || 150;
       $('s-delivery_fee').value = r.data.delivery_fee || 0; $('s-delivery_base_km').value = r.data.delivery_base_km != null ? r.data.delivery_base_km : 2; $('s-delivery_per_km').value = r.data.delivery_per_km || 0; $('s-delivery_road_factor').value = r.data.delivery_road_factor || 1.3; $('s-delivery_max_km').value = r.data.delivery_max_km || ''; $('s-delivery_min_order').value = r.data.delivery_min_order || ''; $('s-delivery_note').value = r.data.delivery_note || '';
       storePin = r.data.store_lat != null ? { lat: r.data.store_lat, lng: r.data.store_lng } : null;
       if (storePin) setTimeout(function () { setPin(storePin.lat, storePin.lng); }, 50); else setPin(null, null);
@@ -807,6 +807,7 @@
     if (rf != null && !(rf >= 1 && rf <= 2)) return toast('Road factor should be between 1 and 2.', true);
     patch.delivery_base_km = bk == null ? 2 : Math.round(bk * 10) / 10; patch.delivery_per_km = Math.round(pk || 0); patch.delivery_road_factor = rf == null ? 1.3 : Math.round(rf * 100) / 100;
     patch.delivery_fee = Math.round(fee || 0); patch.delivery_max_km = mk; patch.delivery_min_order = mo == null ? null : Math.round(mo);
+    var zm = num('s-zone_pin_max_m'); if (zm != null && !(zm >= 30 && zm <= 1000)) return toast('Pin distance should be 30 to 1,000 m.', true); patch.zone_pin_max_m = zm == null ? 150 : Math.round(zm);
     patch.delivery_note = $('s-delivery_note').value.trim() || null; patch.store_lat = la; patch.store_lng = ln;
     timing = { g: g, a: a, repeat: patch.alarm_repeat };
     sb.from('store_settings').update(patch).eq('id', 1).select().single().then(function (r) {
@@ -2332,12 +2333,26 @@
     });
   }
   /* ---------- delivery rates by barangay (table delivery_zones; place-order charges the tapped zone's fee) ---------- */
+  var ZAREAS = null, ZALL = [];
+  function areaOpts(z) { // official barangays (table barangay_areas); "town:Villanueva" = every barangay of that town
+    var cur = (z.areas || []).slice().sort().join(','), towns = {}, o = '<option value="">No map area (uses its point only)</option>';
+    (ZAREAS || []).forEach(function (a) { (towns[a.town] = towns[a.town] || []).push(a); });
+    Object.keys(towns).forEach(function (t) {
+      var all = towns[t].map(function (a) { return a.psgc; }).sort().join(',');
+      o += '<optgroup label="' + esc(t) + '"><option value="' + esc(all) + '"' + (cur === all ? ' selected' : '') + '>Whole town of ' + esc(t) + '</option>';
+      towns[t].forEach(function (a) { o += '<option value="' + esc(a.psgc) + '"' + (cur === a.psgc ? ' selected' : '') + '>' + esc(a.name) + '</option>'; });
+      o += '</optgroup>';
+    });
+    if (cur && o.indexOf('value="' + cur + '" selected') < 0) o += '<option value="' + esc(cur) + '" selected>Custom (' + (z.areas || []).length + ' barangays)</option>';
+    return o;
+  }
   function zoneRow(z) {
     var d = document.createElement('div'); d.className = 'zrow' + (z.active ? '' : ' off');
     d.innerHTML = '<input type="text" maxlength="40" aria-label="Place name" value="' + esc(z.name) + '">' +
       '<input type="number" min="0" max="5000" step="1" inputmode="numeric" aria-label="Fee in pesos" value="' + z.fee + '">' +
       '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer"><input type="checkbox" ' + (z.active ? 'checked' : '') + ' style="width:20px;height:20px;accent-color:#182D09">On</label>' +
       '<button type="button" class="zdel" aria-label="Delete ' + esc(z.name) + '">🗑</button>' +
+      '<label class="zmeta" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">🗺 Map area <select aria-label="Map area for ' + esc(z.name) + '" style="min-height:36px;border:1px solid #CDBF9F;border-radius:10px;padding:0 8px;font:inherit;max-width:100%">' + areaOpts(z) + '</select></label>' +
       '<div class="zmeta">' + (z.lat != null && z.samples > 0 ? '📍 Standard point learned from ' + z.samples + ' deliver' + (z.samples === 1 ? 'y' : 'ies') + ' · <a href="https://www.google.com/maps?q=' + z.lat.toFixed(6) + ',' + z.lng.toFixed(6) + '" target="_blank" rel="noopener">view</a>' : z.lat != null ? '📍 Starting point set · learns from deliveries' : '📍 Point not learned yet — it sets itself after the first completed delivery with a pin') + '</div>';
     var ins = d.querySelectorAll('input');
     function save(patch, okMsg) {
@@ -2349,6 +2364,14 @@
     ins[0].addEventListener('change', function () { var v = ins[0].value.trim(); if (v.length < 2) { ins[0].value = z.name; return toast('Name needs at least 2 letters.', true); } save({ name: v }, 'Saved: ' + v); });
     ins[1].addEventListener('change', function () { var v = Math.round(Number(ins[1].value)); if (!(v >= 0 && v <= 5000)) { ins[1].value = z.fee; return toast('Fee must be ₱0–₱5,000.', true); } save({ fee: v }, z.name + ' fee is now ₱' + v); });
     ins[2].addEventListener('change', function () { save({ active: ins[2].checked }, z.name + (ins[2].checked ? ' is on' : ' is hidden from customers')); });
+    var sel = d.querySelector('select');
+    sel.addEventListener('change', function () {
+      var v = sel.value ? sel.value.split(',') : [];
+      var clash = ZALL.filter(function (o) { return o.id !== z.id && o.active && (o.areas || []).some(function (p) { return v.indexOf(p) >= 0; }); })[0];
+      if (clash) { sel.innerHTML = areaOpts(z); return toast('That barangay is already covered by ' + clash.name + '. Change ' + clash.name + ' first.', true); }
+      var nm = sel.options[sel.selectedIndex].text;
+      save({ areas: v }, v.length ? z.name + ' now covers ' + nm : z.name + ' has no map area now');
+    });
     d.querySelector('.zdel').addEventListener('click', function () {
       if (!confirm('Delete ' + z.name + '? Past orders keep their fee. (To hide it for now, untick “On” instead.)')) return;
       sb.from('delivery_zones').delete().eq('id', z.id).then(function (r) { if (r.error) return toast('Could not delete: ' + r.error.message, true); toast(z.name + ' deleted'); loadZones(); });
@@ -2357,10 +2380,11 @@
   }
   function loadZones() {
     var el = $('z-list'); if (!el) return;
+    if (!ZAREAS) { ZAREAS = []; sb.from('barangay_areas').select('psgc,name,town').order('town').order('name').then(function (r) { if (!r.error) { ZAREAS = r.data; loadZones(); } }); }
     sb.from('delivery_zones').select('*').order('sort').order('fee').then(function (r) {
       if (r.error) { el.innerHTML = '<small style="color:#A12B1F">Could not load delivery rates: ' + esc(r.error.message) + '</small>'; return; }
       el.innerHTML = ''; if (!r.data.length) el.innerHTML = '<small style="color:#6B5A45">No places yet — customers are charged the distance fare. Tap “+ ADD LOCATION”.</small>';
-      r.data.forEach(function (z) { el.appendChild(zoneRow(z)); });
+      ZALL = r.data; r.data.forEach(function (z) { el.appendChild(zoneRow(z)); });
     });
   }
   if ($('z-add')) $('z-add').addEventListener('click', function () {
