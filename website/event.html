@@ -93,6 +93,21 @@ html,body{overflow-x:hidden;max-width:100%}
 .est .tot td{border-top:1px solid #E6D7BC;padding-top:8px;font-weight:800;font-size:17px}
 .est .fit{font-weight:700;border-radius:12px;padding:8px 12px}.est .fit.ok{background:#E4ECD5;color:#2F4D18}.est .fit.over{background:#F4E2C4;color:#7A4A12}
 .pk .pp{font-family:'Fraunces',Georgia,serif;font-size:26px;color:#182D09}.pk .pp small{font-family:Manrope,system-ui,sans-serif;font-size:13px;color:#6B5A45;font-weight:600}
+/* bill, payments and chat */
+.ev-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
+.card{background:#FFFFFF;border:1px solid #EADFC9;border-radius:26px;padding:clamp(18px,3vw,28px);display:flex;flex-direction:column;gap:14px;min-width:0}
+.big{font-family:'Fraunces',Georgia,serif;font-size:clamp(36px,6vw,48px);line-height:1.05}
+.bar{height:10px;border-radius:999px;background:#EFE6D3;overflow:hidden}.bar i{display:block;height:100%;border-radius:999px;background:#3F6421}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:0;font-size:15px}.kv dt{color:#6B5A45}.kv dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.pill{display:inline-flex;align-items:center;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;letter-spacing:.05em;background:#EFE6D3;color:#4A3B2C}
+.pill.ok{background:#E4ECD5;color:#2F4D18}.pill.wait{background:#F4E2C4;color:#7A4A12}.pill.bad{background:#F3D9D2;color:#8A2A14}
+.paybtns{display:flex;flex-direction:column;gap:10px}
+.bank{background:#FBF8F2;border:1px solid #EADFC9;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px}.bank b{font-size:20px;letter-spacing:.04em}
+.msgs{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow-y:auto;background:#FBF8F2;border-radius:18px;padding:12px}
+.m{max-width:85%;border-radius:16px;padding:9px 13px;font-size:15px;overflow-wrap:anywhere}.m small{display:block;font-size:11px;opacity:.7;margin-top:3px}
+.m.c{align-self:flex-end;background:#182D09;color:#F5EEDF}.m.s{align-self:flex-start;background:#FFFFFF;border:1px solid #EADFC9}.m.sys{align-self:center;max-width:95%;text-align:center;background:#EFE6D3;color:#4A3B2C;font-size:13.5px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:90;width:max-content;max-width:min(90vw,440px);background:#182D09;color:#F5EEDF;border-radius:16px;padding:12px 18px;font-weight:600;font-size:14.5px}
+@media (max-width:860px){.ev-grid{grid-template-columns:minmax(0,1fr)}#chat{position:static !important}}
 </style>
 
 <link rel="stylesheet" href="/assets/mfit.css?v=2">
