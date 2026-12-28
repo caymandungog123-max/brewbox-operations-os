@@ -20,6 +20,46 @@
   function addDays(d, n) { var x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
   function today() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
   function link(c) { return location.origin + '/event.html?ref=' + encodeURIComponent(c.ref) + '&t=' + encodeURIComponent(c.access_token); }
+  var DRAFT = {};
+  var ART = { aggressive: ['Aggressive', 'Lowest price that still makes money. For winning a big or repeat client.'], normal: ['Normal', 'Standard catering margin. The everyday choice.'], protective: ['Protective', 'Highest margin. For rush orders or far venues.'] };
+  var TIERS = ['aggressive', 'normal', 'protective'];
+  /* Quick replies: only the team sees this list. A tap puts the words in the box, so they can be read and changed before sending. */
+  function quick(c) {
+    var n = String(c.name || '').split(' ')[0], d = phDay(c.event_date), ev = c.event_type || 'event', bal = Math.max((c.bill_total || 0) - (c.paid_total || 0), 0);
+    return [
+      ['Hello', 'Kamusta po, ' + n + '! Thank you for choosing The Brew Box for your ' + ev + '. We’re happy to help you plan it. ☕'],
+      ['Planning help', 'Kamusta po, ' + n + '! Are you still planning your event? Tell us what you have in mind and we’ll help you choose the best drinks and number of cups.'],
+      ['Ask details', 'May we ask a few details po? What time will your guests arrive, is the venue indoor or outdoor, and is there a power outlet near our setup area?'],
+      ['Venue address', 'May we ask for the complete venue address and a nearby landmark po? It helps our team arrive early.'],
+      ['Flavors & sizes', 'Would you like to keep the same flavors and sizes, or change the mix po? We can adjust it for you.'],
+      ['Theme', 'Do you have a color or theme for your event po? We’d love our coffee bar to match it.']
+    ].concat(c.bill_sent_at ? [
+      ['Bill is ready', 'Your bill is ready po on this page. Total is ' + peso(c.bill_total) + (c.bill_down ? ', and the down payment is ' + peso(c.bill_down) + ' to reserve ' + d : '') + '. After paying, please add your receipt here so we can confirm it right away.'],
+      ['Down payment reminder', 'Hello po, ' + n + '! A gentle reminder that your date is reserved once your down payment is confirmed. Let us know if you need any help with it. Salamat po!'],
+      ['Balance reminder', 'Hello po, ' + n + '! Your balance is ' + peso(bal) + (c.bill_due ? ', due on ' + phDay(c.bill_due) : '') + '. You can pay it on this page. Salamat po!']
+    ] : []).concat([
+      ['Checking payment', 'Salamat po! We received your message and we’re checking your payment now. We’ll confirm it here shortly.'],
+      ['Final check', 'Excited na po kami for your ' + ev + ' on ' + d + '! May we confirm the final number of cups, the flavors, and the start time?'],
+      ['One moment', 'Salamat po for your message. Please give us a few minutes while we check this for you.'],
+      ['Thank you', 'Maraming salamat po, ' + n + '! It was an honor to be part of your ' + ev + '. We hope to serve you again soon. ☕']
+    ]);
+  }
+  function receipt(path, title) {
+    A.sb.storage.from('receipts').createSignedUrl(path, 600).then(function (r) {
+      if (r.error) return A.toast('Could not open the receipt: ' + r.error.message, true);
+      var o = document.createElement('div'); o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Receipt'); o.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(16,32,10,.86);display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px;overflow:auto';
+      o.innerHTML = '<div style="color:#F5EEDF;font-weight:700">' + esc(title) + '</div><img alt="Payment receipt" src="' + esc(r.data.signedUrl) + '" style="max-width:min(560px,100%);border-radius:14px;background:#fff"><button type="button" class="abtn">CLOSE</button>';
+      function shut() { o.remove(); document.removeEventListener('keydown', k); } function k(e) { if (e.key === 'Escape') shut(); }
+      o.onclick = function (e) { if (e.target.tagName !== 'IMG') shut(); }; document.addEventListener('keydown', k); document.body.appendChild(o); o.querySelector('button').focus();
+    });
+  }
+  function settle(p, okk) {
+    if (!confirm(okk ? 'Confirm you see ' + peso(p.amount) + (p.bank_ref ? ' (ref ' + p.bank_ref + ')' : '') + ' in your account? The customer is told right away that the payment is confirmed.' : 'Mark this payment as not received? The customer sees a note asking them to check with their bank.')) return;
+    A.sb.rpc('catering_payment_staff', { p: { action: okk ? 'confirm' : 'reject', payment_id: p.id } }).then(function (r) {
+      if (r.error || (r.data && r.data.error)) return A.toast('Could not save: ' + (r.error ? r.error.message : r.data.error), true);
+      A.toast(okk ? 'Payment confirmed. The customer has been told.' : 'Marked not received.'); reload();
+    });
+  }
   function bankOk() { return !!(ST.bank && ST.bank.account_no); }
 
   /* ================= price book ================= */
@@ -179,7 +219,7 @@
     var q = c.estimate;
     if (!q && !c.budget) return '';
     return '<div style="background:#FBF8F2;border-radius:14px;padding:10px 12px;font-size:13.5px;display:flex;flex-direction:column;gap:4px">' +
-      (q ? '<div><strong>Website estimate ' + peso(c.estimate_total) + '</strong> · ' + esc(q.package) + ' · ' + esc(q.pax) + (c.cup_price ? ' cups' : ' guests') + (q.hours ? ' · ' + esc(q.hours) + ' hrs' : '') + '</div>' +
+      (q && q.cups ? '<div style="display:flex;justify-content:space-between;gap:8px"><strong>Automatic price' + (c.price_mode && ART[c.price_mode] ? ' · ' + ART[c.price_mode][0] : '') + '</strong><strong>' + peso(c.estimate_total) + '</strong></div>' + (q.lines || []).map(function (l) { return '<div style="display:flex;justify-content:space-between;gap:8px;color:#4A3B2C"><span>' + esc(l.label) + (l.unit === 'travel' ? (l.km != null ? ' (' + esc(l.km) + ' km)' : '') : ' × ' + esc(l.qty) + ' @ ' + peso(l.each)) + '</span><span>' + (l.free ? 'free' : l.amount == null ? '<b style="color:#8A2A14">add the fee</b>' : peso(l.amount)) + '</span></div>'; }).join('') : q ? '<div><strong>Website estimate ' + peso(c.estimate_total) + '</strong> · ' + esc(q.package) + ' · ' + esc(q.pax) + (c.cup_price ? ' cups' : ' guests') + (q.hours ? ' · ' + esc(q.hours) + ' hrs' : '') + '</div>' +
         '<div style="color:#6B5A45">' + (q.lines || []).map(function (l) { return esc(l.label) + ' ' + peso(l.amount); }).join(' · ') + '</div>' : '') +
       (c.budget ? '<div>Customer’s budget: <strong>' + peso(c.budget) + '</strong>' + (q && q.budget_pax != null ? ' — covers up to ' + esc(q.budget_pax) + ' guests on this package' : '') + '</div>' : '') + '</div>';
   }
@@ -187,7 +227,7 @@
   function card(el, c) {
     var top = document.createElement('div'); top.style.cssText = 'display:flex;flex-direction:column;gap:8px';
     var un = unread(c), tc = toConfirm(c);
-    top.innerHTML = estimateHtml(c) + '<div>' + moneyLine(c) + (tc ? ' <span class="pill wait">' + tc + ' TRANSFER' + (tc > 1 ? 'S' : '') + ' TO CONFIRM</span>' : '') + '</div>' +
+    top.innerHTML = (c.slot_state === 'waiting' && ['declined', 'cancelled', 'completed'].indexOf(c.status) < 0 ? '<div style="background:#F4E2C4;color:#5B3A24;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><strong>⏳ Waiting for your decision</strong><span style="font-size:13.5px">Another booking already holds this time. The customer asked to wait and can’t pay until you decide.</span><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn primary" data-x="take">WE CAN TAKE IT</button><button type="button" class="abtn ghost" data-x="skip">WE CAN’T</button></div></div>' : '') + estimateHtml(c) + '<div>' + moneyLine(c) + (tc ? ' <span class="pill wait">' + tc + ' PAYMENT' + (tc > 1 ? 'S' : '') + ' TO CONFIRM</span>' : '') + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn" data-x="chat">💬 CHAT' + (un ? ' <span class="pill st-new" style="padding:1px 7px;margin-left:4px">' + un + ' NEW</span>' : '') + '</button>' +
       '<button type="button" class="abtn" data-x="bill">🧾 ' + (c.bill_sent_at ? 'BILL &amp; PAYMENTS' : 'MAKE THE BILL') + '</button>' +
       '<button type="button" class="abtn ghost" data-x="link">🔗 COPY CUSTOMER LINK</button></div>' +
@@ -198,6 +238,12 @@
       (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { A.toast('Customer link copied. Send it by text or Messenger — it opens their event page with the chat and bill.'); })
         .catch(function () { prompt('Copy this link for the customer:', u); });
     };
+    ['take', 'skip'].forEach(function (k) {
+      var b = top.querySelector('[data-x="' + k + '"]'); if (b) b.onclick = function () {
+        if (!confirm(k === 'take' ? 'Take this event too? ' + c.name + ' gets the good news and the bill right away.' : 'Tell ' + c.name + ' we can’t take this time? They can still message you for another date.')) return;
+        A.sb.rpc('catering_slot_staff', { p_id: c.id, p_ok: k === 'take' }).then(function (r) { if (r.error || (r.data && r.data.error)) return A.toast('Could not save: ' + (r.error ? r.error.message : 'already decided'), true); A.toast(k === 'take' ? 'Approved. The customer has been told.' : 'Done. The customer has been told.'); reload(); });
+      };
+    });
     top.querySelector('[data-x="chat"]').onclick = function () { OPEN[c.id] = OPEN[c.id] === 'chat' ? null : 'chat'; panels(top, c); };
     top.querySelector('[data-x="bill"]').onclick = function () { OPEN[c.id] = OPEN[c.id] === 'bill' ? null : 'bill'; panels(top, c); };
     panels(top, c);
@@ -209,22 +255,29 @@
     if (!bi.hidden) bill(bi, c);
   }
   function chat(box, c) {
-    var list = MSGS[c.id] || [];
+    var list = MSGS[c.id] || [], canMoney = A.can('payments') || A.isOwner(), wait = (PAYS[c.id] || []).filter(function (p) { return p.status === 'to_confirm'; }), QR = quick(c);
     box.innerHTML = '<div class="msgs">' + (list.length ? list.map(function (m) {
       if (m.sender === 'system') return '<div style="align-self:center;max-width:95%;text-align:center;font-size:12.5px;color:#4A3B2C;background:#EFE6D3;border-radius:12px;padding:6px 10px">' + esc(m.body) + '<div style="font-size:11px;opacity:.65">' + esc(when(m.created_at)) + '</div></div>';
       return '<div class="m ' + (m.sender === 'customer' ? 'c' : 's') + '">' + esc(m.body) + '<div style="font-size:11px;opacity:.65;text-align:right">' + esc(when(m.created_at)) + '</div></div>';
     }).join('') : '<span style="color:#6B5A45;font-size:13px">No messages yet. Write to ' + esc(String(c.name || '').split(' ')[0]) + ' — they read and answer on their event page (copy the customer link and send it to them).</span>') + '</div>' +
-      '<form style="display:flex;gap:6px"><input maxlength="1000" placeholder="Reply to ' + esc(String(c.name || '').split(' ')[0]) + '…" style="flex:1;min-height:42px;border:1px solid #CDBF9F;border-radius:999px;padding:6px 14px;font:inherit"><button class="abtn primary" type="submit">SEND</button></form>';
+      wait.map(function (p) { return '<div style="background:#F4E2C4;border-radius:14px;padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13.5px"><span style="flex:1 1 150px"><strong>' + peso(p.amount) + '</strong> ' + esc(METHOD[p.method] || p.method) + (p.bank_ref ? ' · ref ' + esc(p.bank_ref) : '') + '</span>' + (p.receipt_path ? '<button type="button" class="abtn" data-rc="' + esc(p.id) + '">🧾 VIEW RECEIPT</button>' : '') + (canMoney ? '<button type="button" class="abtn primary" data-ok="' + esc(p.id) + '">CONFIRM</button><button type="button" class="abtn ghost" data-no="' + esc(p.id) + '">NOT RECEIVED</button>' : '<span>Someone with the Payments permission confirms it.</span>') + '</div>'; }).join('') +
+      '<details' + (OPEN['q' + c.id] ? ' open' : '') + '><summary style="cursor:pointer;font-weight:700;font-size:13.5px">⚡ Quick replies</summary><div class="qr-g">' + QR.map(function (q, i) { return '<button type="button" data-q="' + i + '" title="' + esc(q[1]) + '">' + esc(q[0]) + '</button>'; }).join('') + '</div></details>' +
+      '<form style="display:flex;gap:6px;align-items:flex-end"><textarea maxlength="1000" rows="3" placeholder="Reply to ' + esc(String(c.name || '').split(' ')[0]) + '…" style="flex:1;min-height:46px;border:1px solid #CDBF9F;border-radius:16px;padding:10px 14px;font:inherit;resize:vertical"></textarea><button class="abtn primary" type="submit">SEND</button></form>';
     var msgs = box.querySelector('.msgs'); msgs.scrollTop = msgs.scrollHeight;
     var un = list.filter(function (m) { return m.sender === 'customer' && !m.read_by_store_at; });
     if (un.length) A.sb.from('catering_messages').update({ read_by_store_at: new Date().toISOString() }).eq('inquiry_id', c.id).eq('sender', 'customer').is('read_by_store_at', null)
       .then(function () { un.forEach(function (m) { m.read_by_store_at = new Date().toISOString(); }); });
+    var ta = box.querySelector('textarea'); ta.value = DRAFT[c.id] || ''; ta.oninput = function () { DRAFT[c.id] = ta.value; };
+    ta.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); box.querySelector('form').requestSubmit(); } };
+    box.querySelector('details').ontoggle = function () { OPEN['q' + c.id] = this.open; };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-q]'), function (b) { b.onclick = function () { ta.value = DRAFT[c.id] = QR[+b.dataset.q][1]; ta.focus(); }; });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-rc],[data-ok],[data-no]'), function (b) { var id = b.dataset.rc || b.dataset.ok || b.dataset.no, p = wait.filter(function (x) { return x.id === id; })[0]; b.onclick = function () { if (b.dataset.rc) receipt(p.receipt_path, peso(p.amount) + ' · ' + c.name); else settle(p, !!b.dataset.ok); }; });
     box.querySelector('form').onsubmit = function (e) {
       e.preventDefault();
-      var inp = box.querySelector('input'), body = inp.value.trim(), b = box.querySelector('button'); if (!body) return;
+      var body = ta.value.trim(), b = box.querySelector('form button'); if (!body) return;
       b.disabled = true;
       A.sb.auth.getUser().then(function (u) { return A.sb.from('catering_messages').insert({ inquiry_id: c.id, sender: 'store', staff_id: u.data.user.id, body: body }).select().single(); })
-        .then(function (r) { b.disabled = false; if (r.error) return A.toast('Could not send: ' + r.error.message, true); (MSGS[c.id] = MSGS[c.id] || []).push(r.data); chat(box, c); });
+        .then(function (r) { b.disabled = false; if (r.error) return A.toast('Could not send: ' + r.error.message, true); DRAFT[c.id] = ''; if (!(MSGS[c.id] = MSGS[c.id] || []).some(function (m) { return m.id === r.data.id; })) MSGS[c.id].push(r.data); chat(box, c); });
     };
   }
   function bill(box, c) {
@@ -238,6 +291,7 @@
     var bal = c.bill_sent_at ? Math.max(c.bill_total - c.paid_total, 0) : null;
     box.innerHTML =
       '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><strong>' + (c.bill_sent_at ? 'Bill sent ' + esc(when(c.bill_sent_at)) : 'Prebuilt bill') + '</strong>' + (c.bill_sent_at ? '<span>' + moneyLine(c) + '</span>' : '') + '</div>' +
+      (c.package_id ? '' : '<div data-b="tiers"></div>') +
       '<div class="grid2" style="gap:10px">' +
       '<div class="field"><label>Total for the event (₱)</label><input data-b="total" type="number" min="1" step="1" inputmode="numeric" value="' + esc(total) + '"></div>' +
       '<div class="field"><label>Down payment</label><div style="display:flex;gap:6px"><select data-b="pct" style="width:96px">' + [0, 20, 30, 50, 100].concat([pct]).filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) { return a - b; }).map(function (v) { return '<option value="' + v + '"' + (total && Math.round(total * v / 100) === down ? ' selected' : '') + '>' + v + '%</option>'; }).join('') + '<option value="x"' + (total && [0, 20, 30, 50, 100, pct].every(function (v) { return Math.round(total * v / 100) !== down; }) ? ' selected' : '') + '>other</option></select><input data-b="down" type="number" min="0" step="1" inputmode="numeric" value="' + esc(down) + '" style="flex:1"></div></div>' +
@@ -250,7 +304,7 @@
       (pays.length ? '<div><strong style="font-size:14px">Payments</strong>' + pays.map(function (p) {
         return '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #EFE6D3;padding:8px 0;font-size:13.5px"><span><strong>' + peso(p.amount) + '</strong> · ' + esc(KIND[p.kind] || p.kind) + ' · ' + esc(METHOD[p.method] || p.method) + (p.paid_with ? ' (' + esc(p.paid_with) + ')' : '') + (p.bank_ref ? ' · ref ' + esc(p.bank_ref) : '') + (p.is_test ? ' <span class="pill wait">TEST — not counted</span>' : '') + '<br><span style="color:#6B5A45">' + esc(p.ref) + ' · ' + esc(when(p.paid_at || p.created_at)) + (p.note ? ' · ' + esc(p.note) : '') + '</span></span>' +
           '<span style="display:flex;gap:6px;align-items:center"><span class="pill ' + (STONE[p.status] || '') + '">' + esc(STEXT[p.status] || p.status).toUpperCase() + '</span>' +
-          (p.status === 'to_confirm' && canMoney ? '<button type="button" class="abtn primary" data-ok="' + esc(p.id) + '">RECEIVED</button><button type="button" class="abtn ghost" data-no="' + esc(p.id) + '">NOT IN ACCOUNT</button>' : '') + '</span></div>';
+          (p.receipt_path ? '<button type="button" class="abtn" data-rc="' + esc(p.id) + '">🧾 RECEIPT</button>' : '') + (p.status === 'to_confirm' && canMoney ? '<button type="button" class="abtn primary" data-ok="' + esc(p.id) + '">RECEIVED</button><button type="button" class="abtn ghost" data-no="' + esc(p.id) + '">NOT IN ACCOUNT</button>' : '') + '</span></div>';
       }).join('') + '</div>' : '') +
       (canMoney && c.bill_sent_at && bal > 0 ? '<details><summary style="cursor:pointer;font-weight:700;font-size:13.5px">+ Record cash or bank money received</summary><div class="grid2" style="gap:10px;margin-top:8px">' +
         '<div class="field"><label>Amount (₱)</label><input data-r="amount" type="number" min="1" max="' + bal + '" step="1" value="' + bal + '"></div>' +
@@ -260,6 +314,17 @@
       (!canMoney && pays.some(function (p) { return p.status === 'to_confirm'; }) ? '<p style="font-size:13px;color:#6B5A45;margin:0">Someone with the Payments permission confirms bank transfers.</p>' : '');
     var g = function (k) { return box.querySelector('[data-b="' + k + '"]'); };
     function syncDown() { var t = num(g('total').value), v = g('pct').value; if (t && v !== 'x') g('down').value = Math.round(t * Number(v) / 100); }
+    var tb = g('tiers');
+    if (tb && canBill && ['declined', 'cancelled'].indexOf(c.status) < 0) A.sb.rpc('catering_reprice', { p_id: c.id }).then(function (r) {
+      var x = r.data; if (r.error || !x || !x.totals || !x.totals.normal) return;
+      tb.innerHTML = '<div style="font-size:13px;font-weight:700;margin-bottom:6px">Price it: tap one to use it on the bill</div><div class="tiers">' + TIERS.map(function (k) { return '<button type="button" data-t="' + k + '" aria-pressed="' + (x.mode === k) + '" title="' + esc(ART[k][1]) + '"><span>' + ART[k][0] + '</span><strong>' + peso(x.totals[k]) + '</strong></button>'; }).join('') + '</div>' +
+        (x.travel && !x.travel.free && x.travel.fee == null ? '<div style="font-size:13px;color:#8A2A14;margin-top:6px">Travel to ' + esc(x.travel.place) + (x.travel.km != null ? ' (' + esc(x.travel.km) + ' km)' : '') + ' isn’t in these totals. Set the travel charge under “Automatic price”, or add it to the total below.</div>' : '');
+      Array.prototype.forEach.call(tb.querySelectorAll('[data-t]'), function (b) { b.onclick = function () {
+        if (!confirm('Use the ' + ART[b.dataset.t][0] + ' price for ' + c.name + '?\n\nTotal ' + peso(x.totals[b.dataset.t]) + '. The customer’s bill updates right away.')) return;
+        A.sb.rpc('catering_reprice', { p_id: c.id, p_mode: b.dataset.t }).then(function (z) { var e = z.error ? z.error.message : z.data && z.data.error; if (e) return A.toast(e === 'below_paid' ? 'That is less than what the customer already paid.' : e === 'slot_wait' ? 'Decide on the time slot first.' : 'Could not change the price: ' + e, true); A.toast('Bill updated.'); reload(); });
+      }; });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-rc]'), function (b) { b.onclick = function () { var p = pays.filter(function (x) { return x.id === b.dataset.rc; })[0]; receipt(p.receipt_path, peso(p.amount) + ' · ' + c.name); }; });
     g('total').oninput = syncDown; g('pct').onchange = syncDown; g('down').oninput = function () { g('pct').value = 'x'; };
     g('send').onclick = function () {
       var t = num(g('total').value), d = num(g('down').value), out = g('out'), dueV = g('due').value || null;
@@ -274,16 +339,7 @@
         A.toast('Bill ' + (c.bill_sent_at ? 'updated' : 'sent') + '. Copy the customer link if they don’t have it yet.'); reload();
       });
     };
-    Array.prototype.forEach.call(box.querySelectorAll('[data-ok],[data-no]'), function (b) {
-      b.onclick = function () {
-        var okk = !!b.dataset.ok, p = pays.filter(function (x) { return x.id === (b.dataset.ok || b.dataset.no); })[0];
-        if (!confirm(okk ? 'Confirm you see ' + peso(p.amount) + (p.bank_ref ? ' (ref ' + p.bank_ref + ')' : '') + ' in the bank account?' : 'Mark this transfer as not received? The customer sees a note asking them to check with their bank.')) return;
-        A.sb.rpc('catering_payment_staff', { p: { action: okk ? 'confirm' : 'reject', payment_id: p.id } }).then(function (r) {
-          if (r.error || (r.data && r.data.error)) return A.toast('Could not save: ' + (r.error ? r.error.message : r.data.error), true);
-          A.toast(okk ? 'Payment confirmed.' : 'Marked not received.'); reload();
-        });
-      };
-    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-ok],[data-no]'), function (b) { b.onclick = function () { settle(pays.filter(function (x) { return x.id === (b.dataset.ok || b.dataset.no); })[0], !!b.dataset.ok); }; });
     var rs = box.querySelector('[data-r="save"]');
     if (rs) rs.onclick = function () {
       var r = function (k) { return box.querySelector('[data-r="' + k + '"]').value.trim(); }, amt = num(r('amount'));
@@ -296,16 +352,95 @@
       });
     };
   }
+  /* ================= automatic price: the ERP's three margins, cup sizes, travel ================= */
+  var AP = null;
+  function autoLoad() { return A.sb.rpc('catering_pricing_admin').then(function (r) { if (r.error) { $('cau-msg').textContent = 'Could not load: ' + r.error.message; return; } AP = r.data; autoDraw(); }); }
+  function autoInit() {
+    var box = $('cat-auto'); if (!box) return; box.hidden = !(A.can('store') || A.isOwner()); if (box.hidden) return;
+    if (!box.dataset.wired) {
+      box.dataset.wired = '1';
+      $('cau-margins').addEventListener('submit', function (e) { e.preventDefault(); var p = {}; TIERS.forEach(function (k) { var v = $('cau-m-' + k).value.trim(), erp = AP.erp_margins && AP.erp_margins[k]; p['m_' + k] = v === '' || (erp != null && Number(v) === Number(erp)) ? null : Number(v); }); autoSave(p, 'Margins saved.'); });
+      $('cau-travel').addEventListener('submit', function (e) {
+        e.preventDefault(); var bands = [], bad = false;
+        Array.prototype.forEach.call($('cau-bands').children, function (r) { var k = r.querySelector('[data-k]').value.trim(), f = r.querySelector('[data-f]').value.trim(); if (!k && !f) return; if (!(Number(k) > 0) || f === '' || !(Number(f) >= 0)) bad = true; else bands.push({ km: Number(k), fee: Math.round(Number(f)) }); });
+        if (bad) return A.toast('Each distance step needs the km and the fee.', true);
+        bands.sort(function (x, y) { return x.km - y.km; });
+        autoSave({ free_km: Number($('cau-free').value) || 0, travel_base: num($('cau-base').value), per_km: num($('cau-km').value), slot_hours: Number($('cau-slot').value) || 3, bands: bands }, 'Travel charge saved.');
+      });
+      $('cau-addband').onclick = function () { $('cau-bands').appendChild(bandEl({})); };
+      $('cau-try').addEventListener('change', tryTravel);
+      $('cau-size-form').addEventListener('submit', function (e) {
+        e.preventDefault(); var l = $('cau-size').value.trim(), like = $('cau-like').value, x = Number($('cau-extra').value) || 0; if (!l) return A.toast('Type the size, e.g. Iced 22 oz.', true);
+        A.sb.from('catering_sizes').insert({ label: l, like_label: like || null, extra_cost: x, sort: 1 + Math.max.apply(null, [0].concat(AP.sizes.map(function (z) { return z.sort; }))) }).then(function (r) { if (r.error) return A.toast(/duplicate/.test(r.error.message) ? 'That size is already here.' : r.error.message, true); $('cau-size').value = ''; $('cau-extra').value = ''; A.toast('Size added. Customers can pick it now.'); autoLoad(); });
+      });
+    }
+    return autoLoad();
+  }
+  function autoSave(p, ok) { A.sb.from('catering_pricing').update(p).eq('id', 1).select('id').then(function (r) { if (r.error || !r.data.length) return A.toast('Could not save: ' + (r.error ? r.error.message : 'only the Owner can change this'), true); A.toast(ok); autoLoad(); }); }
+  function bandEl(b) {
+    var d = document.createElement('div'); d.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px';
+    d.innerHTML = 'Up to <input data-k type="number" min="1" step="1" inputmode="numeric" aria-label="Up to how many km" value="' + esc(b.km == null ? '' : b.km) + '"> km <span>→ ₱</span><input data-f type="number" min="0" step="1" inputmode="numeric" aria-label="Fee in pesos" value="' + esc(b.fee == null ? '' : b.fee) + '"><button type="button" class="abtn ghost" aria-label="Remove this step">✕</button>';
+    d.querySelector('button').onclick = function () { d.remove(); }; return d;
+  }
+  function tryTravel() {
+    var v = $('cau-try').value.trim(), out = $('cau-try-out'); if (!v) { out.textContent = ''; return; }
+    A.sb.rpc('catering_travel_try', { p_city: v }).then(function (r) { var t = r.data; out.innerHTML = r.error ? esc(r.error.message) : '<strong>' + esc(t.place) + '</strong>' + (t.km != null ? ' · ' + esc(t.km) + ' km' : ' · distance not known, your team confirms') + ' · <strong>' + (t.free ? 'FREE' : t.fee == null ? 'no fee set yet' : peso(t.fee)) + '</strong>'; });
+  }
+  function autoDraw() {
+    var own = A.isOwner(), on = AP.mode, g = AP.grid || [], miss = g.filter(function (x) { return x.normal == null; }).length;
+    $('cau-msg').innerHTML = AP.erp_at ? '<span class="pill ok">SYNCED WITH THE ERP</span> ' + esc(when(AP.erp_at)) + (miss ? ' · <strong style="color:#8A2A14">' + miss + ' without a cost</strong>, using ' + peso(AP.cup_price) + ' for now' : '') : '<span class="pill wait">WAITING FOR THE ERP</span> Until costs arrive, every cup is ' + peso(AP.cup_price) + '.';
+    $('cau-modes').innerHTML = TIERS.map(function (k) {
+      return '<button type="button" data-m="' + k + '" aria-pressed="' + (on === k) + '"' + (own ? '' : ' disabled') + '><span>' + ART[k][0] + '</span><strong>' + esc(+Number(AP.margins[k]).toFixed(2)) + '%</strong><small>' + ART[k][1] + '</small></button>';
+    }).join('') + '<button type="button" data-m="cup" aria-pressed="' + (on === 'cup') + '"' + (own ? '' : ' disabled') + '><span>One price</span><strong>' + peso(AP.cup_price) + '</strong><small>The same price for every cup, set in Payment settings.</small></button>';
+    Array.prototype.forEach.call($('cau-modes').children, function (b) { b.onclick = function () { if (b.dataset.m === on) return; autoSave({ mode: b.dataset.m }, b.dataset.m === 'cup' ? 'New bills use one price per cup.' : 'New bills use the ' + ART[b.dataset.m][0] + ' price.'); }; });
+    TIERS.forEach(function (k) { var i = $('cau-m-' + k); i.value = AP.margins[k]; i.disabled = !own; $('cau-e-' + k).textContent = AP.erp_margins && AP.erp_margins[k] != null ? 'ERP: ' + AP.erp_margins[k] + '%' : ''; });
+    // price list: a row per drink, a column per size
+    var sizes = AP.sizes.filter(function (z) { return z.active; }), names = []; g.forEach(function (x) { if (names.indexOf(x.product) < 0) names.push(x.product); });
+    var key = on === 'cup' ? 'normal' : on;
+    $('cau-grid').innerHTML = '<table><thead><tr><th>Drink</th>' + sizes.map(function (z) { return '<th>' + esc(z.label) + '</th>'; }).join('') + '</tr></thead><tbody>' + names.map(function (id) {
+      var row = g.filter(function (x) { return x.product === id; }), f = row[0];
+      return '<tr><th>' + (f.media && f.media.slug ? '<img src="' + esc(window.TBB.media(f.media.slug).img) + '" alt="" loading="lazy">' : '') + '<span>' + esc(f.name) + '</span></th>' + sizes.map(function (z) {
+        var x = row.filter(function (y) { return y.size === z.label; })[0]; if (!x) return '<td class="no">—</td>';
+        var t = (on === 'cup' ? peso(AP.cup_price) : x[key] == null ? peso(AP.cup_price) : peso(x[key])) + (own && x.cost != null ? '<small>cost ' + peso(x.cost) + '</small>' : x[key] == null ? '<small class="bad">no cost</small>' : '');
+        return '<td>' + (own ? '<button type="button" data-p="' + esc(x.product) + '" data-c="' + esc(x.canon) + '" data-z="' + esc(z.label) + '">' + t + '</button>' : t) + '</td>';
+      }).join('') + '</tr>';
+    }).join('') + '</tbody></table>';
+    Array.prototype.forEach.call($('cau-grid').querySelectorAll('[data-p]'), function (b) { b.onclick = function () { costEdit(g.filter(function (x) { return x.product === b.dataset.p && x.canon === b.dataset.c && x.size === b.dataset.z; })[0]); }; });
+    // sizes
+    $('cau-sizes').innerHTML = AP.sizes.map(function (z) { return '<span class="szc' + (z.active ? '' : ' off') + '"><label><input type="checkbox" data-s="' + esc(z.id) + '"' + (z.active ? ' checked' : '') + '>' + esc(z.label) + (Number(z.extra_cost) ? ' <small>+' + peso(z.extra_cost) + ' cost</small>' : '') + '</label><button type="button" data-d="' + esc(z.id) + '" aria-label="Remove ' + esc(z.label) + '">✕</button></span>'; }).join('');
+    Array.prototype.forEach.call($('cau-sizes').querySelectorAll('[data-s]'), function (i) { i.onchange = function () { A.sb.from('catering_sizes').update({ active: i.checked }).eq('id', i.dataset.s).then(function (r) { if (r.error) A.toast(r.error.message, true); autoLoad(); }); }; });
+    Array.prototype.forEach.call($('cau-sizes').querySelectorAll('[data-d]'), function (b) { b.onclick = function () { if (confirm('Remove this size from catering?')) A.sb.from('catering_sizes').delete().eq('id', b.dataset.d).then(function (r) { if (r.error) A.toast(r.error.message, true); autoLoad(); }); }; });
+    $('cau-like').innerHTML = '<option value="">Same as its name</option>' + (AP.menu_sizes || []).map(function (l) { return '<option>' + esc(l) + '</option>'; }).join('');
+    // travel
+    $('cau-free').value = AP.free_km || 0; $('cau-base').value = AP.travel_base == null ? '' : AP.travel_base; $('cau-km').value = AP.per_km == null ? '' : AP.per_km; $('cau-slot').value = AP.slot_hours;
+    $('cau-bands').innerHTML = ''; (AP.bands || []).forEach(function (b) { $('cau-bands').appendChild(bandEl(b)); });
+    Array.prototype.forEach.call(document.querySelectorAll('#cau-travel input:not(#cau-try),#cau-travel button,#cau-margins button'), function (x) { x.disabled = !own; });
+    $('cau-unset').hidden = AP.per_km != null || (AP.bands || []).length > 0;
+    tryTravel();
+  }
+  function costEdit(x) { // which ERP recipe this cup uses, or a cost typed by the Owner
+    var d = $('cau-cost'); d.hidden = false;
+    d.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px"><strong>' + esc(x.name) + ' · ' + esc(x.size) + '</strong><button type="button" class="abtn ghost" data-x>CLOSE</button></div><div style="font-size:14px">' + TIERS.map(function (k) { return ART[k][0] + ' <strong>' + (x[k] == null ? '—' : peso(x[k])) + '</strong>'; }).join(' · ') + '</div>' +
+      '<div class="grid2" style="gap:10px"><div class="field"><label for="cau-erp">ERP recipe</label><select id="cau-erp"><option value="">None</option>' + AP.erp.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === x.erp_id ? ' selected' : '') + '>' + esc(e.name) + (e.cost ? ' · ' + peso(e.cost) : ' · no cost') + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="cau-man">Or type the cost per cup (₱)</label><input id="cau-man" type="number" min="0.01" step="0.01" inputmode="decimal" value="' + esc(x.manual == null ? '' : x.manual) + '" placeholder="blank = use the recipe"></div></div><button type="button" class="abtn primary" data-s style="align-self:flex-start">SAVE</button>';
+    d.querySelector('[data-x]').onclick = function () { d.hidden = true; };
+    d.querySelector('[data-s]').onclick = function () {
+      var e = $('cau-erp').value || null, m = $('cau-man').value === '' ? null : Number($('cau-man').value); if (m != null && !(m > 0)) return A.toast('The cost must be more than 0.', true);
+      A.sb.from('catering_costs').upsert({ product_id: x.product, canon: x.canon, erp_id: e, manual_cost: m, locked: !!(e || m) }, { onConflict: 'product_id,canon' }).then(function (r) { if (r.error) return A.toast(r.error.message, true); d.hidden = true; A.toast('Saved. New bills use it now.'); autoLoad(); });
+    };
+    d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
   var hooks = { reload: function () {} };
   function reload() { hooks.reload(); }
   /* live: new customer messages and reported transfers ring the back office */
   function watch() {
     if (watching) return; watching = true;
     A.sb.channel('catering-chat').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'catering_messages' }, function (p) {
-      var m = p.new || {}; if (m.sender === 'customer') { if (A.ring) A.ring(); A.toast('💬 New catering message: ' + String(m.body || '').slice(0, 80)); if (A.note) A.note('💬 Catering message', String(m.body || '').slice(0, 120), 'catmsg-' + m.id); }
+      var m = p.new || {}; if (m.sender === 'customer') { if (A.alarm) A.alarm('💬 New catering message'); A.toast('💬 New catering message: ' + String(m.body || '').slice(0, 80)); if (A.note) A.note('💬 Catering message', String(m.body || '').slice(0, 120), 'catmsg-' + m.id); }
       reload();
     }).on('postgres_changes', { event: '*', schema: 'public', table: 'catering_payments' }, function (p) {
-      var x = p.new || {}; if (x.status === 'to_confirm' || (x.status === 'paid' && x.method === 'hitpay')) { if (A.ring) A.ring(); A.toast(x.status === 'paid' ? '💸 Catering payment received online: ' + peso(x.amount) : '🏦 Bank transfer to confirm: ' + peso(x.amount)); }
+      var x = p.new || {}; if (x.status === 'to_confirm' || (x.status === 'paid' && x.method === 'hitpay')) { var tx = (x.status === 'paid' ? '💸 Catering payment received online: ' : '💸 Catering payment to confirm: ') + peso(x.amount); if (A.alarm) A.alarm(tx); A.toast(tx); if (A.note) A.note('💸 Catering payment', tx, 'catpay-' + x.id); }
       reload();
     }).subscribe();
   }
@@ -325,7 +460,7 @@
         $('cpr-pay').addEventListener('submit', settingsSave); ['cpr-cup', 'cpr-try', 'cpr-down'].forEach(function (id) { $(id).addEventListener('input', cupTry); });
         pricesLoad();
       }
-      settingsLoad();
+      settingsLoad(); autoInit();
       if (A.can('customers')) watch();
     },
     loadFor: function (list) { return loadFor(list); },

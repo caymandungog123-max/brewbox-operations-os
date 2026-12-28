@@ -17,6 +17,32 @@
   function call(action, extra) { return T.post('member', Object.assign({ action: action, ref: ref, t: tok }, extra || {})); }
   function payErr(m) { var e = $('ev-pay-err'); e.textContent = m || ''; e.hidden = !m; }
 
+  /* pictures of the drinks on the bill, from our menu */
+  var MENU = {};
+  T.rest('products?select=id,name,media').then(function (r) { (r || []).forEach(function (p) { MENU[p.id] = p; }); if (data) draw(data); }).catch(function () {});
+  function pic(l) {
+    var p = MENU[l.product], m = p && p.media || {}, s = m.hot && /^hot/i.test(l.size || '') ? m.hot : m.slug;
+    return s ? '<img src="' + esc(T.media(s).img) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : '<span class="ph" aria-hidden="true">' + (l.unit === 'travel' ? '🚚' : '☕') + '</span>';
+  }
+  function linesHtml(ev, b) {
+    var e = ev.estimate, ls = e && e.cups && e.lines; if (!ls) return '';
+    var cups = ls.filter(function (l) { return l.unit !== 'travel'; }), tr = ls.filter(function (l) { return l.unit === 'travel'; })[0], adj = b ? b.total - (ev.estimate_total || 0) : 0;
+    return '<h3 style="font-size:19px;margin-bottom:2px">Your order</h3>' + cups.map(function (l) {
+      return '<div class="ln">' + pic(l) + '<div><strong>' + esc(l.label.split(' · ')[0]) + '</strong><span>' + (l.size ? esc(l.size) + ' · ' : '') + esc(l.qty) + ' cups × ' + peso(l.each) + '</span></div><b>' + peso(l.amount) + '</b></div>';
+    }).join('') +
+      (tr ? '<div class="ln">' + pic(tr) + '<div><strong>' + esc(tr.label) + '</strong><span>' + (tr.free ? 'Free travel' : tr.km != null ? 'about ' + esc(tr.km) + ' km from our store' : 'Distance to be checked') + '</span></div><b>' + (tr.free ? 'FREE' : tr.amount == null ? 'To be confirmed' : peso(tr.amount)) + '</b></div>' : '') +
+      (adj ? '<div class="ln"><span class="ph" aria-hidden="true">✎</span><div><strong>' + (adj < 0 ? 'Discount' : 'Adjustment') + '</strong><span>set by our team</span></div><b>' + (adj < 0 ? '−' : '') + peso(Math.abs(adj)) + '</b></div>' : '') +
+      '<div class="ln tot"><div><strong>Total</strong></div><b>' + peso(b ? b.total : ev.estimate_total) + '</b></div>' +
+      (cups.length > 1 ? '<p class="hint" style="font-size:13px;color:#6B5A45;margin:0">We split your ' + esc(ev.pax) + ' cups evenly. Want a different mix? Tell us in the chat.</p>' : '');
+  }
+  function nextHtml(ev, b) { // what to expect, step by step
+    if (!b || ev.slot === 'waiting' || ['declined', 'cancelled'].indexOf(ev.status) > -1) return '';
+    var chk = (data.payments || []).some(function (p) { return p.status === 'to_confirm'; }), ok = ev.status === 'confirmed' || ev.status === 'completed', full = b.balance <= 0, done = ev.status === 'completed';
+    var S = [[ok || full, chk && !ok ? 'We’re checking your payment' : ok ? 'Payment confirmed. Your date is reserved' : 'Pay the down payment to reserve your date'], [done, 'We go over the final details with you in the chat'], [full, full ? 'Fully paid' : 'Pay the balance' + (b.due ? ' by ' + day(b.due) : '')], [done, 'Event day: ' + day(ev.event_date) + (ev.start_time ? ', coffee from ' + time(ev.start_time) : '')]];
+    var now = -1; S.forEach(function (x, i) { if (now < 0 && !x[0]) now = i; });
+    return '<h3 style="font-size:19px">What happens next</h3><ol class="next">' + S.map(function (x, i) { return '<li class="' + (x[0] ? 'done' : i === now ? 'now' : '') + '">' + esc(x[1]) + '</li>'; }).join('') + '</ol>';
+  }
+
   function missing() {
     $('ev-title').textContent = 'Your event'; $('ev-missing').hidden = false; $('ev-main').hidden = true;
     var saved = []; try { saved = JSON.parse(localStorage.getItem('tbb_events') || '[]'); } catch (e) {}
@@ -35,13 +61,15 @@
     document.title = ev.event_type + ' · ' + day(ev.event_date) + ' · The Brew Box catering';
     var s = STAT[ev.status] || [ev.status, '']; $('ev-status').textContent = s[0].toUpperCase(); $('ev-status').className = 'pill ' + s[1];
     $('ev-details').innerHTML = '<dt>Date</dt><dd>' + esc(day(ev.event_date)) + (ev.start_time ? ', from ' + esc(time(ev.start_time)) : '') + (ev.hours ? ' · ' + esc(ev.hours) + ' hours' : '') + '</dd>' +
-      '<dt>Venue</dt><dd>' + esc(ev.venue) + (ev.city ? ', ' + esc(ev.city) : '') + '</dd><dt>' + (ev.cup_price ? 'Cups' : 'Guests') + '</dt><dd>' + esc(ev.pax) + (ev.cup_price ? ' × ' + peso(ev.cup_price) : '') + '</dd>' + ((ev.drinks || []).length ? '<dt>Flavors</dt><dd>' + esc(ev.drinks.join(', ')) + '</dd>' : '') + ((ev.sizes || []).length ? '<dt>Sizes</dt><dd>' + esc(ev.sizes.join(', ')) + '</dd>' : '') +
+      '<dt>Venue</dt><dd>' + esc(ev.venue) + (ev.city ? ', ' + esc(ev.city) : '') + '</dd><dt>' + (ev.cup_price || (ev.estimate && ev.estimate.cups) ? 'Cups' : 'Guests') + '</dt><dd>' + esc(ev.pax) + '</dd>' + ((ev.drinks || []).length ? '<dt>Flavors</dt><dd>' + esc(ev.drinks.join(', ')) + '</dd>' : '') + ((ev.sizes || []).length ? '<dt>Sizes</dt><dd>' + esc(ev.sizes.join(', ')) + '</dd>' : '') +
       (ev.package ? '<dt>Package</dt><dd>' + esc(ev.package) + '</dd>' : '') + (ev.budget ? '<dt>Your budget</dt><dd>' + peso(ev.budget) + '</dd>' : '') + '<dt>Name</dt><dd>' + esc(ev.name) + '</dd>';
     // estimate (before the bill)
-    $('ev-nobill').hidden = !!b; $('ev-bill').hidden = !b;
+    var wait = ev.slot === 'waiting' && ev.status !== 'declined' && ev.status !== 'cancelled';
+    $('ev-wait').hidden = !wait; $('ev-nobill').hidden = !!b || wait; $('ev-bill').hidden = !b;
+    $('ev-lines').innerHTML = linesHtml(ev, b); $('ev-next').innerHTML = nextHtml(ev, b); $('ev-next').hidden = !$('ev-next').innerHTML;
     if (!b) {
       var e = ev.estimate;
-      $('ev-estimate').innerHTML = e && e.lines ? '<div style="background:#FBF8F2;border-radius:16px;padding:12px 16px;font-size:14.5px"><div style="font-size:12px;font-weight:800;letter-spacing:.14em;color:#5B3A24">YOUR ESTIMATE</div>' +
+      $('ev-estimate').innerHTML = e && e.lines && !e.cups ? '<div style="background:#FBF8F2;border-radius:16px;padding:12px 16px;font-size:14.5px"><div style="font-size:12px;font-weight:800;letter-spacing:.14em;color:#5B3A24">YOUR ESTIMATE</div>' +
         e.lines.map(function (l) { return '<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0"><span>' + esc(l.label) + '</span><span>' + peso(l.amount) + '</span></div>'; }).join('') +
         '<div style="display:flex;justify-content:space-between;gap:10px;border-top:1px solid #E6D7BC;margin-top:6px;padding-top:6px;font-weight:800"><span>Total</span><span>' + peso(ev.estimate_total) + '</span></div></div>' : '';
     } else {
@@ -66,7 +94,7 @@
         if (!$('ev-qr-amt').value) $('ev-qr-amt').value = due1;
       }
       var bk = b.bank;
-      $('ev-bankbox').hidden = !(bk && bk.account_no) || bal <= 0;
+      $('ev-bankbox').hidden = !(bk && bk.account_no) || bal <= 0 || ev.slot === 'waiting';
       if (bk && bk.account_no) {
         $('ev-bankinfo').innerHTML = '<span>' + esc(bk.bank || 'Bank') + '</span><b>' + esc(bk.account_no) + '</b><span>' + esc(bk.account_name || '') + '</span>' +
           '<span class="hint" style="font-size:13px;color:#6B5A45">Put <strong>' + esc(ev.ref) + '</strong> in the transfer remarks.' + (bk.note ? ' ' + esc(bk.note) : '') + '</span>' +
@@ -77,7 +105,7 @@
       var ps = d.payments || [];
       $('ev-pays').innerHTML = ps.length ? '<h3 style="font-size:17px;margin-bottom:4px">Payments</h3>' + ps.map(function (p) {
         var st = PST[p.status] || [p.status, ''];
-        return '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid #EFE6D3;padding:8px 0;font-size:14.5px"><span><strong>' + peso(p.amount) + '</strong> ' + esc(METHOD[p.method] || p.method) + (p.paid_with ? ' (' + esc(p.paid_with) + ')' : '') + (p.bank_ref ? ' · ref ' + esc(p.bank_ref) : '') + (p.test ? ' · TEST' : '') + '<br><span class="hint" style="font-size:12.5px;color:#6B5A45">' + esc(when(p.at)) + ' · ' + esc(p.ref) + '</span></span><span class="pill ' + st[1] + '">' + esc(st[0]).toUpperCase() + '</span></div>';
+        return '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid #EFE6D3;padding:8px 0;font-size:14.5px"><span><strong>' + peso(p.amount) + '</strong> ' + esc(METHOD[p.method] || p.method) + (p.paid_with ? ' (' + esc(p.paid_with) + ')' : '') + (p.bank_ref ? ' · ref ' + esc(p.bank_ref) : '') + (p.receipt ? ' · 🧾 receipt sent' : '') + (p.test ? ' · TEST' : '') + '<br><span class="hint" style="font-size:12.5px;color:#6B5A45">' + esc(when(p.at)) + ' · ' + esc(p.ref) + '</span></span><span class="pill ' + st[1] + '">' + esc(st[0]).toUpperCase() + '</span></div>';
       }).join('') : '';
     }
     drawChat(d.messages || []);
@@ -116,18 +144,29 @@
     if (a > bal) return payErr('That’s more than your ' + peso(bal) + ' balance.');
     pay(a === bal ? 'balance' : 'partial', a);
   });
-  function sent(form, amtId, refId, qr) { form.addEventListener('submit', function (e) {
+  /* the receipt is made smaller on the phone first, so it sends fast even on slow data */
+  function shrink(file) {
+    return new Promise(function (res, rej) {
+      var img = new Image(), u = URL.createObjectURL(file);
+      img.onload = function () { var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.85)); };
+      img.onerror = function () { URL.revokeObjectURL(u); rej(); }; img.src = u;
+    });
+  }
+  function sent(form, amtId, refId, qr) { var shot = null, box = form.querySelector('.rcpt'), inp = box.querySelector('input'), lab = box.querySelector('span'), pre = box.querySelector('img');
+  function setShot(d) { shot = d; pre.hidden = !d; if (d) pre.src = d; lab.textContent = d ? '✓ Receipt added. Tap to change.' : '🧾 Add your receipt (screenshot or photo)'; box.classList.toggle('on', !!d); }
+  inp.addEventListener('change', function () { var f = inp.files && inp.files[0]; inp.value = ''; if (!f) return; payErr(''); lab.textContent = 'Adding…'; shrink(f).then(setShot, function () { setShot(null); payErr('That file isn’t a photo we can read. Use a screenshot or JPG.'); }); });
+  form.addEventListener('submit', function (e) {
     e.preventDefault(); payErr('');
     var a = Math.round(Number($(amtId).value)), rf = $(refId).value.trim();
     if (!(a >= 1)) return payErr('Enter the amount you sent.');
-    if (rf.length < 4) return payErr('Add the reference number from your bank or app so we can find it.');
-    var b = this.querySelector('button'); b.disabled = true;
-    call('cat_bank', { amount: a, bank_ref: (qr ? 'QR ' : '') + rf }) // "QR " in front tells the server it came through our QR, not the bank account
+    if (!shot && rf.length < 4) return payErr('Add your receipt, or the reference number, so we can find your payment.');
+    var b = this.querySelector('button'), bt = b.textContent; b.disabled = true; b.textContent = 'SENDING…';
+    call('cat_bank', { amount: a, bank_ref: (qr ? 'QR ' : '') + rf, receipt: shot }) // "QR " in front tells the server it came through our QR, not the bank account
     .then(function (r) {
-      b.disabled = false;
-      if (r && r.ok) { $(refId).value = $(amtId).value = ''; if (!qr) $('ev-bank-sent').open = false; toast('Thanks! Our team will confirm it here.'); load(); return; }
+      b.disabled = false; b.textContent = bt;
+      if (r && r.ok) { setShot(null); $(refId).value = $(amtId).value = ''; if (!qr) $('ev-bank-sent').open = false; toast('Sent! We’re checking your payment and will confirm it here.'); load(); return; }
       payErr((r && r.error) || 'Please try again.');
-    }).catch(function () { b.disabled = false; payErr('No connection. Please try again.'); });
+    }).catch(function () { b.disabled = false; b.textContent = bt; payErr('No connection. Please try again.'); });
   }); }
   sent($('ev-qr-form'), 'ev-qr-amt', 'ev-qr-ref', true); sent($('ev-bank-form'), 'ev-bank-amt', 'ev-bank-ref', false);
   $('ev-msg-form').addEventListener('submit', function (e) {

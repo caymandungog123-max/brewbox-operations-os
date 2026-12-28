@@ -825,7 +825,7 @@
   }
   // shared with assets/rider-kpi.js (Rider performance)
   window.TBBAdmin = { sb: sb, api: api, esc: esc, toast: toast, can: can, isOwner: isOwner, me: function () { return acct; }, riders: function () { return riders; }, reloadRiders: function () { return loadRiders(true) || Promise.resolve(); } };
-  window.TBBAdmin.ring = function () { ringMessage(); }; window.TBBAdmin.note = function (t, b, g) { sysNote(t, b, g); }; // used by assets/catering-admin.js
+  window.TBBAdmin.ring = function () { ringMessage(); }; window.TBBAdmin.note = function (t, b, g) { sysNote(t, b, g); }; window.TBBAdmin.alarm = function (t) { catAlarm(t); }; // used by assets/catering-admin.js
   function drawPayment(d) {
     if (d.error) return toast(d.error, true);
     var prod = d.env === 'production';
@@ -1680,9 +1680,14 @@
     ringOrder(); clearInterval(alarmTimer);
     if (timing.repeat) alarmTimer = setInterval(ringOrder, 4000);
   }
+  function catAlarm(text) { // catering rings like a new order, until someone taps it
+    $('alarm-txt').textContent = alarmRefs.length ? $('alarm-txt').textContent.split('  ·  ')[0] + '  ·  ' + text : text; $('alarm').hidden = false; document.title = '🔔 CATERING — Back office';
+    ringOrder(); clearInterval(alarmTimer); if (timing.repeat) alarmTimer = setInterval(ringOrder, 4000);
+  }
   function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; alarmRefs = []; $('alarm').hidden = true; document.title = 'The Brew Box — Back office'; }
   function silenceIfDone() { if (!alarmRefs.length) return; alarmRefs = alarmRefs.filter(function (r) { return orders.some(function (o) { return o.ref === r && o.status === 'new'; }); }); if (!alarmRefs.length) stopAlarm(); }
   $('alarm-stop').addEventListener('click', stopAlarm);
+  (function () { var t = document.querySelector('.tabpanel'); if (t) t.parentNode.insertBefore($('alarm'), t); })(); // the alarm bar shows on every tab, not only Orders
   /* Browsers only allow sound after one tap. The login tap (or the first tap after a reload) unlocks it,
      asks for phone alerts once, and keeps the screen awake while order alerts are on. */
   var wakeLock = null;
@@ -1883,7 +1888,7 @@
         '<dl>' +
         '<dt>Time</dt><dd>' + (c.start_time ? esc(fmtTime(c.start_time)) : '—') + (c.hours ? ' · ' + esc(c.hours) + ' hrs service' : '') + '</dd>' +
         '<dt>Where</dt><dd>' + esc(c.venue) + (c.city ? ', ' + esc(c.city) : '') + '</dd>' +
-        '<dt>Guests</dt><dd><strong>' + esc(c.pax) + ' pax</strong></dd>' +
+        '<dt>' + (c.estimate && c.estimate.cups || c.cup_price ? 'Cups' : 'Guests') + '</dt><dd><strong>' + esc(c.pax) + (c.estimate && c.estimate.cups || c.cup_price ? '' : ' pax') + '</strong></dd>' +
         (c.concept ? '<dt>Concept</dt><dd>' + esc(c.concept) + '</dd>' : '') +
         (c.package ? '<dt>Package</dt><dd>' + esc(c.package) + '</dd>' : '') +
         '<dt>Drinks</dt><dd>' + ((c.drinks || []).map(function (d) { return '<span class="ctag">' + esc(d) + '</span>'; }).join('') || '—') + '</dd>' +
@@ -1923,7 +1928,7 @@
     sb.from('catering_inquiries').select('*').order('created_at', { ascending: false }).limit(500).then(function (r) { if (!r.error) { cats = r.data; catBadge(); } });
     sb.channel('catering-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'catering_inquiries' }, function (p) {
       var c = p.new || {};
-      ringOrder(); toast('🎉 New catering inquiry: ' + (c.event_type || '') + ', ' + (c.pax || '?') + ' pax on ' + fmtEventDate(c.event_date));
+      catAlarm('🎉 New catering inquiry ' + (c.ref || '') + (c.slot_state === 'waiting' ? ' · needs your OK, time already booked' : '')); toast('🎉 New catering inquiry: ' + (c.event_type || '') + ', ' + (c.pax || '?') + ' pax on ' + fmtEventDate(c.event_date));
       sysNote('🎉 Catering inquiry ' + (c.ref || ''), (c.name || '') + ' · ' + (c.event_type || '') + ' · ' + (c.pax || '?') + ' pax · ' + fmtEventDate(c.event_date), 'cat-' + (c.ref || ''));
       cats = [c].concat(cats.filter(function (x) { return x.id !== c.id; })); catBadge(); if (!$('t-catering').hidden) catDraw();
     }).subscribe();
@@ -1945,10 +1950,14 @@
     $('cp-p2-img').src = c.photo2_path ? MEDIA + c.photo2_path : 'assets/img/photo/catering-espresso.jpg';
   }
   function cpDrinks(sel) {
-    sb.from('products').select('id,name,category').order('sort').then(function (r) {
+    sb.from('products').select('id,name,category,media').order('sort').then(function (r) {
       var FOOD = ['Food', 'Pasta', 'Desserts', 'Pastries'];
-      $('cp-drinks').innerHTML = (r.data || []).filter(function (p) { return FOOD.indexOf(p.category) < 0; }).map(function (p) {
-        return '<label style="display:flex;gap:6px;align-items:center;border:1px solid #CDBF9F;border-radius:999px;padding:6px 12px;font-size:14px;cursor:pointer;min-height:40px"><input type="checkbox" data-drink="' + esc(p.id) + '"' + (sel.indexOf(p.id) > -1 ? ' checked' : '') + '>' + esc(p.name) + '</label>';
+      var list = (r.data || []).filter(function (p) { return FOOD.indexOf(p.category) < 0; }), cats = [];
+      list.forEach(function (p) { if (cats.indexOf(p.category) < 0) cats.push(p.category); });
+      $('cp-drinks').innerHTML = cats.map(function (c) {
+        return '<div class="dk-h">' + esc(c) + '</div><div class="dk-g">' + list.filter(function (p) { return p.category === c; }).map(function (p) {
+          return '<label class="dk"><input type="checkbox" data-drink="' + esc(p.id) + '"' + (sel.indexOf(p.id) > -1 ? ' checked' : '') + '>' + (p.media && p.media.slug ? '<img src="' + esc(T.media(p.media.slug).img) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : '<i></i>') + '<span>' + esc(p.name) + '</span></label>';
+        }).join('') + '</div>';
       }).join('');
     });
   }

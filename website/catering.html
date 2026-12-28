@@ -48,6 +48,10 @@ a{color:#3F6421}a:hover{color:#182D09}
 .err{font-size:13px;color:#A3341C;font-weight:600}
 .row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid #E6D7BC;font-size:15px}
 @media (prefers-reduced-motion: reduce){.tbb *{animation:none !important;transition:none !important}}
+.slot{display:flex;flex-direction:column;gap:6px;align-items:flex-start;background:#E4ECD5;color:#182D09;border-radius:16px;padding:12px 16px;font-size:14.5px}.slot[hidden]{display:none}
+.slot.busy{background:#F4E2C4;color:#5B3A24}
+#ct-map{height:300px;border-radius:16px;overflow:hidden;background:#EFE6D3;z-index:0;position:relative}
+.ctpin b{display:block;width:26px;height:26px;margin:2px 4px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#B5562B;box-shadow:0 4px 10px rgba(0,0,0,.35),0 0 0 3px #fff}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 16px;border-radius:999px;border:1px solid #CDBF9F;background:#FFFFFF;color:#182D09;font:600 14px Manrope,system-ui,sans-serif;cursor:pointer;transition:background .2s,border-color .2s}
 .chip[aria-pressed="true"]{background:#182D09;border-color:#182D09;color:#F5EEDF}
@@ -210,13 +214,16 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
         <fieldset class="step" style="margin:0"><legend class="step-h" style="padding:0;float:left;width:100%"><span class="step-n">2</span><h3 style="font-size: 24px">When and where</h3></legend>
           <div class="g2" style="clear:both">
             <div class="field"><label for="ct-date">Event date</label><input id="ct-date" type="date"><span class="err" id="e-event_date" hidden></span></div>
-            <div class="field"><label for="ct-time">Coffee service starts</label><input id="ct-time" type="time"></div>
+            <div class="field"><label for="ct-time">Coffee service starts</label><input id="ct-time" type="time"><span class="err" id="e-start_time" hidden></span></div>
             <div class="field"><label for="ct-hours">Service hours</label><select id="ct-hours"><option value="">Not sure yet</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select><span class="err" id="e-hours" hidden></span></div>
           </div>
+          <div id="ct-slot" class="slot" hidden aria-live="polite"></div>
           <div class="g2">
             <div class="field"><label for="ct-venue">Venue</label><input id="ct-venue" maxlength="200" placeholder="Venue name and address"><span class="err" id="e-venue" hidden></span></div>
-            <div class="field"><label for="ct-city">City / town</label><input id="ct-city" maxlength="80" placeholder="e.g. Jasaan, Cagayan de Oro"></div>
+            <div class="field"><label for="ct-city">City / town</label><input id="ct-city" maxlength="80" placeholder="e.g. Jasaan, Cagayan de Oro" list="ct-towns" autocomplete="off"><datalist id="ct-towns"></datalist></div>
           </div>
+          <div><button type="button" class="chip" id="ct-pin" aria-expanded="false" aria-controls="ct-map-w">📍 Pin the venue on the map</button> <span class="hint">(optional, for the exact distance)</span>
+            <div id="ct-map-w" hidden style="margin-top:10px"><div id="ct-map" role="application" aria-label="Map to pin your venue"></div><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px"><span class="hint" id="ct-pin-t" aria-live="polite">Move the map to your venue and tap it.</span><button type="button" class="chip" id="ct-pin-x" hidden>Remove pin</button></div></div></div>
         </fieldset>
 
         <fieldset class="step" style="margin:0"><legend class="step-h" style="padding:0;float:left;width:100%"><span class="step-n">3</span><h3 style="font-size: 24px">Guests and drinks</h3></legend>
@@ -272,7 +279,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 
 <script src="assets/site.js?v=202612171900"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/catering.js?v=202612282040"></script>
+<script src="assets/catering.js?v=202612282200"></script>
 <script src="assets/club.js?v=202612261500"></script>
 <script src="assets/passkey.js?v=202612071640"></script>
 <script src="assets/app.js?v=202612230130"></script>

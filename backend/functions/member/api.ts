@@ -371,6 +371,8 @@ async function catering(req: Request, db: any, b: Record<string, any>, token?: s
   const hours = b.hours === "" || b.hours == null ? null : Number(b.hours), pax = Math.round(Number(b.pax));
   const venue = clean(b.venue, 200), city = clean(b.city, 80) || null;
   const drinks = list(b.drinks, 40, 60), sizes = list(b.sizes, 12, 30), pkg = clean(b.package, 80) || null;
+  // the pin only counts inside the Philippines; without one, the town typed is used
+  const plat = Number(b.lat), plng = Number(b.lng), pin = b.lat != null && b.lng != null && plat > 4 && plat < 22 && plng > 115 && plng < 128;
   const customizations = clean(String(b.customizations || "").replace(/\r?\n/g, " "), 1000) || null, notes = clean(String(b.notes || "").replace(/\r?\n/g, " "), 1000) || null;
   const package_id = UUID.test(String(b.package_id || "")) ? String(b.package_id) : null;
   const addons = (Array.isArray(b.addons) ? b.addons : []).slice(0, 30).map((x: any) => ({ id: String(x?.id || ""), qty: Math.min(Math.max(Math.round(Number(x?.qty) || 1), 1), 50) })).filter((x: any) => UUID.test(x.id));
@@ -391,6 +393,11 @@ async function catering(req: Request, db: any, b: Record<string, any>, token?: s
   if (venue.length < 3) errs.venue = "Tell us where the event is.";
   if (b.agree !== true) errs.agree = "Please agree to the privacy notice so we can contact you.";
   if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
+  // a time that is already booked: the customer may still ask, but has to say so
+  if (b.wait !== true) {
+    const { data: busy } = await db.rpc("catering_slot_busy", { p_date: event_date, p_start: start_time, p_hours: hours });
+    if (busy) return json(req, { error: "That time is already booked. Pick another time, or send it as a request and wait for our confirmation.", code: "slot_taken", fields: { start_time: "This time is already booked." } }, 409);
+  }
   const { count } = await db.from("catering_inquiries").select("id", { count: "exact", head: true }).eq("phone", phone).gte("created_at", new Date(Date.now() - 3600e3).toISOString());
   if ((count || 0) >= 3) return json(req, { error: "We already have your requests — our team will call you soon. For anything urgent, call 0926 288 6064." }, 429);
   const { data: cust } = await db.from("customers").select("id").eq("phone", phone).maybeSingle();
@@ -403,10 +410,10 @@ async function catering(req: Request, db: any, b: Record<string, any>, token?: s
     if (qe) console.error("catering quote", qe);
     if (q?.ok) estimate = q;
   }
-  const row = { ref, customer_id: cust?.id || null, name, phone, email, event_type, concept, celebrants, event_date, start_time, hours, venue, city, pax, drinks, sizes,
+  const row = { ref, customer_id: cust?.id || null, name, phone, email, event_type, concept, celebrants, event_date, start_time, hours, venue, city, pax, drinks, sizes, lat: pin ? plat : null, lng: pin ? plng : null,
     package: estimate ? clean(estimate.package, 80) : pkg, customizations, notes, consent_at: new Date().toISOString(), consent_version: CATERING_TERMS,
     package_id: estimate ? package_id : null, addons: estimate ? addons : [], budget, estimate, estimate_total: estimate ? Number(estimate.total) : null };
-  const { data: saved, error } = await db.from("catering_inquiries").insert(row).select("ref, access_token").single();
+  const { data: saved, error } = await db.from("catering_inquiries").insert(row).select("ref, access_token, slot_state, bill_sent_at").single();
   if (error) { console.error("catering insert", error); return json(req, { error: "We couldn’t send your request. Please try again or call 0926 288 6064." }, 500); }
   const e = emailTeam(db, `Catering inquiry ${ref}: ${event_type}, ${pax} pax, ${event_date}`, [
     ["Reference", ref], ["From", `${name} · ${phone}${email ? " · " + email : ""}`], ["Event", `${event_type}${celebrants ? " — " + celebrants : ""}`], ["Concept", concept || "—"],
@@ -415,7 +422,7 @@ async function catering(req: Request, db: any, b: Record<string, any>, token?: s
   ], email).catch((x) => console.error(x));
   // @ts-ignore EdgeRuntime is provided by Supabase (absent in local tests)
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(e);
-  return json(req, { ok: true, ref, token: saved?.access_token, estimate_total: estimate ? Number(estimate.total) : null });
+  return json(req, { ok: true, ref, token: saved?.access_token, waiting: saved?.slot_state === "waiting", billed: !!saved?.bill_sent_at, estimate_total: estimate ? Number(estimate.total) : null });
 }
 
 // ----- the customer's event page: details, chat, bill, payments (ref + private event link token) -----
@@ -432,6 +439,8 @@ const CAT_MSG: Record<string, [string, number]> = {
   bad_amount: ["Enter an amount in pesos.", 422],
   over_balance: ["That’s more than your balance.", 422],
   bad_kind: ["Please try again.", 400],
+  slot_wait: ["Please don’t pay yet. Our team is confirming your time first and will answer you here.", 409],
+  bad_receipt: ["We couldn’t read that receipt. Use a photo or screenshot (JPG or PNG).", 422],
 };
 function catReply(req: Request, r: Record<string, any>) {
   if (r && r.error) {
@@ -458,9 +467,25 @@ async function cateringEvent(req: Request, db: any, a: string, b: Record<string,
     return catReply(req, await cat({ action: "send", body }));
   }
   if (a === "cat_bank") {
-    const r = await cat({ action: "bank_sent", amount: Math.round(Number(b.amount)), bank_ref: clean(b.bank_ref, 60) });
+    // the receipt goes to the private "receipts" folder; only the team can open it
+    let receipt_path: string | null = null;
+    if (b.receipt) {
+      const v = await cat({ action: "view" }); // the event link is checked before anything is stored
+      if (v.error) return catReply(req, v);
+      const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.receipt).slice(0, 6_000_000));
+      let img: Uint8Array | null = null;
+      try { if (m) img = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0)); } catch (_e) { img = null; }
+      const real = !!img && img.length > 500 && ((img[0] === 0xff && img[1] === 0xd8) || (img[0] === 0x89 && img[1] === 0x50) || (img[0] === 0x52 && img[8] === 0x57));
+      if (!m || !img || !real) return catReply(req, { error: "bad_receipt" });
+      const path = `catering/${ref}/${crypto.randomUUID()}.${m[1] === "jpeg" ? "jpg" : m[1]}`;
+      const up = await db.storage.from("receipts").upload(path, img, { contentType: "image/" + m[1], upsert: false });
+      if (up.error) { console.error("catering receipt", up.error.message); return json(req, { error: "Your receipt didn’t upload. Please try again." }, 502); }
+      receipt_path = path;
+    }
+    const r = await cat({ action: "bank_sent", amount: Math.round(Number(b.amount)), bank_ref: clean(b.bank_ref, 60), receipt_path });
+    if (!r.ok && receipt_path) await db.storage.from("receipts").remove([receipt_path]);
     if (r.ok) {
-      const e = emailTeam(db, `Catering ${ref}: bank transfer to confirm`, [["Event", ref], ["Amount", `₱${Math.round(Number(b.amount)).toLocaleString("en-PH")}`], ["Bank reference", clean(b.bank_ref, 60) || "—"], ["Next", "Check the bank account, then confirm it in the back office → Catering."]]).catch((x) => console.error(x));
+      const e = emailTeam(db, `Catering ${ref}: bank transfer to confirm`, [["Event", ref], ["Amount", `₱${Math.round(Number(b.amount)).toLocaleString("en-PH")}`], ["Bank reference", clean(b.bank_ref, 60) || "—"], ["Receipt", receipt_path ? "Attached. Open it in the back office." : "—"], ["Next", "Check the bank account, then confirm it in the back office → Catering."]]).catch((x) => console.error(x));
       // @ts-ignore EdgeRuntime is provided by Supabase (absent in local tests)
       if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(e);
     }

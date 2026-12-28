@@ -2,7 +2,8 @@
 // The ERP server (purchasing-server.js) is the only caller. Every call is signed with the ERP's own Ed25519 key;
 // the public half is read from the ERP's website over HTTPS, so no shared secret is stored anywhere.
 //   headers: x-erp-ts (ms), x-erp-sig = base64 signature of "<ts>.<sha256 hex of the body>"
-//   body:    {action: "sync" | "photo" | "send" | "status" | "login" | "team", ...}
+//   body:    {action: "sync" | "photo" | "send" | "status" | "login" | "team" | "catering", ...}
+// "catering" (Dec 28, 2026): cost per menu item, catering margins and rounding, so catering bills use the ERP's own prices.
 // "login" (Dec 26, 2026): the ERP has already checked who is signed in there. It asks for a one-time sign-in for that
 // person, and the ERP page hands it to the Purchasing page it shows inside the ERP, so nobody types a second login.
 //   The ERP Owner signs in as the website's Owner. Anyone else must be on the Commissary's purchasing team; their
@@ -134,6 +135,7 @@ Deno.serve(async (req) => {
   };
   try {
     if (b.action === "sync") return json(200, await rpc("purchase_erp_sync", { p: { items: b.items || [], gone: b.gone || [] } }));
+    if (b.action === "catering") return json(200, await rpc("catering_erp_sync", { p: { settings: b.settings || {}, items: b.items || [] } }));
     if (b.action === "send") return json(200, { results: await rpc("purchase_erp_send", { p: { sends: b.sends || [] } }) });
     if (b.action === "status") return json(200, { needs: await rpc("purchase_erp_status", { p_ids: (b.ids || []).slice(0, 1000) }) });
     if (b.action === "login") { const r = await login(db, b); return json(r.status, r.body); }

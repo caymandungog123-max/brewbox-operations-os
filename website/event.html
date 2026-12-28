@@ -110,6 +110,14 @@ html,body{overflow-x:hidden;max-width:100%}
 @media (max-width:860px){.ev-grid{grid-template-columns:minmax(0,1fr)}#chat{position:static !important}}
 </style>
 
+<style>
+#ev-lines{display:flex;flex-direction:column}#ev-lines:empty{display:none}
+.ln{display:flex;gap:12px;align-items:center;border-top:1px solid #EFE6D3;padding:10px 0}.ln>div{flex:1;min-width:0;display:flex;flex-direction:column}.ln>div span{font-size:13.5px;color:#6B5A45}.ln>b{white-space:nowrap;font-size:15.5px}
+.ln img,.ln .ph{width:58px;height:58px;border-radius:14px;background:#EFE6D3;object-fit:contain;padding:4px;flex:none;box-sizing:border-box}.ln .ph{display:grid;place-items:center;font-size:24px}
+.ln.tot{border-top:2px solid #182D09;font-size:18px}.ln.tot>b{font-size:20px}
+.rcpt{display:flex;gap:12px;align-items:center;border:2px dashed #A8874E;border-radius:16px;padding:14px;cursor:pointer;font-weight:700;font-size:15px;background:#FBF8F2}.rcpt.on{border-style:solid;border-color:#3F6421;background:#E4ECD5}.rcpt input{position:absolute;opacity:0;width:1px;height:1px}.rcpt:focus-within{outline:3px solid #A8874E;outline-offset:2px}.rcpt img{width:52px;height:68px;object-fit:cover;border-radius:8px}.rcpt img[hidden]{display:none}
+.next{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:10px;counter-reset:n}.next li{counter-increment:n;display:flex;gap:10px;align-items:flex-start;color:#6B5A45}.next li::before{content:counter(n);width:26px;height:26px;border-radius:50%;background:#EFE6D3;color:#182D09;display:grid;place-items:center;font-size:13px;font-weight:800;flex:none}.next li.done::before{content:"✓";background:#3F6421;color:#fff}.next li.now{color:#182D09;font-weight:700}.next li.now::before{background:#182D09;color:#F5EEDF}
+</style>
 <link rel="stylesheet" href="/assets/mfit.css?v=2">
 </head>
 <body>
@@ -170,10 +178,12 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
         <div style="display:flex;flex-direction:column;gap:18px">
           <section class="card" id="ev-bill-card" aria-labelledby="ev-bill-h">
             <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2 id="ev-bill-h" style="font-size:24px">Your bill</h2><span id="ev-status" class="pill"></span></div>
+            <div id="ev-wait" hidden style="background:#F4E2C4;color:#5B3A24;border-radius:16px;padding:14px 16px"><strong>Waiting for our team’s confirmation</strong><br>The time you picked already has a booking. We’re checking if we can take yours too. It isn’t guaranteed, so please don’t pay yet. We’ll answer you here.</div>
             <div id="ev-nobill" hidden><p style="color:#4A3B2C">Our team is preparing your bill. It shows here — and in the chat — as soon as it’s ready.</p><div id="ev-estimate"></div></div>
             <div id="ev-bill" hidden style="display:flex;flex-direction:column;gap:14px">
               <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end"><div><div class="hint" style="font-size:13px;color:#6B5A45;font-weight:700">BALANCE TO PAY</div><div class="big" id="ev-balance"></div></div><div style="text-align:right;font-size:14px;color:#4A3B2C" id="ev-paidof"></div></div>
               <div class="bar" aria-hidden="true"><i id="ev-bar" style="width:0"></i></div>
+              <div id="ev-lines"></div>
               <dl class="kv" id="ev-billkv"></dl>
               <p id="ev-billnote" hidden style="background:#FBF8F2;border-radius:14px;padding:10px 14px;font-size:14.5px"></p>
               <div id="ev-paid-all" hidden class="pill ok" style="align-self:flex-start;font-size:13px">✓ FULLY PAID — THANK YOU!</div>
@@ -192,9 +202,10 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
                 <div class="bank" style="align-items:center;text-align:center"><img src="assets/img/brewbox-qr-gcash.png" alt="The Brew Box Co. QR Ph code (GCash)" style="width:100%;max-width:260px;height:auto;border-radius:10px"><a href="assets/img/brewbox-qr-gcash.png" download="TheBrewBoxCo-QR.png" style="font-size:14px;color:#182D09;font-weight:700">Save QR to phone</a>
                 <span style="font-size:13px;color:#6B5A45">Scan with GCash, Maya or your bank app. It shows <strong>JO*N CA***N D.</strong>, our owner’s GCash account for The Brew Box Co.</span></div>
                 <form id="ev-qr-form" style="display:flex;flex-direction:column;gap:10px">
-                  <strong style="font-size:14.5px">After paying, tell us so we can confirm it:</strong>
-                  <div class="g2"><div class="field"><label for="ev-qr-amt">Amount paid (₱)</label><input id="ev-qr-amt" type="number" min="1" step="1" inputmode="numeric"></div><div class="field"><label for="ev-qr-ref">Reference number on your receipt</label><input id="ev-qr-ref" maxlength="50" autocomplete="off"></div></div>
-                  <button type="submit" class="btn" style="background:#182D09;color:#F5EEDF;align-self:flex-start">I’VE PAID</button>
+                  <strong style="font-size:14.5px">After paying, send us your receipt so we can confirm it:</strong>
+                  <label class="rcpt"><img alt="Your receipt" hidden><span>🧾 Add your receipt (screenshot or photo)</span><input type="file" accept="image/*"></label>
+                  <div class="g2"><div class="field"><label for="ev-qr-amt">Amount paid (₱)</label><input id="ev-qr-amt" type="number" min="1" step="1" inputmode="numeric"></div><div class="field"><label for="ev-qr-ref">Reference number (optional with a receipt)</label><input id="ev-qr-ref" maxlength="50" autocomplete="off"></div></div>
+                  <button type="submit" class="btn" style="background:#182D09;color:#F5EEDF;align-self:flex-start">SEND MY PAYMENT</button>
                   <p class="hint" style="font-size:13px;color:#6B5A45;margin:0">Our team checks the account and confirms it here. It isn’t counted until then.</p>
                 </form>
               </div>
@@ -203,14 +214,16 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
                 <div class="bank" id="ev-bankinfo"></div>
                 <details id="ev-bank-sent"><summary style="cursor:pointer;font-weight:700;font-size:14.5px">I’ve sent a bank transfer</summary>
                   <form id="ev-bank-form" style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
-                    <div class="g2"><div class="field"><label for="ev-bank-amt">Amount sent (₱)</label><input id="ev-bank-amt" type="number" min="1" step="1" inputmode="numeric"></div><div class="field"><label for="ev-bank-ref">Reference number from your bank or app</label><input id="ev-bank-ref" maxlength="60" autocomplete="off"></div></div>
-                    <button type="submit" class="btn" style="background:#182D09;color:#F5EEDF;align-self:flex-start">TELL THE TEAM</button>
+                    <label class="rcpt"><img alt="Your receipt" hidden><span>🧾 Add your receipt (screenshot or photo)</span><input type="file" accept="image/*"></label>
+                    <div class="g2"><div class="field"><label for="ev-bank-amt">Amount sent (₱)</label><input id="ev-bank-amt" type="number" min="1" step="1" inputmode="numeric"></div><div class="field"><label for="ev-bank-ref">Reference number (optional with a receipt)</label><input id="ev-bank-ref" maxlength="60" autocomplete="off"></div></div>
+                    <button type="submit" class="btn" style="background:#182D09;color:#F5EEDF;align-self:flex-start">SEND MY PAYMENT</button>
                     <p class="hint" style="font-size:13px;color:#6B5A45;margin:0">Our team checks the account and confirms it here. It isn’t counted until then.</p>
                   </form>
                 </details>
               </div>
               <p id="ev-pay-err" role="alert" hidden style="color:#A3341C;font-weight:700"></p>
               <div id="ev-pays"></div>
+              <div id="ev-next" hidden></div>
             </div>
           </section>
           <section class="card" aria-labelledby="ev-det-h"><h2 id="ev-det-h" style="font-size:22px">Event details</h2><dl class="kv" id="ev-details"></dl><p class="hint" style="font-size:13px;color:#6B5A45;margin:0">Need a change? Message us in the chat.</p></section>
@@ -236,7 +249,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 
 <script src="assets/site.js?v=202612171900"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/event.js?v=202612282040"></script>
+<script src="assets/event.js?v=202612282200"></script>
 <script src="assets/app.js?v=202612230130"></script>
 <script src="assets/appnav.js?v=202612151300"></script>
 </body>

@@ -109,6 +109,22 @@ a{color:#3F6421}
 .srow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:8px}
 .switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer}
 .switch input{width:20px;height:20px;accent-color:#182D09}
+.dk-h{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#6B5A45;margin:14px 0 8px}
+.dk-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.dk{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;min-height:138px;border:1.5px solid #E2D5BA;border-radius:18px;background:#fff;padding:14px 10px 12px;cursor:pointer;text-align:center;font-weight:700;font-size:14px;line-height:1.25;transition:border-color .15s,background-color .15s}
+.dk img,.dk i{width:64px;height:64px;object-fit:contain}
+.dk input,.field .dk input{appearance:none;-webkit-appearance:none;position:absolute;top:10px;right:10px;width:22px;height:22px;min-height:0;margin:0;padding:0;border:1.5px solid #CDBF9F;border-radius:50%;background:#fff;cursor:pointer}
+.dk input:checked{background:#3F6421 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat;border-color:#3F6421}
+.dk:has(input:checked){border-color:#3F6421;background:#F1F5E8}.dk:focus-within{outline:3px solid #A8874E;outline-offset:2px}
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tiers.big{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.tiers button{font:inherit;text-align:left;cursor:pointer;border:1.5px solid #E2D5BA;background:#fff;color:#182D09;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}.tiers button span{font-size:13px;font-weight:700}.tiers button strong{font-size:18px}.tiers.big button strong{font-size:26px;font-family:Fraunces,Georgia,serif}.tiers button small{font-size:12.5px;color:#6B5A45}
+.tiers button[aria-pressed="true"]{background:#182D09;border-color:#182D09;color:#F5EEDF}.tiers button[aria-pressed="true"] small{color:#C9D9A8}.tiers button:disabled{cursor:default}
+.cau-grid{overflow-x:auto;margin-top:8px}.cau-grid table{border-collapse:collapse;width:100%;font-size:14.5px}.cau-grid thead th{font-size:12px;color:#6B5A45;text-align:right;padding:6px 8px;white-space:nowrap}.cau-grid thead th:first-child{text-align:left}
+.cau-grid tbody th{text-align:left;padding:6px 8px 6px 0;font-weight:700;min-width:150px}.cau-grid tbody th img{width:36px;height:36px;object-fit:contain;vertical-align:middle;margin-right:8px}.cau-grid tr{border-top:1px solid #EFE6D3}.cau-grid td{text-align:right;padding:4px 8px}
+.cau-grid td.no{color:#B9AB8D}.cau-grid td button{font:inherit;font-weight:700;background:none;border:1px solid transparent;border-radius:10px;padding:6px 8px;cursor:pointer;color:inherit;min-height:44px}.cau-grid td button:hover{background:#F5EEDF}.cau-grid small{display:block;font-size:11.5px;color:#6B5A45;font-weight:500;white-space:nowrap}.cau-grid small.bad{color:#8A2A14;font-weight:700}
+.szc{display:inline-flex;align-items:center;border:1.5px solid #3F6421;background:#F1F5E8;border-radius:999px;padding:0 4px 0 14px;min-height:44px;font-weight:700;font-size:14px}.szc.off{border-color:#E2D5BA;background:#fff;color:#6B5A45}.szc label{display:flex;gap:8px;align-items:center;cursor:pointer}.szc input{width:18px;height:18px;accent-color:#3F6421}.szc small{font-weight:500}.szc button{font:inherit;border:0;background:none;color:#6B5A45;width:36px;height:40px;cursor:pointer}
+#cau-bands input{width:92px;min-height:42px;border:1px solid #CDBF9F;border-radius:12px;padding:6px 10px;font:inherit}
+.qr-g{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.qr-g button{font:600 13px Manrope,system-ui,sans-serif;cursor:pointer;border:1px solid #CDBF9F;background:#fff;color:#182D09;border-radius:999px;min-height:38px;padding:0 13px}.qr-g button:hover{background:#F5EEDF}
 .toggle{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-top:1px solid #EFE6D3}
 .toggle input{width:22px;height:22px;accent-color:#182D09;margin-top:2px;flex:none}
 .toggle span{display:flex;flex-direction:column}.toggle small{color:#6B5A45;font-size:13px}
@@ -611,6 +627,23 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <div style="display:flex;gap:10px;align-items:center"><button class="btn" type="submit">SAVE PAYMENT SETTINGS</button><span id="cpr-pay-out" style="font-size:14px;font-weight:600" aria-live="polite"></span></div>
         </form>
       </div>
+      <div class="card" id="cat-auto" hidden style="display:flex;flex-direction:column;gap:18px">
+        <div><h2 style="font-size:24px">Automatic price</h2><p style="font-size:13px;color:#6B5A45">The same prices as <strong>4 · Price it</strong> in your ERP. Each new bill is worked out from the flavors, sizes, cups and distance the customer picked. They see the price on their bill, never your costs or margins.</p><p id="cau-msg" style="font-size:13.5px;margin-top:8px" aria-live="polite">Loading…</p></div>
+        <div id="cau-modes" class="tiers big" role="group" aria-label="Price used for new bills"></div>
+        <form id="cau-margins" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+          <div class="field" style="flex:1 1 120px"><label for="cau-m-aggressive">Aggressive %</label><input id="cau-m-aggressive" type="number" min="0" max="89" step="0.5" inputmode="decimal"><small id="cau-e-aggressive" style="color:#6B5A45"></small></div>
+          <div class="field" style="flex:1 1 120px"><label for="cau-m-normal">Normal %</label><input id="cau-m-normal" type="number" min="0" max="89" step="0.5" inputmode="decimal"><small id="cau-e-normal" style="color:#6B5A45"></small></div>
+          <div class="field" style="flex:1 1 120px"><label for="cau-m-protective">Protective %</label><input id="cau-m-protective" type="number" min="0" max="89" step="0.5" inputmode="decimal"><small id="cau-e-protective" style="color:#6B5A45"></small></div>
+          <button type="submit" class="abtn primary" style="margin-bottom:18px">SAVE MARGINS</button></form>
+        <div><h3 style="font-size:18px">Price per cup</h3><p style="font-size:13px;color:#6B5A45">Tap a price to change which ERP recipe it uses.</p><div id="cau-grid" class="cau-grid"></div><div id="cau-cost" hidden style="margin-top:10px;background:#FBF8F2;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px"></div></div>
+        <div style="display:flex;flex-direction:column;gap:10px"><h3 style="font-size:18px">Cup sizes for catering</h3><div id="cau-sizes" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+          <form id="cau-size-form" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="field" style="flex:1 1 150px"><label for="cau-size">New size</label><input id="cau-size" maxlength="30" placeholder="e.g. Iced 22 oz"></div><div class="field" style="flex:1 1 150px"><label for="cau-like">Made like</label><select id="cau-like"></select></div><div class="field" style="flex:1 1 130px"><label for="cau-extra">Extra cost per cup (₱)</label><input id="cau-extra" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"></div><button type="submit" class="abtn">+ ADD SIZE</button></form></div>
+        <form id="cau-travel" style="display:flex;flex-direction:column;gap:12px;border-top:1px solid #EFE6D3;padding-top:14px"><div><h3 style="font-size:18px">Travel charge</h3><p style="font-size:13px;color:#6B5A45">Always free inside Jasaan. Outside, it’s added to the bill by straight-line distance from the store.</p><p id="cau-unset" hidden style="font-size:13.5px;color:#8A2A14;font-weight:700;margin-top:6px">No travel fee is set yet, so bills outside Jasaan say “to be confirmed”.</p></div>
+          <div class="grid2" style="gap:10px"><div class="field"><label for="cau-base">Starting fee (₱)</label><input id="cau-base" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div><div class="field"><label for="cau-km">Per km (₱)</label><input id="cau-km" type="number" min="0" step="1" inputmode="numeric" placeholder="not set"></div><div class="field"><label for="cau-free">Also free within (km)</label><input id="cau-free" type="number" min="0" step="0.5" inputmode="decimal"></div><div class="field"><label for="cau-slot">Hours to hold if the customer isn’t sure</label><input id="cau-slot" type="number" min="0.5" max="24" step="0.5" inputmode="decimal"></div></div>
+          <div style="display:flex;flex-direction:column;gap:8px"><strong style="font-size:14px">Or a fixed fee by distance</strong><div id="cau-bands" style="display:flex;flex-direction:column;gap:8px"></div><button type="button" class="abtn" id="cau-addband" style="align-self:flex-start">+ ADD DISTANCE</button></div>
+          <div class="field" style="max-width:420px"><label for="cau-try">Try a town</label><input id="cau-try" placeholder="e.g. Malaybalay"><div id="cau-try-out" style="font-size:14px" aria-live="polite"></div></div>
+          <button type="submit" class="btn" style="align-self:flex-start">SAVE TRAVEL CHARGE</button></form>
+      </div>
       <div class="card" id="cat-page" style="display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:24px">Catering page content</h2><label class="toggle" style="margin:0"><input type="checkbox" id="cp-accepting"><span><strong>Accepting inquiries</strong><small>Off = the form is replaced by “call us”.</small></span></label></div>
         <p style="font-size:13px;color:#6B5A45">What customers see on the Catering page. Prices and packages are set in “Catering prices” above.</p>
@@ -634,7 +667,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
               <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img id="cp-hero-img" alt="Main catering photo" style="width:200px;height:130px;object-fit:cover;border-radius:12px;background:#EFE6D3"><label class="abtn ghost" style="cursor:pointer">CHANGE MAIN PHOTO<input type="file" id="cp-hero-in" accept="image/jpeg,image/png,image/webp" hidden></label></div>
               <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img id="cp-p2-img" alt="Second catering photo" style="width:130px;height:130px;object-fit:cover;border-radius:12px;background:#EFE6D3"><label class="abtn ghost" style="cursor:pointer">CHANGE SECOND PHOTO<input type="file" id="cp-p2-in" accept="image/jpeg,image/png,image/webp" hidden></label></div>
             </div><small style="color:#6B5A45">Use your best event photos. Big photos are resized automatically.</small></div>
-          <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Drinks we offer for catering</span><small style="color:#6B5A45">Tick the drinks customers can pick. Leave all unticked to offer the whole drinks menu.</small><div id="cp-drinks" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
+          <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Drinks we offer for catering</span><small style="color:#6B5A45">Tick the drinks customers can pick. Leave all unticked to offer the whole drinks menu.</small><div id="cp-drinks"></div></div>
           <div style="display:flex;gap:10px;align-items:center"><button class="btn" type="submit">SAVE PAGE</button><span id="cp-result" style="font-size:14px;font-weight:600" aria-live="polite"></span></div>
         </form>
       </div>
@@ -1013,8 +1046,8 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/catering-admin.js?v=202612282040"></script>
-<script src="assets/admin.js?v=202612281700"></script>
+<script src="assets/catering-admin.js?v=202612282200"></script>
+<script src="assets/admin.js?v=202612282200"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
 <script src="assets/rider-pay-admin.js?v=202612221810"></script>

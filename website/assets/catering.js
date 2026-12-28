@@ -15,10 +15,9 @@
     group.appendChild(b); return b;
   }
   function picked(box) { return Array.prototype.map.call(box.querySelectorAll('.chip[aria-pressed="true"]'), function (b) { return b.textContent; }); }
-  function err(k, m) { var e = $('e-' + k); if (!e) return; e.textContent = m || ''; e.hidden = !m; var i = $('ct-' + ({ event_date: 'date', event_type: 'types', hours: 'hours' }[k] || k)); if (i) i.setAttribute('aria-invalid', m ? 'true' : 'false'); }
+  function err(k, m) { var e = $('e-' + k); if (!e) return; e.textContent = m || ''; e.hidden = !m; var i = $('ct-' + ({ event_date: 'date', event_type: 'types', hours: 'hours', start_time: 'time' }[k] || k)); if (i) i.setAttribute('aria-invalid', m ? 'true' : 'false'); }
 
   function cup() { return st && st.cup_price > 0 && st.show_prices !== false ? st.cup_price : 0; } // one price for every cup, set in the back office
-  function down(t) { return Math.round(t * (st.down_pct == null ? 50 : st.down_pct) / 100); }
   function applySettings(s) {
     st = s || {};
     if (st.headline) { $('ct-headline').textContent = st.headline; document.title = st.headline + ' — Coffee Bar Catering · The Brew Box'; }
@@ -30,8 +29,8 @@
     var tbox = $('ct-types'); tbox.innerHTML = ''; types.forEach(function (t) { chip(t, tbox, true); });
     var rules = [];
     if (cup()) {
-      $('ct-pax-l').textContent = 'How many cups?'; $('ct-pax').placeholder = 'e.g. 50'; $('ct-pax-h').textContent = peso(cup()) + ' per cup, any flavor and size. Plan at least one cup for each guest.'; $('ct-pax-h').hidden = false;
-      $('ct-planp').textContent = st.auto_bill ? 'Pick your flavors and cups and see your total right away. You get your bill as soon as you send this. No waiting for a quote.' : $('ct-planp').textContent;
+      $('ct-pax-l').textContent = 'How many cups?'; $('ct-pax').placeholder = 'e.g. 50'; $('ct-pax-h').textContent = 'Plan at least one cup for each guest.'; $('ct-pax-h').hidden = false;
+      $('ct-planp').textContent = st.auto_bill ? 'Pick your flavors, sizes and cups. Your full bill is ready as soon as you send this. No waiting for a quote.' : $('ct-planp').textContent;
     }
     if (st.min_pax) rules.push('Minimum ' + st.min_pax + (cup() ? ' cups' : ' guests'));
     if (st.lead_days) rules.push('book at least ' + st.lead_days + ' days ahead');
@@ -41,7 +40,11 @@
     if (st.min_pax) $('ct-pax').min = st.min_pax;
     var closed = st.accepting === false; $('ct-closed').hidden = !closed; $('ct-form').hidden = closed;
   }
-  function applyMenu(list) {
+  function canon(l) { // "Medium" and "Iced 16 oz" are the same cup
+    var s = String(l || '').trim().toLowerCase(), hot = /\bhot\b/.test(s), m = /(\d+(?:\.\d+)?)\s*oz/.exec(s), oz = m ? m[1] : /\bsmall\b/.test(s) ? (hot ? '8' : '12') : /\b(medium|meduim|med)\b/.test(s) ? (hot ? '12' : '16') : null;
+    return oz ? (hot ? 'hot ' : 'iced ') + oz + ' oz' : s;
+  }
+  function applyMenu(list, offered) {
     var drinks = (list || []).filter(function (p) { return p.available !== false && FOOD.indexOf(p.category) < 0; });
     var box = $('ct-drinks'); box.innerHTML = '';
     if (!drinks.length) { box.innerHTML = '<span class="hint">Tell us your favorites in Customizations below.</span>'; return; }
@@ -53,6 +56,9 @@
       box.appendChild(wrap);
     });
     var sizes = []; drinks.forEach(function (p) { (p.sizes || []).forEach(function (z) { if (z && z.label && sizes.indexOf(z.label) < 0) sizes.push(z.label); }); });
+    if (offered && offered.length) { // the sizes set in the back office, only those these drinks come in
+      var have = sizes.map(canon); sizes = offered.filter(function (z) { return have.indexOf(z.canon || canon(z.label)) > -1; }).map(function (z) { return z.label; });
+    }
     var sb = $('ct-sizes'); sb.innerHTML = ''; sizes.forEach(function (z) { chip(z, sb, false); });
     if (!sizes.length) sb.innerHTML = '<span class="hint">We’ll suggest sizes with your quote.</span>';
   }
@@ -105,20 +111,13 @@
     clearTimeout(quoteT);
     quoteT = setTimeout(function () {
       var box = $('ct-est'), q = quoteBody();
-      if (cup()) return drawCups(q.p_pax);
+      if (cup()) { box.hidden = true; lastQ = null; return; } // the price is on the bill
       if (!PK.length || !q.p_package) { box.hidden = true; lastQ = null; return; }
       if (q.p_pax < 1) { box.hidden = false; box.innerHTML = '<strong>Enter the number of guests to see your total.</strong>'; return; }
       fetch(T.SUPABASE_URL + '/rest/v1/rpc/catering_quote', { method: 'POST', headers: { apikey: T.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(q) })
         .then(function (r) { return r.json(); }).then(function (d) { lastQ = d && d.ok ? d : null; drawQuote(d); })
         .catch(function () { box.hidden = true; });
     }, 250);
-  }
-  function drawCups(n) {
-    var box = $('ct-est'), t = n * cup(), d = down(t); lastQ = null; box.hidden = false;
-    if (n < 1) { box.innerHTML = '<strong>Enter the number of cups to see your total.</strong>'; return; }
-    box.innerHTML = '<div style="font-size:12px;font-weight:800;letter-spacing:.14em;color:#5B3A24">YOUR ' + (st.auto_bill ? 'BILL' : 'ESTIMATE') + '</div><table><tr><td>' + n.toLocaleString('en-PH') + ' cups × ' + peso(cup()) + '</td><td>' + peso(t) + '</td></tr>' +
-      '<tr class="tot"><td>Total</td><td>' + peso(t) + '</td></tr>' + (d > 0 ? '<tr><td><strong>Down payment</strong><br><span class="hint">reserves your date</span></td><td><strong>' + peso(d) + '</strong></td></tr>' : '') +
-      (d < t ? '<tr><td>Balance' + (st.balance_days ? '<br><span class="hint">due ' + st.balance_days + ' days before the event</span>' : '') + '</td><td>' + peso(t - d) + '</td></tr>' : '') + '</table><div class="hint">' + esc(st.price_note || 'Your date is reserved once our team confirms your down payment.') + '</div>';
   }
   function drawQuote(q) {
     var box = $('ct-est');
@@ -144,14 +143,72 @@
     .then(function (r) { return r && r[0]; }).catch(function () { return {}; });
   var prP = T.rest('catering_prices?select=id,kind,name,description,unit,price,base_fee,min_pax,max_pax,extra_pax,hours,extra_hour&active=eq.true&order=sort,name').catch(function () { return []; });
   var mP = T.rest('products?select=id,name,category,sizes,available,sort&order=sort').catch(function () { return []; });
+  var zP = T.rest('catering_sizes?select=label,canon,sort&active=eq.true&order=sort,label').then(function (r) { return Array.isArray(r) ? r : []; }).catch(function () { return []; });
   sP.then(function (s) {
     applySettings(s);
     var M = T.SUPABASE_URL + '/storage/v1/object/public/site-media/';
     if (s && s.hero_path) { $('ct-hero-img').src = M + s.hero_path; $('ct-hero-wrap').hidden = false; } // no default hero photo: shows only when one is uploaded in the back office
     if (s && s.photo2_path) $('ct-p2-img').src = M + s.photo2_path;
     prP.then(applyPrices);
-    mP.then(function (list) { var pick = s && Array.isArray(s.drinks) && s.drinks.length ? s.drinks : null; applyMenu(pick ? (list || []).filter(function (p) { return pick.indexOf(p.id) > -1; }) : list); });
+    Promise.all([mP, zP]).then(function (x) { var list = x[0]; var pick = s && Array.isArray(s.drinks) && s.drinks.length ? s.drinks : null; applyMenu(pick ? (list || []).filter(function (p) { return pick.indexOf(p.id) > -1; }) : list, x[1]); });
   });
+
+  /* ---------- time slots: shows the booked hours of the day; a booked time can only be sent as a request ---------- */
+  var SLOTS = [], slotDay = '', waitOk = false;
+  function mins(t) { return +t.slice(0, 2) * 60 + +t.slice(3, 5); }
+  function clock(m) { m = ((m % 1440) + 1440) % 1440; var h = Math.floor(m / 60), x = Math.round(m % 60); return ((h % 12) || 12) + ':' + String(x).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); }
+  function clash() {
+    var t = $('ct-time').value, h = Number($('ct-hours').value) || 3; if (!SLOTS.length) return false; if (!t) return true;
+    return SLOTS.some(function (s) { return !s.from || (mins(s.from) < mins(t) + h * 60 && mins(t) < mins(s.from) + s.hours * 60); });
+  }
+  function drawSlots() {
+    var box = $('ct-slot'), c = clash(); if (!c) waitOk = false;
+    box.hidden = !SLOTS.length; if (!SLOTS.length) return;
+    var list = SLOTS.map(function (s) { return s.from ? clock(mins(s.from)) + ' to ' + clock(mins(s.from) + s.hours * 60) : 'time to be set'; }).join(', ');
+    box.className = 'slot' + (c ? ' busy' : '');
+    box.innerHTML = '<strong>' + (!c ? 'Your time is free.' : $('ct-time').value ? 'This time is already booked.' : 'We already have a booking that day.') + '</strong><span>Booked that day: ' + esc(list) + '.</span>' +
+      (c ? '<span>' + ($('ct-time').value ? 'Pick another time, or ask our team if they can still take it. It isn’t guaranteed.' : 'Choose your start time to see if it’s free.') + '</span>' +
+        ($('ct-time').value ? '<button type="button" class="chip" id="ct-wait" aria-pressed="' + waitOk + '">' + (waitOk ? '✓ ' : '') + 'I’ll wait for confirmation</button>' : '') : '');
+    var b = $('ct-wait'); if (b) b.onclick = function () { waitOk = !waitOk; err('start_time'); drawSlots(); };
+  }
+  function slots() {
+    var d = $('ct-date').value; if (d === slotDay) return drawSlots(); slotDay = d; SLOTS = []; drawSlots(); if (!d) return;
+    return fetch(T.SUPABASE_URL + '/rest/v1/rpc/catering_slots', { method: 'POST', headers: { apikey: T.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_date: d }) })
+      .then(function (r) { return r.ok ? r.json() : []; }).then(function (l) { if (slotDay === d) { SLOTS = Array.isArray(l) ? l : []; drawSlots(); } }).catch(function () {});
+  }
+  ['ct-date', 'ct-time', 'ct-hours'].forEach(function (id) { $(id).addEventListener('change', slots); });
+
+  /* ---------- venue: town list + optional pin, so travel is worked out by distance ---------- */
+  var pin = null, map = null, mk = null, TOWNS = [];
+  T.rest('catering_towns?select=name,province,lat,lng&order=province.desc,name').then(function (r) { TOWNS = Array.isArray(r) ? r : []; $('ct-towns').innerHTML = TOWNS.map(function (t) { return '<option value="' + esc(t.name + ', ' + t.province) + '">'; }).join(''); }).catch(function () {});
+  function town() { var v = $('ct-city').value.toLowerCase(); return TOWNS.filter(function (t) { return v.indexOf(t.name.toLowerCase()) > -1; })[0]; }
+  function leaflet() {
+    if (window.L) return Promise.resolve();
+    return new Promise(function (res, rej) {
+      var c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'assets/leaflet/leaflet.css?v=1.9.4'; document.head.appendChild(c);
+      var j = document.createElement('script'); j.src = 'assets/leaflet/leaflet.js?v=1.9.4'; j.onload = function () { res(); }; j.onerror = rej; document.head.appendChild(j);
+    });
+  }
+  function setPin(ll) {
+    pin = ll ? { lat: ll.lat, lng: ll.lng } : null;
+    if (mk) { map.removeLayer(mk); mk = null; }
+    if (pin) { mk = L.marker([pin.lat, pin.lng], { draggable: true, icon: L.divIcon({ className: 'ctpin', html: '<b></b>', iconSize: [34, 34], iconAnchor: [17, 34] }) }).addTo(map); mk.on('dragend', function () { var p = mk.getLatLng(); pin = { lat: p.lat, lng: p.lng }; }); }
+    $('ct-pin-t').textContent = pin ? '✓ Venue pinned. Drag the pin to fix it.' : 'Move the map to your venue and tap it.'; $('ct-pin-x').hidden = !pin;
+  }
+  $('ct-pin').addEventListener('click', function () {
+    var w = $('ct-map-w'); w.hidden = !w.hidden; this.setAttribute('aria-expanded', String(!w.hidden)); if (w.hidden) return;
+    leaflet().then(function () {
+      if (!map) {
+        map = L.map('ct-map', { tap: true });
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+        map.on('click', function (e) { setPin(e.latlng); });
+      }
+      if (!pin) { var t = town(); map.setView(t ? [t.lat, t.lng] : [8.652959, 124.755368], t ? 14 : 12); }
+      setTimeout(function () { map.invalidateSize(); }, 60);
+    }).catch(function () { $('ct-pin-t').textContent = 'The map didn’t load. The city or town is enough.'; });
+  });
+  $('ct-pin-x').addEventListener('click', function () { setPin(null); });
+  $('ct-city').addEventListener('change', function () { var t = town(); if (map && t && !pin) map.setView([t.lat, t.lng], 14); });
 
   $('ct-form').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -163,12 +220,13 @@
       pax: $('ct-pax').value, drinks: picked($('ct-drinks')), sizes: picked($('ct-sizes')),
       package: $('ct-pkg').value ? (PK.filter(function (p) { return p.id === $('ct-pkg').value; })[0] || {}).name || '' : '', package_id: $('ct-pkg').value || null,
       addons: quoteBody().p_addons, budget: $('ct-budget').value.trim(),
-      customizations: $('ct-custom').value.trim(), notes: $('ct-notes').value.trim(), agree: $('ct-agree').checked,
+      customizations: $('ct-custom').value.trim(), notes: $('ct-notes').value.trim(), agree: $('ct-agree').checked, wait: waitOk && clash(), lat: pin ? pin.lat : null, lng: pin ? pin.lng : null,
     };
     var ok = true;
     function need(k, cond, m) { err(k, cond ? '' : m); if (!cond) ok = false; }
     need('event_type', !!body.event_type, 'Choose the type of event.');
-    need('event_date', !!body.event_date && body.event_date >= $('ct-date').min, body.event_date ? 'Please pick a later date.' : 'Pick the event date.');
+    need('event_date', !!body.event_date && body.event_date >= $('ct-date').min, body.event_date ? (st && st.lead_days ? 'We need at least ' + st.lead_days + ' days to prepare. Please pick a later date.' : 'Please pick a later date.') : 'Pick the event date.');
+    need('start_time', !clash() || waitOk, body.start_time ? 'This time is already booked. Pick another, or tap “I’ll wait for confirmation”.' : 'We have a booking that day. Choose your start time.');
     need('venue', body.venue.length >= 3, 'Tell us where the event is.');
     need('pax', Number(body.pax) >= 1, cup() ? 'How many cups would you like?' : 'How many guests are you expecting?');
     if (cup()) { if (Number(body.pax) >= 1) need('pax', !st.min_pax || Number(body.pax) >= st.min_pax, 'Our catering starts at ' + st.min_pax + ' cups.'); need('drinks', !$('ct-drinks').querySelector('.chip') || body.drinks.length > 0, 'Pick at least one flavor.'); need('sizes', !$('ct-sizes').querySelector('.chip') || body.sizes.length > 0, 'Pick at least one size.'); }
@@ -185,8 +243,8 @@
       if (r && r.ok) {
         $('ct-form').hidden = true; $('ct-done-name').textContent = body.name.split(' ')[0]; $('ct-done-ref').textContent = r.ref;
         if (r.estimate_total) { $('ct-done-est').textContent = 'Your estimate: ' + peso(r.estimate_total) + ' for ' + body.pax + ' guests.'; $('ct-done-est').hidden = false; }
-        if (cup() && r.token) { var ct = Math.round(Number(body.pax)) * cup(); $('ct-done-est').textContent = body.pax + ' cups × ' + peso(cup()) + ' = ' + peso(ct) + (st.auto_bill && down(ct) > 0 ? '. Down payment ' + peso(down(ct)) + '.' : '.'); $('ct-done-est').hidden = false;
-          if (st.auto_bill) { $('ct-done-p').textContent = 'Your bill is ready. Pay the down payment to reserve your date.'; $('ct-done-link').textContent = 'VIEW MY BILL AND PAY'; $('ct-done-linknote').textContent = 'Your bill page also has a chat with our team. Bookmark it. This phone also remembers it.'; } }
+        if (r.waiting) { $('ct-done-p').textContent = 'The time you picked already has a booking, so our team will check it first. It isn’t guaranteed. Please don’t pay yet. We’ll answer you on your event page.'; $('ct-done-link').textContent = 'OPEN MY EVENT PAGE'; }
+        else if (cup() && r.token && (r.billed || st.auto_bill)) { $('ct-done-p').textContent = 'Your bill is ready. Pay the down payment to reserve your date.'; $('ct-done-link').textContent = 'VIEW MY BILL AND PAY'; $('ct-done-linknote').textContent = 'Your bill page also has a chat with our team. Bookmark it. This phone also remembers it.'; }
         if (r.token) {
           var url = 'event.html?ref=' + encodeURIComponent(r.ref) + '&t=' + encodeURIComponent(r.token);
           $('ct-done-link').href = url; $('ct-done-link').hidden = false; $('ct-done-linknote').hidden = false;
@@ -195,6 +253,7 @@
         var d = $('ct-done'); d.hidden = false; d.focus(); d.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
+      if (r && r.code === 'slot_taken') { slotDay = ''; slots(); }
       if (r && r.fields) Object.keys(r.fields).forEach(function (k) { err(k, r.fields[k]); });
       $('ct-err').textContent = (r && r.error) || 'Something went wrong. Please try again or call 0926 288 6064.'; $('ct-err').hidden = false;
     }).catch(function () { btn.disabled = false; btn.textContent = 'SEND MY EVENT DETAILS'; $('ct-err').textContent = 'We couldn’t send it right now. Please call or text 0926 288 6064.'; $('ct-err').hidden = false; });
