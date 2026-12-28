@@ -70,7 +70,7 @@
     });
   }
   function settingsLoad() {
-    return A.sb.from('catering_settings').select('down_pct,balance_days,bank,pay_online,show_prices,price_note,cup_price,auto_bill,pay_qr').eq('id', 1).single().then(function (r) {
+    return A.sb.from('catering_settings').select('down_pct,balance_days,bank,pay_online,show_prices,price_note,cup_price,cup_sets,auto_bill,pay_qr').eq('id', 1).single().then(function (r) {
       if (r.error) return; ST = r.data || {}; settingsDraw();
     });
   }
@@ -162,14 +162,37 @@
     var own = A.isOwner(), b = ST.bank || {};
     $('cpr-down').value = ST.down_pct == null ? 50 : ST.down_pct; $('cpr-days').value = ST.balance_days == null ? 3 : ST.balance_days;
     $('cpr-bank').value = b.bank || ''; $('cpr-bname').value = b.account_name || ''; $('cpr-bno').value = b.account_no || ''; $('cpr-bnote').value = b.note || '';
-    $('cpr-cup').value = ST.cup_price || ''; $('cpr-auto').checked = !!ST.auto_bill; $('cpr-qr').checked = !!ST.pay_qr; cupTry();
+    SETS = (Array.isArray(ST.cup_sets) && ST.cup_sets.length ? ST.cup_sets : [{ sizes: [], price: ST.cup_price }]).map(function (x) { return { sizes: (x.sizes || []).slice(), price: x.price == null ? null : Number(x.price) }; }); $('cpr-auto').checked = !!ST.auto_bill; $('cpr-qr').checked = !!ST.pay_qr;
     $('cpr-online').checked = !!ST.pay_online; $('cpr-show').checked = ST.show_prices !== false; $('cpr-pnote').value = ST.price_note || '';
     Array.prototype.forEach.call($('cpr-pay').querySelectorAll('input,textarea,button'), function (x) { x.disabled = !own && x.id !== 'cpr-show' && x.id !== 'cpr-pnote'; });
+    setsDraw();
     $('cpr-pay-who').textContent = own ? '' : 'Only the Owner can change the down payment, bank account and online payments.';
   }
-  function cupTry() { // live preview of what the customer will see
-    var p = num($('cpr-cup').value), n = num($('cpr-try').value) || 0, d = num($('cpr-down').value), t = p ? p * n : 0;
-    $('cpr-try-out').innerHTML = !p ? 'No cup price: customers wait for your quote, or use the packages below.' : '<strong>' + n + ' cups × ' + peso(p) + ' = ' + peso(t) + '</strong> · down payment ' + peso(Math.round(t * (d == null ? 50 : d) / 100)) + ' · balance ' + peso(t - Math.round(t * (d == null ? 50 : d) / 100));
+  /* Price per cup by size: each box has its own sizes and price. The sizes a customer picks decide which box is used. */
+  var SETS = [];
+  function sizeLabels() { var l = AP ? AP.sizes.filter(function (z) { return z.active; }).map(function (z) { return z.label; }) : []; SETS.forEach(function (x) { if (!AP) x.sizes.forEach(function (z) { if (l.indexOf(z) < 0) l.push(z); }); }); return l; }
+  function setsDraw() {
+    var box = $('cpr-sets'), own = A.isOwner(), labels = sizeLabels(); box.innerHTML = '';
+    SETS.forEach(function (x, i) {
+      var d = document.createElement('div'); d.className = 'cset';
+      d.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="font-size:16px">☕ ' + esc(x.sizes.length ? x.sizes.join(' + ') : 'Pick the sizes') + '</strong><span style="display:flex;gap:6px"><button type="button" class="abtn" data-dup>DUPLICATE</button>' + (SETS.length > 1 ? '<button type="button" class="abtn ghost" data-del aria-label="Remove this price">✕</button>' : '') + '</span></div>' +
+        '<div class="cset-z" role="group" aria-label="Sizes for this price">' + labels.map(function (l) { return '<button type="button" data-z="' + esc(l) + '" aria-pressed="' + (x.sizes.indexOf(l) > -1) + '">' + esc(l) + '</button>'; }).join('') + '</div>' +
+        '<div class="grid2" style="gap:10px"><div class="field"><label for="cset-p' + i + '">Price per cup (₱), any flavor</label><input id="cset-p' + i + '" data-p type="number" min="1" step="1" inputmode="numeric" placeholder="' + (i && SETS[0].price ? 'not set, using ' + SETS[0].price : 'e.g. 175') + '" value="' + esc(x.price == null ? '' : x.price) + '"></div><div class="field"><label for="cset-n' + i + '">Try it: number of cups</label><input id="cset-n' + i + '" data-n type="number" min="1" step="1" inputmode="numeric" value="' + esc(x.n || 50) + '"></div></div><div data-out style="font-size:14.5px" aria-live="polite"></div>';
+      function out() { // what the customer will see
+        var p = x.price || (i ? SETS[0].price : null), n = x.n || 50, dn = num($('cpr-down').value), t = p ? p * n : 0, w = Math.round(t * (dn == null ? 50 : dn) / 100);
+        d.querySelector('[data-out]').innerHTML = !p ? 'No price yet: customers wait for your quote.' : '<strong>' + n + ' cups × ' + peso(p) + ' = ' + peso(t) + '</strong> · down payment ' + peso(w) + ' · balance ' + peso(t - w) + (x.price ? '' : '<br><span style="color:#8A2A14;font-weight:700">Type this price. Until then it uses the first one.</span>');
+      }
+      x.out = out;
+      d.querySelector('[data-p]').oninput = function () { x.price = num(this.value); SETS.forEach(function (y) { y.out(); }); };
+      d.querySelector('[data-n]').oninput = function () { x.n = num(this.value) || 0; out(); };
+      Array.prototype.forEach.call(d.querySelectorAll('[data-z]'), function (b) { b.onclick = function () { var z = b.dataset.z, k = x.sizes.indexOf(z); if (k > -1) x.sizes.splice(k, 1); else x.sizes = labels.filter(function (l) { return l === z || x.sizes.indexOf(l) > -1; }); setsDraw(); }; });
+      d.querySelector('[data-dup]').onclick = function () { if (SETS.length >= 12) return; SETS.splice(i + 1, 0, { sizes: x.sizes.slice(), price: x.price, n: x.n }); setsDraw(); };
+      if (d.querySelector('[data-del]')) d.querySelector('[data-del]').onclick = function () { SETS.splice(i, 1); setsDraw(); };
+      box.appendChild(d); out();
+      if (!own) Array.prototype.forEach.call(d.querySelectorAll('input,button'), function (y) { y.disabled = true; });
+    });
+    var miss = AP ? labels.filter(function (l) { return !SETS.some(function (x) { return x.sizes.indexOf(l) > -1; }); }) : [];
+    $('cpr-sets-note').textContent = miss.length ? miss.join(', ') + (miss.length > 1 ? ' aren’t' : ' isn’t') + ' in any box, so the first price is used.' : '';
   }
   function settingsSave(e) {
     e.preventDefault(); var out = $('cpr-pay-out');
@@ -181,14 +204,17 @@
       if (bank.account_no && (!bank.bank || !bank.account_name)) { out.style.color = '#8A2A14'; out.textContent = 'Add the bank name and account name too.'; return; }
       var down = num($('cpr-down').value), days = num($('cpr-days').value);
       if (down == null || down > 100) { out.style.color = '#8A2A14'; out.textContent = 'Down payment is a percent from 0 to 100.'; return; }
-      var cup = num($('cpr-cup').value);
-      if (cup != null && (cup < 1 || cup > 100000)) { out.style.color = '#8A2A14'; out.textContent = 'Enter the price per cup in pesos, or leave it blank.'; return; }
+      var cup = SETS[0].price || null;
+      if (SETS.length > 1 && !cup) { out.style.color = '#8A2A14'; out.textContent = 'Add the price of the first box.'; return; }
+      if (SETS.length > 1 && SETS.some(function (x) { return !x.sizes.length; })) { out.style.color = '#8A2A14'; out.textContent = 'Pick the sizes for every price.'; return; }
+      if (SETS.map(function (x) { return x.sizes.join(); }).some(function (k, i, l) { return l.indexOf(k) !== i; })) { out.style.color = '#8A2A14'; out.textContent = 'Two prices have the same sizes. Change the sizes of one, or remove it.'; return; }
+      if (SETS.some(function (x) { return x.price != null && (x.price < 1 || x.price > 100000 || x.price % 1); })) { out.style.color = '#8A2A14'; out.textContent = 'Enter the price per cup in pesos, or leave it blank.'; return; }
       if ($('cpr-auto').checked && !cup) { out.style.color = '#8A2A14'; out.textContent = 'Add the price per cup first, so the bill can be made automatically.'; return; }
-      patch.cup_price = cup; patch.auto_bill = $('cpr-auto').checked; patch.pay_qr = $('cpr-qr').checked;
+      patch.cup_price = cup; patch.cup_sets = SETS.map(function (x) { return { sizes: x.sizes, price: x.price || null }; }); patch.auto_bill = $('cpr-auto').checked; patch.pay_qr = $('cpr-qr').checked;
       patch.down_pct = down; patch.balance_days = Math.min(days == null ? 3 : days, 60); patch.bank = bank; patch.pay_online = $('cpr-online').checked;
       if (patch.pay_online && !ST.pay_online && !confirm('Turn on online payments for catering? Customers can then pay their bill through HitPay (GCash, Maya, cards, QR Ph) from their event page. HitPay must be in LIVE mode under Payments.')) return;
     }
-    A.sb.from('catering_settings').update(patch).eq('id', 1).select('down_pct,balance_days,bank,pay_online,show_prices,price_note,cup_price,auto_bill,pay_qr').single().then(function (r) {
+    A.sb.from('catering_settings').update(patch).eq('id', 1).select('down_pct,balance_days,bank,pay_online,show_prices,price_note,cup_price,cup_sets,auto_bill,pay_qr').single().then(function (r) {
       if (r.error) { out.style.color = '#8A2A14'; out.textContent = 'Could not save: ' + r.error.message; return; }
       ST = r.data; settingsDraw(); out.style.color = '#3F6421'; out.textContent = 'Saved.';
     });
@@ -316,9 +342,9 @@
     function syncDown() { var t = num(g('total').value), v = g('pct').value; if (t && v !== 'x') g('down').value = Math.round(t * Number(v) / 100); }
     var tb = g('tiers');
     if (tb && canBill && ['declined', 'cancelled'].indexOf(c.status) < 0) A.sb.rpc('catering_reprice', { p_id: c.id }).then(function (r) {
-      var x = r.data; if (r.error || !x || !x.totals || !x.totals.normal) return;
+      var x = r.data; if (r.error || !x || !x.totals || !x.totals.normal || (AP && AP.mode === 'cup')) return; // ERP prices are on hold
       tb.innerHTML = '<div style="font-size:13px;font-weight:700;margin-bottom:6px">Price it: tap one to use it on the bill</div><div class="tiers">' + TIERS.map(function (k) { return '<button type="button" data-t="' + k + '" aria-pressed="' + (x.mode === k) + '" title="' + esc(ART[k][1]) + '"><span>' + ART[k][0] + '</span><strong>' + peso(x.totals[k]) + '</strong></button>'; }).join('') + '</div>' +
-        (x.travel && !x.travel.free && x.travel.fee == null ? '<div style="font-size:13px;color:#8A2A14;margin-top:6px">Travel to ' + esc(x.travel.place) + (x.travel.km != null ? ' (' + esc(x.travel.km) + ' km)' : '') + ' isn’t in these totals. Set the travel charge under “Automatic price”, or add it to the total below.</div>' : '');
+        (x.travel && !x.travel.free && x.travel.fee == null ? '<div style="font-size:13px;color:#8A2A14;margin-top:6px">Travel to ' + esc(x.travel.place) + (x.travel.km != null ? ' (' + esc(x.travel.km) + ' km)' : '') + ' isn’t in these totals. Set the travel charge under “ERP prices, sizes and travel”, or add it to the total below.</div>' : '');
       Array.prototype.forEach.call(tb.querySelectorAll('[data-t]'), function (b) { b.onclick = function () {
         if (!confirm('Use the ' + ART[b.dataset.t][0] + ' price for ' + c.name + '?\n\nTotal ' + peso(x.totals[b.dataset.t]) + '. The customer’s bill updates right away.')) return;
         A.sb.rpc('catering_reprice', { p_id: c.id, p_mode: b.dataset.t }).then(function (z) { var e = z.error ? z.error.message : z.data && z.data.error; if (e) return A.toast(e === 'below_paid' ? 'That is less than what the customer already paid.' : e === 'slot_wait' ? 'Decide on the time slot first.' : 'Could not change the price: ' + e, true); A.toast('Bill updated.'); reload(); });
@@ -354,7 +380,7 @@
   }
   /* ================= automatic price: the ERP's three margins, cup sizes, travel ================= */
   var AP = null;
-  function autoLoad() { return A.sb.rpc('catering_pricing_admin').then(function (r) { if (r.error) { $('cau-msg').textContent = 'Could not load: ' + r.error.message; return; } var k = JSON.stringify(r.data.sizes), ch = AP && JSON.stringify(AP.sizes) !== k; AP = r.data; autoDraw(); if (ch) window.dispatchEvent(new Event('tbb-cat-sizes')); }); }
+  function autoLoad() { return A.sb.rpc('catering_pricing_admin').then(function (r) { if (r.error) { $('cau-msg').textContent = 'Could not load: ' + r.error.message; return; } var k = JSON.stringify(r.data.sizes), ch = AP && JSON.stringify(AP.sizes) !== k; var first = !AP; AP = r.data; autoDraw(); if (ST && (ch || first)) setsDraw(); if (ch) window.dispatchEvent(new Event('tbb-cat-sizes')); }); }
   window.addEventListener('tbb-cat-saved', function () { if (AP) autoLoad(); });
   function autoInit() {
     var box = $('cat-auto'); if (!box) return; box.hidden = !(A.can('store') || A.isOwner()); if (box.hidden) return;
@@ -389,11 +415,12 @@
   }
   function autoDraw() {
     var own = A.isOwner(), on = AP.mode, g = AP.grid || [], miss = g.filter(function (x) { return x.normal == null; }).length;
-    $('cau-msg').innerHTML = AP.erp_at ? '<span class="pill ok">SYNCED WITH THE ERP</span> ' + esc(when(AP.erp_at)) + (miss ? ' · <strong style="color:#8A2A14">' + miss + ' without a cost</strong>, using ' + peso(AP.cup_price) + ' for now' : '') : '<span class="pill wait">WAITING FOR THE ERP</span> Until costs arrive, every cup is ' + peso(AP.cup_price) + '.';
+    $('cau-msg').innerHTML = AP.erp_at ? '<span class="pill ok">SYNCED WITH THE ERP</span> ' + esc(when(AP.erp_at)) + (miss ? ' · <strong style="color:#8A2A14">' + miss + ' without a cost</strong>' + (on === 'cup' ? '' : ', using your own price for now') : '') : '<span class="pill wait">WAITING FOR THE ERP</span> The costs haven’t arrived yet.';
+    if (on === 'cup') $('cau-msg').innerHTML = '<strong>On hold, for your review only.</strong> New bills use your prices in Payment settings.<br>' + $('cau-msg').innerHTML;
     $('cau-modes').innerHTML = TIERS.map(function (k) {
       return '<button type="button" data-m="' + k + '" aria-pressed="' + (on === k) + '"' + (own ? '' : ' disabled') + '><span>' + ART[k][0] + '</span><strong>' + esc(+Number(AP.margins[k]).toFixed(2)) + '%</strong><small>' + ART[k][1] + '</small></button>';
-    }).join('') + '<button type="button" data-m="cup" aria-pressed="' + (on === 'cup') + '"' + (own ? '' : ' disabled') + '><span>One price</span><strong>' + peso(AP.cup_price) + '</strong><small>The same price for every cup, set in Payment settings.</small></button>';
-    Array.prototype.forEach.call($('cau-modes').children, function (b) { b.onclick = function () { if (b.dataset.m === on) return; autoSave({ mode: b.dataset.m }, b.dataset.m === 'cup' ? 'New bills use one price per cup.' : 'New bills use the ' + ART[b.dataset.m][0] + ' price.'); }; });
+    }).join('') + '<button type="button" data-m="cup" aria-pressed="' + (on === 'cup') + '"' + (own ? '' : ' disabled') + '><span>My own prices</span><strong>By size</strong><small>The prices you typed in Payment settings.</small></button>';
+    Array.prototype.forEach.call($('cau-modes').children, function (b) { b.onclick = function () { if (b.dataset.m === on || (on === 'cup' && !confirm('Use the ERP’s ' + ART[b.dataset.m][0] + ' price for new bills, instead of your own prices?'))) return; autoSave({ mode: b.dataset.m }, b.dataset.m === 'cup' ? 'New bills use your own prices by size.' : 'New bills use the ' + ART[b.dataset.m][0] + ' price.'); }; });
     TIERS.forEach(function (k) { var i = $('cau-m-' + k); i.value = AP.margins[k]; i.disabled = !own; $('cau-e-' + k).textContent = AP.erp_margins && AP.erp_margins[k] != null ? 'ERP: ' + AP.erp_margins[k] + '%' : ''; });
     // price list: a row per drink, a column per size
     var sizes = AP.sizes.filter(function (z) { return z.active; }), names = []; g.forEach(function (x) { if (names.indexOf(x.product) < 0) names.push(x.product); });
@@ -402,7 +429,7 @@
       var row = g.filter(function (x) { return x.product === id; }), f = row[0];
       return '<tr><th>' + (f.media && f.media.slug ? '<img src="' + esc(window.TBB.media(f.media.slug).img) + '" alt="" loading="lazy">' : '') + '<span>' + esc(f.name) + '</span></th>' + sizes.map(function (z) {
         var x = row.filter(function (y) { return y.size === z.label; })[0]; if (!x) return '<td class="no">—</td>';
-        var t = (on === 'cup' ? peso(AP.cup_price) : x[key] == null ? peso(AP.cup_price) : peso(x[key])) + (own && x.cost != null ? '<small>cost ' + peso(x.cost) + '</small>' : x[key] == null ? '<small class="bad">no cost</small>' : '');
+        var t = (x[key] == null ? '—' : peso(x[key])) + (own && x.cost != null ? '<small>cost ' + peso(x.cost) + '</small>' : x[key] == null ? '<small class="bad">no cost</small>' : '');
         return '<td>' + (own ? '<button type="button" data-p="' + esc(x.product) + '" data-c="' + esc(x.canon) + '" data-z="' + esc(z.label) + '">' + t + '</button>' : t) + '</td>';
       }).join('') + '</tr>';
     }).join('') + '</tbody></table>';
@@ -458,7 +485,7 @@
         $('cpr-addon').onclick = function () { $('cpr-addons').insertBefore(rowEl({ kind: 'addon', unit: 'per_event', active: true }), $('cpr-addons').firstChild); };
         ['cpr-c-pkg', 'cpr-c-pax', 'cpr-c-hrs', 'cpr-c-budget'].forEach(function (id) { $(id).addEventListener('input', calc); });
         $('cpr-c-adds').addEventListener('change', calc);
-        $('cpr-pay').addEventListener('submit', settingsSave); ['cpr-cup', 'cpr-try', 'cpr-down'].forEach(function (id) { $(id).addEventListener('input', cupTry); });
+        $('cpr-pay').addEventListener('submit', settingsSave); $('cpr-down').addEventListener('input', function () { SETS.forEach(function (x) { x.out(); }); });
         pricesLoad();
       }
       settingsLoad(); autoInit();

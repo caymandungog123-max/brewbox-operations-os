@@ -130,6 +130,7 @@ a{color:#3F6421}
 .szc{display:inline-flex;align-items:center;border:1.5px solid #3F6421;background:#F1F5E8;border-radius:999px;padding:0 4px 0 14px;min-height:44px;font-weight:700;font-size:14px}.szc.off{border-color:#E2D5BA;background:#fff;color:#6B5A45}.szc label{display:flex;gap:8px;align-items:center;cursor:pointer}.szc input{width:18px;height:18px;accent-color:#3F6421}.szc small{font-weight:500}.szc button{font:inherit;border:0;background:none;color:#6B5A45;width:36px;height:40px;cursor:pointer}
 #cau-bands input{width:92px;min-height:42px;border:1px solid #CDBF9F;border-radius:12px;padding:6px 10px;font:inherit}
 .qr-g{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.qr-g button{font:600 13px Manrope,system-ui,sans-serif;cursor:pointer;border:1px solid #CDBF9F;background:#fff;color:#182D09;border-radius:999px;min-height:38px;padding:0 13px}.qr-g button:hover{background:#F5EEDF}
+.cset{background:#E4ECD5;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}.cset-z{display:flex;flex-wrap:wrap;gap:8px}.cset-z button{font:700 13.5px Manrope,system-ui,sans-serif;min-height:42px;padding:0 16px;border-radius:999px;border:1.5px solid #A9BC8B;background:#fff;color:#3F4F2A;cursor:pointer}.cset-z button[aria-pressed="true"]{background:#182D09;border-color:#182D09;color:#F5EEDF}
 .toggle{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-top:1px solid #EFE6D3}
 .toggle input{width:22px;height:22px;accent-color:#182D09;margin-top:2px;flex:none}
 .toggle span{display:flex;flex-direction:column}.toggle small{color:#6B5A45;font-size:13px}
@@ -618,9 +619,9 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <div class="field"><label for="cpr-c-hrs">Service hours</label><input id="cpr-c-hrs" type="number" min="0.5" max="24" step="0.5" placeholder="as in the package" inputmode="decimal"></div><div class="field"><label for="cpr-c-budget">Customer budget (₱, optional)</label><input id="cpr-c-budget" type="number" min="1" inputmode="numeric"></div></div>
           <div id="cpr-c-adds" style="display:flex;flex-wrap:wrap"></div><div id="cpr-c-out" aria-live="polite"></div></div>
         <form id="cpr-pay" style="display:flex;flex-direction:column;gap:10px;border-top:1px solid #EFE6D3;padding-top:12px"><h3 style="font-size:18px">Payment settings</h3><p id="cpr-pay-who" style="font-size:13px;color:#8A2A14;margin:0"></p>
-          <div style="background:#E4ECD5;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px"><strong style="font-size:16px">☕ One price per cup</strong>
-            <div class="grid2" style="gap:10px"><div class="field"><label for="cpr-cup">Price per cup (₱), any flavor and size</label><input id="cpr-cup" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 175"></div><div class="field"><label for="cpr-try">Try it: number of cups</label><input id="cpr-try" type="number" min="1" step="1" inputmode="numeric" value="50"></div></div>
-            <div id="cpr-try-out" style="font-size:14.5px" aria-live="polite"></div>
+          <div><strong style="font-size:16px">Price per cup, by size</strong><p style="font-size:13px;color:#6B5A45;margin:2px 0 0">The sizes the customer picks decide the price on their bill.</p></div>
+          <div id="cpr-sets" style="display:flex;flex-direction:column;gap:12px"></div><div id="cpr-sets-note" style="font-size:13.5px;color:#8A2A14"></div>
+          <div style="background:#E4ECD5;border-radius:16px;padding:4px 16px">
             <label class="toggle"><input type="checkbox" id="cpr-auto"><span><strong>Make the bill automatically</strong><small>The customer gets the total and down payment the moment they send the form. You can still change the bill after.</small></span></label>
             <label class="toggle"><input type="checkbox" id="cpr-qr"><span><strong>Customers can pay with our store QR</strong><small>The same QR as dine-in, take-out and delivery. They send the reference number, then you tap RECEIVED once it’s in your account.</small></span></label></div>
           <div class="grid2" style="gap:10px"><div class="field"><label for="cpr-down">Down payment (% of the total)</label><input id="cpr-down" type="number" min="0" max="100" inputmode="numeric"></div><div class="field"><label for="cpr-days">Balance due … days before the event</label><input id="cpr-days" type="number" min="0" max="60" inputmode="numeric"></div></div>
@@ -633,14 +634,14 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
         </form>
       </div>
       <div class="card" id="cat-auto" hidden style="display:flex;flex-direction:column;gap:18px">
-        <div><h2 style="font-size:24px">Automatic price</h2><p style="font-size:13px;color:#6B5A45">The same prices as <strong>4 · Price it</strong> in your ERP. Each new bill is worked out from the flavors, sizes, cups and distance the customer picked. They see the price on their bill, never your costs or margins.</p><p id="cau-msg" style="font-size:13.5px;margin-top:8px" aria-live="polite">Loading…</p></div>
+        <div><h2 style="font-size:24px">ERP prices, sizes and travel</h2><p style="font-size:13px;color:#6B5A45">The ERP part shows the same prices as <strong>4 · Price it</strong>. Customers never see your costs or margins.</p><p id="cau-msg" style="font-size:13.5px;margin-top:8px" aria-live="polite">Loading…</p></div>
         <div id="cau-modes" class="tiers big" role="group" aria-label="Price used for new bills"></div>
         <form id="cau-margins" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
           <div class="field" style="flex:1 1 120px"><label for="cau-m-aggressive">Aggressive %</label><input id="cau-m-aggressive" type="number" min="0" max="89" step="0.5" inputmode="decimal"><small id="cau-e-aggressive" style="color:#6B5A45"></small></div>
           <div class="field" style="flex:1 1 120px"><label for="cau-m-normal">Normal %</label><input id="cau-m-normal" type="number" min="0" max="89" step="0.5" inputmode="decimal"><small id="cau-e-normal" style="color:#6B5A45"></small></div>
           <div class="field" style="flex:1 1 120px"><label for="cau-m-protective">Protective %</label><input id="cau-m-protective" type="number" min="0" max="89" step="0.5" inputmode="decimal"><small id="cau-e-protective" style="color:#6B5A45"></small></div>
           <button type="submit" class="abtn primary" style="margin-bottom:18px">SAVE MARGINS</button></form>
-        <div><h3 style="font-size:18px">Price per cup</h3><p style="font-size:13px;color:#6B5A45">Tap a price to change which ERP recipe it uses.</p><div id="cau-grid" class="cau-grid"></div><div id="cau-cost" hidden style="margin-top:10px;background:#FBF8F2;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px"></div></div>
+        <div><h3 style="font-size:18px">ERP price per cup</h3><p style="font-size:13px;color:#6B5A45">Tap a price to change which ERP recipe it uses.</p><div id="cau-grid" class="cau-grid"></div><div id="cau-cost" hidden style="margin-top:10px;background:#FBF8F2;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px"></div></div>
         <div style="display:flex;flex-direction:column;gap:10px"><h3 style="font-size:18px">Cup sizes for catering</h3><div id="cau-sizes" style="display:flex;flex-wrap:wrap;gap:8px"></div>
           <form id="cau-size-form" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="field" style="flex:1 1 150px"><label for="cau-size">New size</label><input id="cau-size" maxlength="30" placeholder="e.g. Iced 22 oz"></div><div class="field" style="flex:1 1 150px"><label for="cau-like">Made like</label><select id="cau-like"></select></div><div class="field" style="flex:1 1 130px"><label for="cau-extra">Extra cost per cup (₱)</label><input id="cau-extra" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"></div><button type="submit" class="abtn">+ ADD SIZE</button></form></div>
         <form id="cau-travel" style="display:flex;flex-direction:column;gap:12px;border-top:1px solid #EFE6D3;padding-top:14px"><div><h3 style="font-size:18px">Travel charge</h3><p style="font-size:13px;color:#6B5A45">Always free inside Jasaan. Outside, it’s added to the bill by straight-line distance from the store.</p><p id="cau-unset" hidden style="font-size:13.5px;color:#8A2A14;font-weight:700;margin-top:6px">No travel fee is set yet, so bills outside Jasaan say “to be confirmed”.</p></div>
@@ -1051,7 +1052,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/catering-admin.js?v=202612282300"></script>
+<script src="assets/catering-admin.js?v=202612290000"></script>
 <script src="assets/admin.js?v=202612282300"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
