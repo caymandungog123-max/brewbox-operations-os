@@ -111,11 +111,16 @@ a{color:#3F6421}
 .switch input{width:20px;height:20px;accent-color:#182D09}
 .dk-h{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#6B5A45;margin:14px 0 8px}
 .dk-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.dk{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;min-height:138px;border:1.5px solid #E2D5BA;border-radius:18px;background:#fff;padding:14px 10px 12px;cursor:pointer;text-align:center;font-weight:700;font-size:14px;line-height:1.25;transition:border-color .15s,background-color .15s}
+.dk{border:1.5px solid #E2D5BA;border-radius:18px;background:#fff;overflow:hidden;display:flex;flex-direction:column;transition:border-color .15s,background-color .15s}
+.dk label{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;min-height:132px;padding:14px 10px 12px;cursor:pointer;text-align:center;font-weight:700;font-size:14px;line-height:1.25;flex:1}
 .dk img,.dk i{width:64px;height:64px;object-fit:contain}
 .dk input,.field .dk input{appearance:none;-webkit-appearance:none;position:absolute;top:10px;right:10px;width:22px;height:22px;min-height:0;margin:0;padding:0;border:1.5px solid #CDBF9F;border-radius:50%;background:#fff;cursor:pointer}
 .dk input:checked{background:#3F6421 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat;border-color:#3F6421}
-.dk:has(input:checked){border-color:#3F6421;background:#F1F5E8}.dk:focus-within{outline:3px solid #A8874E;outline-offset:2px}
+.dk:has(input:checked){border-color:#3F6421;background:#F1F5E8}.dk label:focus-within{outline:3px solid #A8874E;outline-offset:-3px;border-radius:16px}
+.dk-s{display:none;flex-direction:column;gap:6px;padding:10px;border-top:1px solid #D5E0C1}.dk:has(input:checked) .dk-s{display:flex}.dk-s small{color:#6B5A45;font-size:12.5px;text-align:center}
+.dk-r{display:flex;flex-wrap:wrap;gap:6px}.dk-r button{font:700 13px Manrope,system-ui,sans-serif;min-height:40px;padding:0 8px;border-radius:12px;cursor:pointer;border:1.5px solid #CDBF9F;background:#fff;color:#6B5A45;flex:1 1 52px;white-space:nowrap}
+.dk-r .dk-t{flex:1 1 100%;border:0;background:none;text-align:left;min-height:30px;padding:0 2px;color:#6B5A45}.dk-r .dk-t[aria-pressed="true"]{color:#182D09}
+.dk-r [data-size][aria-pressed="true"]{background:#182D09;border-color:#182D09;color:#F5EEDF}.dk-r button:focus-visible{outline:3px solid #A8874E;outline-offset:1px}
 .tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tiers.big{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 .tiers button{font:inherit;text-align:left;cursor:pointer;border:1.5px solid #E2D5BA;background:#fff;color:#182D09;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}.tiers button span{font-size:13px;font-weight:700}.tiers button strong{font-size:18px}.tiers.big button strong{font-size:26px;font-family:Fraunces,Georgia,serif}.tiers button small{font-size:12.5px;color:#6B5A45}
 .tiers button[aria-pressed="true"]{background:#182D09;border-color:#182D09;color:#F5EEDF}.tiers button[aria-pressed="true"] small{color:#C9D9A8}.tiers button:disabled{cursor:default}
@@ -667,7 +672,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
               <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img id="cp-hero-img" alt="Main catering photo" style="width:200px;height:130px;object-fit:cover;border-radius:12px;background:#EFE6D3"><label class="abtn ghost" style="cursor:pointer">CHANGE MAIN PHOTO<input type="file" id="cp-hero-in" accept="image/jpeg,image/png,image/webp" hidden></label></div>
               <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img id="cp-p2-img" alt="Second catering photo" style="width:130px;height:130px;object-fit:cover;border-radius:12px;background:#EFE6D3"><label class="abtn ghost" style="cursor:pointer">CHANGE SECOND PHOTO<input type="file" id="cp-p2-in" accept="image/jpeg,image/png,image/webp" hidden></label></div>
             </div><small style="color:#6B5A45">Use your best event photos. Big photos are resized automatically.</small></div>
-          <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Drinks we offer for catering</span><small style="color:#6B5A45">Tick the drinks customers can pick. Leave all unticked to offer the whole drinks menu.</small><div id="cp-drinks"></div></div>
+          <div class="field"><span class="flabel" style="font-size:13px;font-weight:700">Drinks we offer for catering</span><small style="color:#6B5A45">Tick a drink, then choose its cups. Tap ♨ Hot or ❄ Iced to switch all of them on or off. Leave all drinks unticked to offer the whole menu.</small><div id="cp-drinks"></div></div>
           <div style="display:flex;gap:10px;align-items:center"><button class="btn" type="submit">SAVE PAGE</button><span id="cp-result" style="font-size:14px;font-weight:600" aria-live="polite"></span></div>
         </form>
       </div>
@@ -1046,8 +1051,8 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/catering-admin.js?v=202612282200"></script>
-<script src="assets/admin.js?v=202612282200"></script>
+<script src="assets/catering-admin.js?v=202612282300"></script>
+<script src="assets/admin.js?v=202612282300"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
 <script src="assets/rider-pay-admin.js?v=202612221810"></script>

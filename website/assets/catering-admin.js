@@ -354,7 +354,8 @@
   }
   /* ================= automatic price: the ERP's three margins, cup sizes, travel ================= */
   var AP = null;
-  function autoLoad() { return A.sb.rpc('catering_pricing_admin').then(function (r) { if (r.error) { $('cau-msg').textContent = 'Could not load: ' + r.error.message; return; } AP = r.data; autoDraw(); }); }
+  function autoLoad() { return A.sb.rpc('catering_pricing_admin').then(function (r) { if (r.error) { $('cau-msg').textContent = 'Could not load: ' + r.error.message; return; } var k = JSON.stringify(r.data.sizes), ch = AP && JSON.stringify(AP.sizes) !== k; AP = r.data; autoDraw(); if (ch) window.dispatchEvent(new Event('tbb-cat-sizes')); }); }
+  window.addEventListener('tbb-cat-saved', function () { if (AP) autoLoad(); });
   function autoInit() {
     var box = $('cat-auto'); if (!box) return; box.hidden = !(A.can('store') || A.isOwner()); if (box.hidden) return;
     if (!box.dataset.wired) {

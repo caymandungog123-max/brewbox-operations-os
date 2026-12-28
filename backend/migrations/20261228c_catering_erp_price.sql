@@ -116,6 +116,9 @@ alter table public.catering_inquiries add column if not exists lat double precis
   add column if not exists travel_km numeric(6,1), add column if not exists travel_fee int, add column if not exists price_mode text,
   add column if not exists slot_state text not null default 'ok' check (slot_state in ('ok', 'waiting', 'approved'));
 alter table public.catering_payments add column if not exists receipt_path text;
+-- which cups each drink is offered in for catering: {"spanish-latte": ["Hot 8 oz", "Iced 16 oz"]}. A drink that isn't listed comes in all its sizes.
+alter table public.catering_settings add column if not exists drink_sizes jsonb not null default '{}'::jsonb check (jsonb_typeof(drink_sizes) = 'object');
+grant select (drink_sizes) on public.catering_settings to anon;
 
 /* ---------- sizes: "Medium", "Iced 16 oz" and "Medium Iced" are the same cup ---------- */
 create or replace function private.catering_canon(t text) returns text language plpgsql immutable set search_path = '' as $$
@@ -230,7 +233,7 @@ begin
   select bool_or(private.catering_canon(z) like 'hot%') and not bool_or(private.catering_canon(z) like 'iced%') into hot1 from unnest(p_sizes) z;
   with d as (select p.id, p.name, p.sizes, y.o from unnest(p_drinks) with ordinality y(nm, o) join public.products p on lower(p.name) = lower(y.nm)),
     s as (select z.label, z.canon, z.extra_cost, z.sort, exists (select 1 from unnest(p_sizes) y where lower(btrim(y)) = lower(z.label)) picked from public.catering_sizes z where z.active),
-    a as (select d.id, d.name, d.o, s.* from d join s on exists (select 1 from jsonb_array_elements(d.sizes) y where private.catering_canon(y->>'label') = s.canon)),
+    a as (select d.id, d.name, d.o, s.* from d join s on exists (select 1 from jsonb_array_elements(d.sizes) y where private.catering_canon(y->>'label') = s.canon) and (not st.drink_sizes ? d.id or st.drink_sizes->d.id ? s.label)),
     k as (select a.*, bool_or(picked) over (partition by a.id) anyp, row_number() over (partition by a.id order by ((a.canon like 'hot%') = coalesce(hot1, false)) desc, a.sort desc) rn from a)
     select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'label', label, 'canon', canon, 'extra', extra_cost) order by o, sort), '[]'::jsonb) into combos
       from k where picked or (not anyp and rn = 1); -- a flavor without that cup gets the closest one we make
@@ -440,7 +443,7 @@ begin
     'grid', (select coalesce(jsonb_agg(jsonb_build_object('product', p.id, 'name', p.name, 'media', p.media, 'size', z.label, 'canon', z.canon, 'erp_id', case when own then k.erp_id end,
         'manual', case when own then k.manual_cost end, 'cost', case when own then round(coalesce(k.manual_cost, i.cost) + z.extra_cost, 2) end, 'locked', coalesce(k.locked, false),
         'aggressive', private.catering_unit(p.id, z.canon, z.extra_cost, 'aggressive'), 'normal', private.catering_unit(p.id, z.canon, z.extra_cost, 'normal'), 'protective', private.catering_unit(p.id, z.canon, z.extra_cost, 'protective')) order by p.sort, z.sort), '[]')
-      from public.products p join public.catering_sizes z on z.active and exists (select 1 from jsonb_array_elements(p.sizes) y where private.catering_canon(y->>'label') = z.canon)
+      from public.products p join public.catering_sizes z on z.active and exists (select 1 from jsonb_array_elements(p.sizes) y where private.catering_canon(y->>'label') = z.canon) and (not st.drink_sizes ? p.id or st.drink_sizes->p.id ? z.label)
       left join public.catering_costs k on k.product_id = p.id and k.canon = z.canon left join public.catering_erp_items i on i.erp_id = k.erp_id
       where p.available is not false and p.category not in ('Food', 'Pasta', 'Desserts', 'Pastries') and (coalesce(cardinality(st.drinks), 0) = 0 or p.id = any(st.drinks))));
 end $$;

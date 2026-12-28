@@ -11,6 +11,7 @@
     b.addEventListener('click', function () {
       if (single) { Array.prototype.forEach.call(group.querySelectorAll('.chip'), function (x) { x.setAttribute('aria-pressed', 'false'); }); b.setAttribute('aria-pressed', 'true'); eventType = label; err('event_type'); }
       else b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+      if (group.closest && group.closest('#ct-drinks')) fitSizes();
     });
     group.appendChild(b); return b;
   }
@@ -44,6 +45,16 @@
     var s = String(l || '').trim().toLowerCase(), hot = /\bhot\b/.test(s), m = /(\d+(?:\.\d+)?)\s*oz/.exec(s), oz = m ? m[1] : /\bsmall\b/.test(s) ? (hot ? '8' : '12') : /\b(medium|meduim|med)\b/.test(s) ? (hot ? '12' : '16') : null;
     return oz ? (hot ? 'hot ' : 'iced ') + oz + ' oz' : s;
   }
+  /* only the cups the picked drinks come in; a note when they differ */
+  var CUPS = {};
+  function fitSizes() {
+    var d = picked($('ct-drinks')).filter(function (n) { return CUPS[n]; });
+    Array.prototype.forEach.call($('ct-sizes').querySelectorAll('.chip'), function (b) {
+      var ok = !d.length || d.some(function (n) { return CUPS[n].indexOf(b.textContent) > -1; }); b.hidden = !ok; if (!ok) b.setAttribute('aria-pressed', 'false');
+    });
+    var diff = d.length > 1 && d.some(function (n) { return CUPS[n].join() !== CUPS[d[0]].join(); });
+    $('ct-sizes-h').hidden = !diff; $('ct-sizes-h').textContent = diff ? d.map(function (n) { return n + ': ' + CUPS[n].join(', '); }).join(' · ') : '';
+  }
   function applyMenu(list, offered) {
     var drinks = (list || []).filter(function (p) { return p.available !== false && FOOD.indexOf(p.category) < 0; });
     var box = $('ct-drinks'); box.innerHTML = '';
@@ -59,6 +70,12 @@
     if (offered && offered.length) { // the sizes set in the back office, only those these drinks come in
       var have = sizes.map(canon); sizes = offered.filter(function (z) { return have.indexOf(z.canon || canon(z.label)) > -1; }).map(function (z) { return z.label; });
     }
+    var ds = st && st.drink_sizes || {}; CUPS = {};
+    drinks.forEach(function (p) {
+      var hv = (p.sizes || []).map(function (z) { return canon(z.label); });
+      CUPS[p.name] = offered && offered.length ? offered.filter(function (z) { return hv.indexOf(z.canon || canon(z.label)) > -1 && (!ds[p.id] || ds[p.id].indexOf(z.label) > -1); }).map(function (z) { return z.label; }) : (p.sizes || []).map(function (z) { return z.label; });
+    });
+    sizes = sizes.filter(function (l) { return drinks.some(function (p) { return CUPS[p.name].indexOf(l) > -1; }); });
     var sb = $('ct-sizes'); sb.innerHTML = ''; sizes.forEach(function (z) { chip(z, sb, false); });
     if (!sizes.length) sb.innerHTML = '<span class="hint">We’ll suggest sizes with your quote.</span>';
   }
@@ -138,7 +155,7 @@
   ['ct-pkg', 'ct-pax', 'ct-hours', 'ct-budget'].forEach(function (id) { $(id).addEventListener('input', quote); $(id).addEventListener('change', quote); });
 
   // settings first (they say which drinks are offered and which photos to show), then the menu
-  var sP = T.rest('catering_settings?id=eq.1&select=accepting,headline,tagline,intro,highlights,event_types,min_pax,lead_days,note,drinks,hero_path,photo2_path,show_prices,price_note,cup_price,auto_bill,down_pct,balance_days')
+  var sP = T.rest('catering_settings?id=eq.1&select=accepting,headline,tagline,intro,highlights,event_types,min_pax,lead_days,note,drinks,drink_sizes,hero_path,photo2_path,show_prices,price_note,cup_price,auto_bill,down_pct,balance_days')
     .catch(function () { return T.rest('catering_settings?id=eq.1&select=accepting,headline,tagline,intro,highlights,event_types,min_pax,lead_days,note,drinks,hero_path,photo2_path'); })
     .then(function (r) { return r && r[0]; }).catch(function () { return {}; });
   var prP = T.rest('catering_prices?select=id,kind,name,description,unit,price,base_fee,min_pax,max_pax,extra_pax,hours,extra_hour&active=eq.true&order=sort,name').catch(function () { return []; });

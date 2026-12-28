@@ -1941,7 +1941,7 @@
       $('cp-accepting').checked = c.accepting !== false; $('cp-headline').value = c.headline || ''; $('cp-tagline').value = c.tagline || ''; $('cp-intro').value = c.intro || '';
       $('cp-highlights').value = (c.highlights || []).join('\n'); $('cp-types').value = (c.event_types || []).join('\n');
       $('cp-minpax').value = c.min_pax || ''; $('cp-lead').value = c.lead_days == null ? '' : c.lead_days; $('cp-note').value = c.note || '';
-      cpPhotos(c); cpDrinks(c.drinks || []);
+      cpPhotos(c); cpDrinks(c.drinks || [], c.drink_sizes || {});
     });
   }
   var MEDIA = window.TBB.SUPABASE_URL + '/storage/v1/object/public/site-media/';
@@ -1949,18 +1949,57 @@
     $('cp-hero-img').src = c.hero_path ? MEDIA + c.hero_path : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
     $('cp-p2-img').src = c.photo2_path ? MEDIA + c.photo2_path : 'assets/img/photo/catering-espresso.jpg';
   }
-  function cpDrinks(sel) {
-    sb.from('products').select('id,name,category,media').order('sort').then(function (r) {
+  /* Each drink tile has its own Hot and Iced cups to switch on or off. The cups come from "Cup sizes for catering". */
+  function cupKey(l) {
+    var s = String(l || '').trim().toLowerCase(), hot = /\bhot\b/.test(s), m = /(\d+(?:\.\d+)?)\s*oz/.exec(s), oz = m ? m[1] : /\bsmall\b/.test(s) ? (hot ? '8' : '12') : /\b(medium|meduim|med)\b/.test(s) ? (hot ? '12' : '16') : null;
+    return oz ? (hot ? 'hot ' : 'iced ') + oz + ' oz' : s;
+  }
+  function dkSizes(p, cups, ds) {
+    var have = (p.sizes || []).map(function (z) { return cupKey(z.label); }), mine = cups.filter(function (z) { return have.indexOf(z.canon) > -1; }), on = ds[p.id];
+    if (!mine.length) return '<div class="dk-s"><small>No catering size set for this drink yet.</small></div>';
+    return '<div class="dk-s">' + [['Hot', '♨'], ['Iced', '❄']].map(function (k) {
+      var g = mine.filter(function (z) { return (z.canon.indexOf('hot') === 0) === (k[0] === 'Hot'); }); if (!g.length) return '';
+      return '<div class="dk-r"><button type="button" class="dk-t" data-temp aria-label="All ' + k[0].toLowerCase() + ' cups of ' + esc(p.name) + '">' + k[1] + ' ' + k[0] + '</button>' + g.map(function (z) {
+        return '<button type="button" data-size="' + esc(z.label) + '" aria-label="' + esc(p.name + ', ' + z.label) + '" aria-pressed="' + (!on || on.indexOf(z.label) > -1) + '">' + esc(z.label.replace(/^(hot|iced)\s+/i, '')) + '</button>';
+      }).join('') + '</div>';
+    }).join('') + '</div>';
+  }
+  function dkSync(t) { // no cup left on = the drink is off
+    Array.prototype.forEach.call(t.querySelectorAll('.dk-r'), function (r) { r.querySelector('[data-temp]').setAttribute('aria-pressed', String(!!r.querySelector('[data-size][aria-pressed="true"]'))); });
+  }
+  function dkRead() {
+    var d = [], z = {};
+    Array.prototype.forEach.call($('cp-drinks').querySelectorAll('[data-drink]:checked'), function (x) {
+      var all = x.closest('.dk').querySelectorAll('[data-size]'), on = x.closest('.dk').querySelectorAll('[data-size][aria-pressed="true"]');
+      d.push(x.dataset.drink); if (on.length && on.length < all.length) z[x.dataset.drink] = Array.prototype.map.call(on, function (b) { return b.dataset.size; });
+    });
+    return { drinks: d.length ? d : null, sizes: z };
+  }
+  function cpDrinks(sel, ds) {
+    Promise.all([sb.from('products').select('id,name,category,media,sizes').order('sort'), sb.from('catering_sizes').select('label,canon').eq('active', true).order('sort')]).then(function (x) {
+      var r = x[0], cups = x[1].data || [];
       var FOOD = ['Food', 'Pasta', 'Desserts', 'Pastries'];
       var list = (r.data || []).filter(function (p) { return FOOD.indexOf(p.category) < 0; }), cats = [];
       list.forEach(function (p) { if (cats.indexOf(p.category) < 0) cats.push(p.category); });
       $('cp-drinks').innerHTML = cats.map(function (c) {
         return '<div class="dk-h">' + esc(c) + '</div><div class="dk-g">' + list.filter(function (p) { return p.category === c; }).map(function (p) {
-          return '<label class="dk"><input type="checkbox" data-drink="' + esc(p.id) + '"' + (sel.indexOf(p.id) > -1 ? ' checked' : '') + '>' + (p.media && p.media.slug ? '<img src="' + esc(T.media(p.media.slug).img) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : '<i></i>') + '<span>' + esc(p.name) + '</span></label>';
+          return '<div class="dk"><label><input type="checkbox" data-drink="' + esc(p.id) + '"' + (sel.indexOf(p.id) > -1 ? ' checked' : '') + '>' + (p.media && p.media.slug ? '<img src="' + esc(T.media(p.media.slug).img) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : '<i></i>') + '<span>' + esc(p.name) + '</span></label>' + dkSizes(p, cups, ds) + '</div>';
         }).join('') + '</div>';
       }).join('');
+      Array.prototype.forEach.call($('cp-drinks').querySelectorAll('.dk'), function (t) {
+        var box = t.querySelector('[data-drink]'), all = t.querySelectorAll('[data-size]'); dkSync(t);
+        box.onchange = function () { if (box.checked && !t.querySelector('[data-size][aria-pressed="true"]')) Array.prototype.forEach.call(all, function (b) { b.setAttribute('aria-pressed', 'true'); }); dkSync(t); };
+        t.querySelector('.dk-s').onclick = function (e) {
+          var b = e.target.closest('button'); if (!b) return;
+          var set = b.dataset.size ? [b] : b.parentNode.querySelectorAll('[data-size]'), v = b.getAttribute('aria-pressed') !== 'true';
+          Array.prototype.forEach.call(set, function (y) { y.setAttribute('aria-pressed', String(v)); });
+          if (!t.querySelector('[data-size][aria-pressed="true"]')) box.checked = false;
+          dkSync(t);
+        };
+      });
     });
   }
+  window.addEventListener('tbb-cat-sizes', function () { if ($('cp-drinks').children.length) { var d = dkRead(); cpDrinks(d.drinks || [], d.sizes); } }); // a size was added or switched off: keep what is ticked now
   // shrink to max 1600px JPEG, upload to the public site-media bucket, save the path on the catering settings
   function shrink(file, max) {
     return new Promise(function (res, rej) {
@@ -2102,10 +2141,10 @@
     if (!$('cp-headline').value.trim()) { out.style.color = '#8A2A14'; out.textContent = 'Add a headline.'; return; }
     if (!types.length) { out.style.color = '#8A2A14'; out.textContent = 'Add at least one event type.'; return; }
     var patch = { accepting: $('cp-accepting').checked, headline: $('cp-headline').value.trim().slice(0, 80), tagline: $('cp-tagline').value.trim() || null, intro: $('cp-intro').value.trim() || null,
-      highlights: lines('cp-highlights', 12, 160), event_types: types, drinks: (function () { var d = Array.prototype.map.call($('cp-drinks').querySelectorAll('input:checked'), function (x) { return x.dataset.drink; }); return d.length ? d : null; })(), min_pax: mp === '' ? null : Number(mp), lead_days: ld === '' ? null : Number(ld), note: $('cp-note').value.trim() || null, updated_at: new Date().toISOString(), updated_by: me.id };
+      highlights: lines('cp-highlights', 12, 160), event_types: types, drinks: dkRead().drinks, drink_sizes: dkRead().sizes, min_pax: mp === '' ? null : Number(mp), lead_days: ld === '' ? null : Number(ld), note: $('cp-note').value.trim() || null, updated_at: new Date().toISOString(), updated_by: me.id };
     sb.from('catering_settings').update(patch).eq('id', 1).select().single().then(function (r) {
       if (r.error) { out.style.color = '#8A2A14'; out.textContent = 'Could not save: ' + r.error.message; return; }
-      catSet = r.data; out.style.color = '#3F6421'; out.textContent = 'Saved — the Catering page shows it now.';
+      catSet = r.data; out.style.color = '#3F6421'; out.textContent = 'Saved — the Catering page shows it now.'; window.dispatchEvent(new Event('tbb-cat-saved'));
     });
   });
 
