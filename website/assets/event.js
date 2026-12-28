@@ -7,7 +7,7 @@
   var data = null, timer = null, sending = false, lastCount = -1;
   var STAT = { new: ['Received', ''], contacted: ['We’re in touch', 'wait'], quoted: ['Bill sent', 'wait'], confirmed: ['Confirmed', 'ok'], completed: ['Done — thank you!', 'ok'], declined: ['Not booked', 'bad'], cancelled: ['Cancelled', 'bad'] };
   var PST = { pending: ['Waiting for payment', 'wait'], to_confirm: ['Checking our account', 'wait'], paid: ['Paid', 'ok'], failed: ['Didn’t go through', 'bad'], expired: ['Timed out', ''], rejected: ['Not found in our account', 'bad'] };
-  var METHOD = { hitpay: 'online', bank: 'bank transfer', cash: 'cash' };
+  var METHOD = { hitpay: 'online', bank: 'bank transfer', qr: 'QR', cash: 'cash' };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function peso(n) { return '₱' + Number(n || 0).toLocaleString('en-PH'); }
   function day(d) { return d ? new Date(d + 'T00:00:00+08:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }) : ''; }
@@ -35,7 +35,7 @@
     document.title = ev.event_type + ' · ' + day(ev.event_date) + ' · The Brew Box catering';
     var s = STAT[ev.status] || [ev.status, '']; $('ev-status').textContent = s[0].toUpperCase(); $('ev-status').className = 'pill ' + s[1];
     $('ev-details').innerHTML = '<dt>Date</dt><dd>' + esc(day(ev.event_date)) + (ev.start_time ? ', from ' + esc(time(ev.start_time)) : '') + (ev.hours ? ' · ' + esc(ev.hours) + ' hours' : '') + '</dd>' +
-      '<dt>Venue</dt><dd>' + esc(ev.venue) + (ev.city ? ', ' + esc(ev.city) : '') + '</dd><dt>Guests</dt><dd>' + esc(ev.pax) + '</dd>' +
+      '<dt>Venue</dt><dd>' + esc(ev.venue) + (ev.city ? ', ' + esc(ev.city) : '') + '</dd><dt>' + (ev.cup_price ? 'Cups' : 'Guests') + '</dt><dd>' + esc(ev.pax) + (ev.cup_price ? ' × ' + peso(ev.cup_price) : '') + '</dd>' + ((ev.drinks || []).length ? '<dt>Flavors</dt><dd>' + esc(ev.drinks.join(', ')) + '</dd>' : '') + ((ev.sizes || []).length ? '<dt>Sizes</dt><dd>' + esc(ev.sizes.join(', ')) + '</dd>' : '') +
       (ev.package ? '<dt>Package</dt><dd>' + esc(ev.package) + '</dd>' : '') + (ev.budget ? '<dt>Your budget</dt><dd>' + peso(ev.budget) + '</dd>' : '') + '<dt>Name</dt><dd>' + esc(ev.name) + '</dd>';
     // estimate (before the bill)
     $('ev-nobill').hidden = !!b; $('ev-bill').hidden = !b;
@@ -58,6 +58,12 @@
         $('ev-pay-down').hidden = !(b.down_left > 0 && b.down_left < bal); $('ev-pay-down').textContent = 'PAY DOWN PAYMENT ' + peso(b.down_left);
         $('ev-pay-bal').textContent = (b.down_left > 0 && b.down_left < bal ? 'PAY THE FULL ' : 'PAY ') + peso(bal);
         $('ev-part-amt').max = bal; $('ev-part-amt').min = Math.min(100, bal); $('ev-pay-part').hidden = bal <= 100;
+      }
+      $('ev-qrbox').hidden = !d.pay_qr || bal <= 0;
+      if (d.pay_qr && bal > 0) {
+        var due1 = b.down_left > 0 ? b.down_left : bal;
+        $('ev-qr-amt-t').textContent = (b.down_left > 0 && b.down_left < bal ? 'Down payment: ' : 'To pay: ') + peso(due1); $('ev-qr-full').hidden = !(b.down_left > 0 && b.down_left < bal); $('ev-qr-full').textContent = 'or pay the full ' + peso(bal);
+        if (!$('ev-qr-amt').value) $('ev-qr-amt').value = due1;
       }
       var bk = b.bank;
       $('ev-bankbox').hidden = !(bk && bk.account_no) || bal <= 0;
@@ -110,18 +116,20 @@
     if (a > bal) return payErr('That’s more than your ' + peso(bal) + ' balance.');
     pay(a === bal ? 'balance' : 'partial', a);
   });
-  $('ev-bank-form').addEventListener('submit', function (e) {
+  function sent(form, amtId, refId, qr) { form.addEventListener('submit', function (e) {
     e.preventDefault(); payErr('');
-    var a = Math.round(Number($('ev-bank-amt').value)), rf = $('ev-bank-ref').value.trim();
+    var a = Math.round(Number($(amtId).value)), rf = $(refId).value.trim();
     if (!(a >= 1)) return payErr('Enter the amount you sent.');
     if (rf.length < 4) return payErr('Add the reference number from your bank or app so we can find it.');
     var b = this.querySelector('button'); b.disabled = true;
-    call('cat_bank', { amount: a, bank_ref: rf }).then(function (r) {
+    call('cat_bank', { amount: a, bank_ref: (qr ? 'QR ' : '') + rf }) // "QR " in front tells the server it came through our QR, not the bank account
+    .then(function (r) {
       b.disabled = false;
-      if (r && r.ok) { $('ev-bank-ref').value = ''; $('ev-bank-sent').open = false; toast('Thanks! Our team will confirm it here.'); load(); return; }
+      if (r && r.ok) { $(refId).value = $(amtId).value = ''; if (!qr) $('ev-bank-sent').open = false; toast('Thanks! Our team will confirm it here.'); load(); return; }
       payErr((r && r.error) || 'Please try again.');
     }).catch(function () { b.disabled = false; payErr('No connection. Please try again.'); });
-  });
+  }); }
+  sent($('ev-qr-form'), 'ev-qr-amt', 'ev-qr-ref', true); sent($('ev-bank-form'), 'ev-bank-amt', 'ev-bank-ref', false);
   $('ev-msg-form').addEventListener('submit', function (e) {
     e.preventDefault(); if (sending) return;
     var inp = $('ev-msg'), body = inp.value.trim(), er = $('ev-msg-err'); er.hidden = true; if (!body) return;

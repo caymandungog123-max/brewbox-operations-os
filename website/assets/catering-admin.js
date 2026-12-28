@@ -8,7 +8,7 @@
   var A = null, ST = {}, PRICES = [], MSGS = {}, PAYS = {}, OPEN = {}, watching = false;
   var STEXT = { pending: 'Waiting for payment', to_confirm: 'Transfer to confirm', paid: 'Paid', failed: 'Failed', expired: 'Timed out', cancelled: 'Replaced', rejected: 'Not received' };
   var STONE = { pending: 'wait', to_confirm: 'wait', paid: 'ok', failed: 'bad', expired: '', cancelled: '', rejected: 'bad' };
-  var METHOD = { hitpay: 'Online (HitPay)', bank: 'Bank transfer', cash: 'Cash' };
+  var METHOD = { hitpay: 'Online (HitPay)', bank: 'Bank transfer', qr: 'Store QR', cash: 'Cash' };
   var KIND = { down: 'Down payment', partial: 'Part payment', balance: 'Balance' };
   var UNIT = { per_pax: 'per guest', flat: 'flat price', per_event: 'per event', per_hour: 'per hour' };
   function $(id) { return document.getElementById(id); }
@@ -30,7 +30,7 @@
     });
   }
   function settingsLoad() {
-    return A.sb.from('catering_settings').select('down_pct,balance_days,bank,pay_online,show_prices,price_note').eq('id', 1).single().then(function (r) {
+    return A.sb.from('catering_settings').select('down_pct,balance_days,bank,pay_online,show_prices,price_note,cup_price,auto_bill,pay_qr').eq('id', 1).single().then(function (r) {
       if (r.error) return; ST = r.data || {}; settingsDraw();
     });
   }
@@ -122,9 +122,14 @@
     var own = A.isOwner(), b = ST.bank || {};
     $('cpr-down').value = ST.down_pct == null ? 50 : ST.down_pct; $('cpr-days').value = ST.balance_days == null ? 3 : ST.balance_days;
     $('cpr-bank').value = b.bank || ''; $('cpr-bname').value = b.account_name || ''; $('cpr-bno').value = b.account_no || ''; $('cpr-bnote').value = b.note || '';
+    $('cpr-cup').value = ST.cup_price || ''; $('cpr-auto').checked = !!ST.auto_bill; $('cpr-qr').checked = !!ST.pay_qr; cupTry();
     $('cpr-online').checked = !!ST.pay_online; $('cpr-show').checked = ST.show_prices !== false; $('cpr-pnote').value = ST.price_note || '';
     Array.prototype.forEach.call($('cpr-pay').querySelectorAll('input,textarea,button'), function (x) { x.disabled = !own && x.id !== 'cpr-show' && x.id !== 'cpr-pnote'; });
     $('cpr-pay-who').textContent = own ? '' : 'Only the Owner can change the down payment, bank account and online payments.';
+  }
+  function cupTry() { // live preview of what the customer will see
+    var p = num($('cpr-cup').value), n = num($('cpr-try').value) || 0, d = num($('cpr-down').value), t = p ? p * n : 0;
+    $('cpr-try-out').innerHTML = !p ? 'No cup price: customers wait for your quote, or use the packages below.' : '<strong>' + n + ' cups × ' + peso(p) + ' = ' + peso(t) + '</strong> · down payment ' + peso(Math.round(t * (d == null ? 50 : d) / 100)) + ' · balance ' + peso(t - Math.round(t * (d == null ? 50 : d) / 100));
   }
   function settingsSave(e) {
     e.preventDefault(); var out = $('cpr-pay-out');
@@ -136,10 +141,14 @@
       if (bank.account_no && (!bank.bank || !bank.account_name)) { out.style.color = '#8A2A14'; out.textContent = 'Add the bank name and account name too.'; return; }
       var down = num($('cpr-down').value), days = num($('cpr-days').value);
       if (down == null || down > 100) { out.style.color = '#8A2A14'; out.textContent = 'Down payment is a percent from 0 to 100.'; return; }
+      var cup = num($('cpr-cup').value);
+      if (cup != null && (cup < 1 || cup > 100000)) { out.style.color = '#8A2A14'; out.textContent = 'Enter the price per cup in pesos, or leave it blank.'; return; }
+      if ($('cpr-auto').checked && !cup) { out.style.color = '#8A2A14'; out.textContent = 'Add the price per cup first, so the bill can be made automatically.'; return; }
+      patch.cup_price = cup; patch.auto_bill = $('cpr-auto').checked; patch.pay_qr = $('cpr-qr').checked;
       patch.down_pct = down; patch.balance_days = Math.min(days == null ? 3 : days, 60); patch.bank = bank; patch.pay_online = $('cpr-online').checked;
       if (patch.pay_online && !ST.pay_online && !confirm('Turn on online payments for catering? Customers can then pay their bill through HitPay (GCash, Maya, cards, QR Ph) from their event page. HitPay must be in LIVE mode under Payments.')) return;
     }
-    A.sb.from('catering_settings').update(patch).eq('id', 1).select('down_pct,balance_days,bank,pay_online,show_prices,price_note').single().then(function (r) {
+    A.sb.from('catering_settings').update(patch).eq('id', 1).select('down_pct,balance_days,bank,pay_online,show_prices,price_note,cup_price,auto_bill,pay_qr').single().then(function (r) {
       if (r.error) { out.style.color = '#8A2A14'; out.textContent = 'Could not save: ' + r.error.message; return; }
       ST = r.data; settingsDraw(); out.style.color = '#3F6421'; out.textContent = 'Saved.';
     });
@@ -170,7 +179,7 @@
     var q = c.estimate;
     if (!q && !c.budget) return '';
     return '<div style="background:#FBF8F2;border-radius:14px;padding:10px 12px;font-size:13.5px;display:flex;flex-direction:column;gap:4px">' +
-      (q ? '<div><strong>Website estimate ' + peso(c.estimate_total) + '</strong> · ' + esc(q.package) + ' · ' + esc(q.pax) + ' guests' + (q.hours ? ' · ' + esc(q.hours) + ' hrs' : '') + '</div>' +
+      (q ? '<div><strong>Website estimate ' + peso(c.estimate_total) + '</strong> · ' + esc(q.package) + ' · ' + esc(q.pax) + (c.cup_price ? ' cups' : ' guests') + (q.hours ? ' · ' + esc(q.hours) + ' hrs' : '') + '</div>' +
         '<div style="color:#6B5A45">' + (q.lines || []).map(function (l) { return esc(l.label) + ' ' + peso(l.amount); }).join(' · ') + '</div>' : '') +
       (c.budget ? '<div>Customer’s budget: <strong>' + peso(c.budget) + '</strong>' + (q && q.budget_pax != null ? ' — covers up to ' + esc(q.budget_pax) + ' guests on this package' : '') + '</div>' : '') + '</div>';
   }
@@ -219,7 +228,7 @@
     };
   }
   function bill(box, c) {
-    var total = c.bill_total || (c.quote_amount != null ? Math.round(c.quote_amount) : null) || c.estimate_total || '';
+    var total = c.bill_total || (c.quote_amount != null ? Math.round(c.quote_amount) : null) || c.estimate_total || (ST.cup_price && c.pax ? ST.cup_price * c.pax : '');
     var pct = ST.down_pct == null ? 50 : ST.down_pct;
     var down = c.bill_down != null ? c.bill_down : total ? Math.round(total * pct / 100) : '';
     var due = c.bill_due || (c.event_date ? addDays(c.event_date, -(ST.balance_days == null ? 3 : ST.balance_days)) : '');
@@ -235,7 +244,7 @@
       '<div class="field"><label>Balance due by</label><input data-b="due" type="date" value="' + esc(due) + '" min="' + today() + '"' + (c.event_date ? ' max="' + esc(addDays(c.event_date, 30)) + '"' : '') + '></div>' +
       '</div>' +
       '<div class="field"><label>Note on the bill (optional, the customer sees it)</label><input data-b="note" maxlength="600" value="' + esc(c.bill_note || '') + '" placeholder="e.g. Includes oat milk for 20 cups. Travel fee waived."></div>' +
-      '<div style="font-size:13px;color:#4A3B2C;background:#FBF8F2;border-radius:12px;padding:8px 12px">' + (bankOk() ? 'Bank transfer details on the bill: <strong>' + esc(ST.bank.bank) + ' · ' + esc(ST.bank.account_name) + ' · ' + esc(ST.bank.account_no) + '</strong>' : '⚠ No bank details yet — the Owner adds them under “Catering prices → Payment settings”. Customers can still pay online if it’s turned on.') +
+      '<div style="font-size:13px;color:#4A3B2C;background:#FBF8F2;border-radius:12px;padding:8px 12px">' + (bankOk() ? 'Bank transfer details on the bill: <strong>' + esc(ST.bank.bank) + ' · ' + esc(ST.bank.account_name) + ' · ' + esc(ST.bank.account_no) + '</strong>' : '⚠ No bank details yet — the Owner adds them under “Catering prices → Payment settings”. Customers can still pay with ' + (ST.pay_qr ? 'the store QR.' : 'other methods you turn on.')) +
       (ST.pay_online ? ' · Online payment (HitPay) is <strong>ON</strong>.' : ' · Online payment (HitPay) is <strong>OFF</strong>.') + '</div>' +
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="abtn primary" data-b="send"' + (canBill ? '' : ' disabled') + '>' + (c.bill_sent_at ? 'UPDATE THE BILL' : 'SEND BILL TO CUSTOMER') + '</button><span data-b="out" style="font-size:13px;font-weight:600"></span></div>' +
       (pays.length ? '<div><strong style="font-size:14px">Payments</strong>' + pays.map(function (p) {
@@ -313,7 +322,7 @@
         $('cpr-addon').onclick = function () { $('cpr-addons').insertBefore(rowEl({ kind: 'addon', unit: 'per_event', active: true }), $('cpr-addons').firstChild); };
         ['cpr-c-pkg', 'cpr-c-pax', 'cpr-c-hrs', 'cpr-c-budget'].forEach(function (id) { $(id).addEventListener('input', calc); });
         $('cpr-c-adds').addEventListener('change', calc);
-        $('cpr-pay').addEventListener('submit', settingsSave);
+        $('cpr-pay').addEventListener('submit', settingsSave); ['cpr-cup', 'cpr-try', 'cpr-down'].forEach(function (id) { $(id).addEventListener('input', cupTry); });
         pricesLoad();
       }
       settingsLoad();

@@ -17,6 +17,8 @@
   function picked(box) { return Array.prototype.map.call(box.querySelectorAll('.chip[aria-pressed="true"]'), function (b) { return b.textContent; }); }
   function err(k, m) { var e = $('e-' + k); if (!e) return; e.textContent = m || ''; e.hidden = !m; var i = $('ct-' + ({ event_date: 'date', event_type: 'types', hours: 'hours' }[k] || k)); if (i) i.setAttribute('aria-invalid', m ? 'true' : 'false'); }
 
+  function cup() { return st && st.cup_price > 0 && st.show_prices !== false ? st.cup_price : 0; } // one price for every cup, set in the back office
+  function down(t) { return Math.round(t * (st.down_pct == null ? 50 : st.down_pct) / 100); }
   function applySettings(s) {
     st = s || {};
     if (st.headline) { $('ct-headline').textContent = st.headline; document.title = st.headline + ' — Coffee Bar Catering · The Brew Box'; }
@@ -27,7 +29,11 @@
     var types = Array.isArray(st.event_types) && st.event_types.length ? st.event_types : ['Wedding', 'Birthday', 'Corporate event', 'Other'];
     var tbox = $('ct-types'); tbox.innerHTML = ''; types.forEach(function (t) { chip(t, tbox, true); });
     var rules = [];
-    if (st.min_pax) rules.push('Minimum ' + st.min_pax + ' guests');
+    if (cup()) {
+      $('ct-pax-l').textContent = 'How many cups?'; $('ct-pax').placeholder = 'e.g. 50'; $('ct-pax-h').textContent = peso(cup()) + ' per cup, any flavor and size. Plan at least one cup for each guest.'; $('ct-pax-h').hidden = false;
+      $('ct-planp').textContent = st.auto_bill ? 'Pick your flavors and cups and see your total right away. You get your bill as soon as you send this. No waiting for a quote.' : $('ct-planp').textContent;
+    }
+    if (st.min_pax) rules.push('Minimum ' + st.min_pax + (cup() ? ' cups' : ' guests'));
     if (st.lead_days) rules.push('book at least ' + st.lead_days + ' days ahead');
     if (st.note) rules.push(st.note);
     $('ct-rules').hidden = !rules.length; $('ct-rules').textContent = rules.join(' · ');
@@ -67,7 +73,7 @@
     return f.join(' · ');
   }
   function applyPrices(list) {
-    var show = !st || st.show_prices !== false;
+    var show = (!st || st.show_prices !== false) && !cup();
     PK = show ? (list || []).filter(function (p) { return p.kind === 'package'; }) : [];
     AD = show ? (list || []).filter(function (p) { return p.kind === 'addon'; }) : [];
     $('ct-pk-wrap').hidden = !PK.length; $('ct-pkg-field').hidden = !PK.length; $('ct-budget-row').hidden = !PK.length; $('ct-addons-field').hidden = !PK.length || !AD.length;
@@ -99,12 +105,20 @@
     clearTimeout(quoteT);
     quoteT = setTimeout(function () {
       var box = $('ct-est'), q = quoteBody();
+      if (cup()) return drawCups(q.p_pax);
       if (!PK.length || !q.p_package) { box.hidden = true; lastQ = null; return; }
       if (q.p_pax < 1) { box.hidden = false; box.innerHTML = '<strong>Enter the number of guests to see your total.</strong>'; return; }
       fetch(T.SUPABASE_URL + '/rest/v1/rpc/catering_quote', { method: 'POST', headers: { apikey: T.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(q) })
         .then(function (r) { return r.json(); }).then(function (d) { lastQ = d && d.ok ? d : null; drawQuote(d); })
         .catch(function () { box.hidden = true; });
     }, 250);
+  }
+  function drawCups(n) {
+    var box = $('ct-est'), t = n * cup(), d = down(t); lastQ = null; box.hidden = false;
+    if (n < 1) { box.innerHTML = '<strong>Enter the number of cups to see your total.</strong>'; return; }
+    box.innerHTML = '<div style="font-size:12px;font-weight:800;letter-spacing:.14em;color:#5B3A24">YOUR ' + (st.auto_bill ? 'BILL' : 'ESTIMATE') + '</div><table><tr><td>' + n.toLocaleString('en-PH') + ' cups × ' + peso(cup()) + '</td><td>' + peso(t) + '</td></tr>' +
+      '<tr class="tot"><td>Total</td><td>' + peso(t) + '</td></tr>' + (d > 0 ? '<tr><td><strong>Down payment</strong><br><span class="hint">reserves your date</span></td><td><strong>' + peso(d) + '</strong></td></tr>' : '') +
+      (d < t ? '<tr><td>Balance' + (st.balance_days ? '<br><span class="hint">due ' + st.balance_days + ' days before the event</span>' : '') + '</td><td>' + peso(t - d) + '</td></tr>' : '') + '</table><div class="hint">' + esc(st.price_note || 'Your date is reserved once our team confirms your down payment.') + '</div>';
   }
   function drawQuote(q) {
     var box = $('ct-est');
@@ -125,7 +139,7 @@
   ['ct-pkg', 'ct-pax', 'ct-hours', 'ct-budget'].forEach(function (id) { $(id).addEventListener('input', quote); $(id).addEventListener('change', quote); });
 
   // settings first (they say which drinks are offered and which photos to show), then the menu
-  var sP = T.rest('catering_settings?id=eq.1&select=accepting,headline,tagline,intro,highlights,event_types,min_pax,lead_days,note,drinks,hero_path,photo2_path,show_prices,price_note')
+  var sP = T.rest('catering_settings?id=eq.1&select=accepting,headline,tagline,intro,highlights,event_types,min_pax,lead_days,note,drinks,hero_path,photo2_path,show_prices,price_note,cup_price,auto_bill,down_pct,balance_days')
     .catch(function () { return T.rest('catering_settings?id=eq.1&select=accepting,headline,tagline,intro,highlights,event_types,min_pax,lead_days,note,drinks,hero_path,photo2_path'); })
     .then(function (r) { return r && r[0]; }).catch(function () { return {}; });
   var prP = T.rest('catering_prices?select=id,kind,name,description,unit,price,base_fee,min_pax,max_pax,extra_pax,hours,extra_hour&active=eq.true&order=sort,name').catch(function () { return []; });
@@ -156,7 +170,8 @@
     need('event_type', !!body.event_type, 'Choose the type of event.');
     need('event_date', !!body.event_date && body.event_date >= $('ct-date').min, body.event_date ? 'Please pick a later date.' : 'Pick the event date.');
     need('venue', body.venue.length >= 3, 'Tell us where the event is.');
-    need('pax', Number(body.pax) >= 1, 'How many guests are you expecting?');
+    need('pax', Number(body.pax) >= 1, cup() ? 'How many cups would you like?' : 'How many guests are you expecting?');
+    if (cup()) { if (Number(body.pax) >= 1) need('pax', !st.min_pax || Number(body.pax) >= st.min_pax, 'Our catering starts at ' + st.min_pax + ' cups.'); need('drinks', !$('ct-drinks').querySelector('.chip') || body.drinks.length > 0, 'Pick at least one flavor.'); need('sizes', !$('ct-sizes').querySelector('.chip') || body.sizes.length > 0, 'Pick at least one size.'); }
     need('name', body.name.length >= 2, 'Please enter your name.');
     need('phone', /^09\d{9}$/.test(ph), 'Enter a valid PH mobile number, e.g. 0917 123 4567.');
     need('email', !body.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email), 'That email doesn’t look right.');
@@ -170,6 +185,8 @@
       if (r && r.ok) {
         $('ct-form').hidden = true; $('ct-done-name').textContent = body.name.split(' ')[0]; $('ct-done-ref').textContent = r.ref;
         if (r.estimate_total) { $('ct-done-est').textContent = 'Your estimate: ' + peso(r.estimate_total) + ' for ' + body.pax + ' guests.'; $('ct-done-est').hidden = false; }
+        if (cup() && r.token) { var ct = Math.round(Number(body.pax)) * cup(); $('ct-done-est').textContent = body.pax + ' cups × ' + peso(cup()) + ' = ' + peso(ct) + (st.auto_bill && down(ct) > 0 ? '. Down payment ' + peso(down(ct)) + '.' : '.'); $('ct-done-est').hidden = false;
+          if (st.auto_bill) { $('ct-done-p').textContent = 'Your bill is ready. Pay the down payment to reserve your date.'; $('ct-done-link').textContent = 'VIEW MY BILL AND PAY'; $('ct-done-linknote').textContent = 'Your bill page also has a chat with our team. Bookmark it. This phone also remembers it.'; } }
         if (r.token) {
           var url = 'event.html?ref=' + encodeURIComponent(r.ref) + '&t=' + encodeURIComponent(r.token);
           $('ct-done-link').href = url; $('ct-done-link').hidden = false; $('ct-done-linknote').hidden = false;
