@@ -44,8 +44,29 @@
       ['Thank you', 'Maraming salamat po, ' + n + '! It was an honor to be part of your ' + ev + '. We hope to serve you again soon. ☕']
     ]);
   }
+  /* Receipt pictures: a small photo on each payment, tap it for the full size. Links are private (signed, 10 minutes) and kept for 8 minutes so a redraw doesn't ask again. */
+  var RURL = {};
+  function rthumb(p, big) {
+    var w = big ? 80 : 72;
+    return '<button type="button" class="abtn" data-rc="' + esc(p.id) + '" title="Open the receipt" aria-label="Open the receipt for ' + esc(peso(p.amount)) + '" style="padding:4px 10px 4px 4px;gap:8px;display:inline-flex;align-items:center;min-height:0;border-radius:14px">' +
+      '<img data-rp="' + esc(p.receipt_path) + '" alt="" style="width:' + w + 'px;height:' + w + 'px;object-fit:cover;object-position:top;border-radius:10px;background:#EFE6D3;display:block"><span style="font-size:11px;line-height:1.2;text-align:left">🧾 RECEIPT<br><span style="font-weight:600;opacity:.75">TAP TO VIEW</span></span></button>';
+  }
+  function signed(paths) {
+    var now = Date.now(), need = paths.filter(function (x, i) { return paths.indexOf(x) === i && !(RURL[x] && RURL[x].t > now); });
+    if (!need.length) return Promise.resolve();
+    return A.sb.storage.from('receipts').createSignedUrls(need, 600).then(function (r) {
+      (r.data || []).forEach(function (d) { if (d && d.signedUrl && d.path) RURL[d.path] = { u: d.signedUrl, t: now + 48e4 }; });
+    }, function () {});
+  }
+  function fillThumbs(box) {
+    var imgs = Array.prototype.slice.call(box.querySelectorAll('img[data-rp]')); if (!imgs.length) return;
+    signed(imgs.map(function (i) { return i.dataset.rp; })).then(function () {
+      imgs.forEach(function (i) { var x = RURL[i.dataset.rp]; i.onerror = function () { i.style.display = 'none'; }; if (x) i.src = x.u; else i.style.display = 'none'; });
+    });
+  }
   function receipt(path, title) {
-    A.sb.storage.from('receipts').createSignedUrl(path, 600).then(function (r) {
+    var x = RURL[path];
+    (x && x.t > Date.now() ? Promise.resolve({ data: { signedUrl: x.u } }) : A.sb.storage.from('receipts').createSignedUrl(path, 600)).then(function (r) {
       if (r.error) return A.toast('Could not open the receipt: ' + r.error.message, true);
       var o = document.createElement('div'); o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Receipt'); o.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(16,32,10,.86);display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px;overflow:auto';
       o.innerHTML = '<div style="color:#F5EEDF;font-weight:700">' + esc(title) + '</div><img alt="Payment receipt" src="' + esc(r.data.signedUrl) + '" style="max-width:min(560px,100%);border-radius:14px;background:#fff"><button type="button" class="abtn">CLOSE</button>';
@@ -286,7 +307,7 @@
       if (m.sender === 'system') return '<div style="align-self:center;max-width:95%;text-align:center;font-size:12.5px;color:#4A3B2C;background:#EFE6D3;border-radius:12px;padding:6px 10px">' + esc(m.body) + '<div style="font-size:11px;opacity:.65">' + esc(when(m.created_at)) + '</div></div>';
       return '<div class="m ' + (m.sender === 'customer' ? 'c' : 's') + '">' + esc(m.body) + '<div style="font-size:11px;opacity:.65;text-align:right">' + esc(when(m.created_at)) + '</div></div>';
     }).join('') : '<span style="color:#6B5A45;font-size:13px">No messages yet. Write to ' + esc(String(c.name || '').split(' ')[0]) + ' — they read and answer on their event page (copy the customer link and send it to them).</span>') + '</div>' +
-      wait.map(function (p) { return '<div style="background:#F4E2C4;border-radius:14px;padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13.5px"><span style="flex:1 1 150px"><strong>' + peso(p.amount) + '</strong> ' + esc(METHOD[p.method] || p.method) + (p.bank_ref ? ' · ref ' + esc(p.bank_ref) : '') + '</span>' + (p.receipt_path ? '<button type="button" class="abtn" data-rc="' + esc(p.id) + '">🧾 VIEW RECEIPT</button>' : '') + (canMoney ? '<button type="button" class="abtn primary" data-ok="' + esc(p.id) + '">CONFIRM</button><button type="button" class="abtn ghost" data-no="' + esc(p.id) + '">NOT RECEIVED</button>' : '<span>Someone with the Payments permission confirms it.</span>') + '</div>'; }).join('') +
+      wait.map(function (p) { return '<div style="background:#F4E2C4;border-radius:14px;padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13.5px"><span style="flex:1 1 150px"><strong>' + peso(p.amount) + '</strong> ' + esc(METHOD[p.method] || p.method) + (p.bank_ref ? ' · ref ' + esc(p.bank_ref) : '') + '</span>' + (p.receipt_path ? rthumb(p, true) : '') + (canMoney ? '<button type="button" class="abtn primary" data-ok="' + esc(p.id) + '">CONFIRM</button><button type="button" class="abtn ghost" data-no="' + esc(p.id) + '">NOT RECEIVED</button>' : '<span>Someone with the Payments permission confirms it.</span>') + '</div>'; }).join('') +
       '<details' + (OPEN['q' + c.id] ? ' open' : '') + '><summary style="cursor:pointer;font-weight:700;font-size:13.5px">⚡ Quick replies</summary><div class="qr-g">' + QR.map(function (q, i) { return '<button type="button" data-q="' + i + '" title="' + esc(q[1]) + '">' + esc(q[0]) + '</button>'; }).join('') + '</div></details>' +
       '<form style="display:flex;gap:6px;align-items:flex-end"><textarea maxlength="1000" rows="3" placeholder="Reply to ' + esc(String(c.name || '').split(' ')[0]) + '…" style="flex:1;min-height:46px;border:1px solid #CDBF9F;border-radius:16px;padding:10px 14px;font:inherit;resize:vertical"></textarea><button class="abtn primary" type="submit">SEND</button></form>';
     var msgs = box.querySelector('.msgs'); msgs.scrollTop = msgs.scrollHeight;
@@ -297,6 +318,7 @@
     ta.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); box.querySelector('form').requestSubmit(); } };
     box.querySelector('details').ontoggle = function () { OPEN['q' + c.id] = this.open; };
     Array.prototype.forEach.call(box.querySelectorAll('[data-q]'), function (b) { b.onclick = function () { ta.value = DRAFT[c.id] = QR[+b.dataset.q][1]; ta.focus(); }; });
+    fillThumbs(box);
     Array.prototype.forEach.call(box.querySelectorAll('[data-rc],[data-ok],[data-no]'), function (b) { var id = b.dataset.rc || b.dataset.ok || b.dataset.no, p = wait.filter(function (x) { return x.id === id; })[0]; b.onclick = function () { if (b.dataset.rc) receipt(p.receipt_path, peso(p.amount) + ' · ' + c.name); else settle(p, !!b.dataset.ok); }; });
     box.querySelector('form').onsubmit = function (e) {
       e.preventDefault();
@@ -329,8 +351,8 @@
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="abtn primary" data-b="send"' + (canBill ? '' : ' disabled') + '>' + (c.bill_sent_at ? 'UPDATE THE BILL' : 'SEND BILL TO CUSTOMER') + '</button><span data-b="out" style="font-size:13px;font-weight:600"></span></div>' +
       (pays.length ? '<div><strong style="font-size:14px">Payments</strong>' + pays.map(function (p) {
         return '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #EFE6D3;padding:8px 0;font-size:13.5px"><span><strong>' + peso(p.amount) + '</strong> · ' + esc(KIND[p.kind] || p.kind) + ' · ' + esc(METHOD[p.method] || p.method) + (p.paid_with ? ' (' + esc(p.paid_with) + ')' : '') + (p.bank_ref ? ' · ref ' + esc(p.bank_ref) : '') + (p.is_test ? ' <span class="pill wait">TEST — not counted</span>' : '') + '<br><span style="color:#6B5A45">' + esc(p.ref) + ' · ' + esc(when(p.paid_at || p.created_at)) + (p.note ? ' · ' + esc(p.note) : '') + '</span></span>' +
-          '<span style="display:flex;gap:6px;align-items:center"><span class="pill ' + (STONE[p.status] || '') + '">' + esc(STEXT[p.status] || p.status).toUpperCase() + '</span>' +
-          (p.receipt_path ? '<button type="button" class="abtn" data-rc="' + esc(p.id) + '">🧾 RECEIPT</button>' : '') + (p.status === 'to_confirm' && canMoney ? '<button type="button" class="abtn primary" data-ok="' + esc(p.id) + '">RECEIVED</button><button type="button" class="abtn ghost" data-no="' + esc(p.id) + '">NOT IN ACCOUNT</button>' : '') + '</span></div>';
+          '<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="pill ' + (STONE[p.status] || '') + '">' + esc(STEXT[p.status] || p.status).toUpperCase() + '</span>' +
+          (p.receipt_path ? rthumb(p) : '') + (p.status === 'to_confirm' && canMoney ? '<button type="button" class="abtn primary" data-ok="' + esc(p.id) + '">RECEIVED</button><button type="button" class="abtn ghost" data-no="' + esc(p.id) + '">NOT IN ACCOUNT</button>' : '') + '</span></div>';
       }).join('') + '</div>' : '') +
       (canMoney && c.bill_sent_at && bal > 0 ? '<details><summary style="cursor:pointer;font-weight:700;font-size:13.5px">+ Record cash or bank money received</summary><div class="grid2" style="gap:10px;margin-top:8px">' +
         '<div class="field"><label>Amount (₱)</label><input data-r="amount" type="number" min="1" max="' + bal + '" step="1" value="' + bal + '"></div>' +
@@ -350,6 +372,7 @@
         A.sb.rpc('catering_reprice', { p_id: c.id, p_mode: b.dataset.t }).then(function (z) { var e = z.error ? z.error.message : z.data && z.data.error; if (e) return A.toast(e === 'below_paid' ? 'That is less than what the customer already paid.' : e === 'slot_wait' ? 'Decide on the time slot first.' : 'Could not change the price: ' + e, true); A.toast('Bill updated.'); reload(); });
       }; });
     });
+    fillThumbs(box);
     Array.prototype.forEach.call(box.querySelectorAll('[data-rc]'), function (b) { b.onclick = function () { var p = pays.filter(function (x) { return x.id === b.dataset.rc; })[0]; receipt(p.receipt_path, peso(p.amount) + ' · ' + c.name); }; });
     g('total').oninput = syncDown; g('pct').onchange = syncDown; g('down').oninput = function () { g('pct').value = 'x'; };
     g('send').onclick = function () {
