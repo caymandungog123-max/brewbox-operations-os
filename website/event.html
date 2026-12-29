@@ -116,6 +116,9 @@ html,body{overflow-x:hidden;max-width:100%}
 .ln img,.ln .ph{width:58px;height:58px;border-radius:14px;background:#EFE6D3;object-fit:contain;padding:4px;flex:none;box-sizing:border-box}.ln .ph{display:grid;place-items:center;font-size:24px}
 .ln.tot{border-top:2px solid #182D09;font-size:18px}.ln.tot>b{font-size:20px}
 .rcpt{display:flex;gap:12px;align-items:center;border:2px dashed #A8874E;border-radius:16px;padding:14px;cursor:pointer;font-weight:700;font-size:15px;background:#FBF8F2}.rcpt.on{border-style:solid;border-color:#3F6421;background:#E4ECD5}.rcpt input{position:absolute;opacity:0;width:1px;height:1px}.rcpt:focus-within{outline:3px solid #A8874E;outline-offset:2px}.rcpt img{width:52px;height:68px;object-fit:cover;border-radius:8px}.rcpt img[hidden]{display:none}
+.policy{background:#FBF8F2;border:1.5px solid #E2D5BA;border-radius:16px;padding:14px 16px;font-size:14.5px;line-height:1.55;margin:0}.policy[hidden]{display:none}.policy p{margin:6px 0 10px}.policy label{display:flex;gap:12px;align-items:center;font-weight:700;cursor:pointer;min-height:44px}.policy input{width:24px;height:24px;accent-color:#182D09;flex:none}
+.cxlink{font:inherit;font-size:14.5px;font-weight:700;background:none;border:0;color:#8A2A14;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;padding:0}
+.cxr{display:flex;gap:12px;align-items:center;border:1.5px solid #E2D5BA;border-radius:14px;padding:10px 14px;min-height:48px;cursor:pointer;font-size:15.5px;background:#fff}.cxr:has(input:checked){border-color:#182D09;background:#F1F5E8;font-weight:700}.cxr input{width:20px;height:20px;accent-color:#182D09;flex:none}.cxr:focus-within{outline:3px solid #A8874E;outline-offset:2px}
 .next{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:10px;counter-reset:n}.next li{counter-increment:n;display:flex;gap:10px;align-items:flex-start;color:#6B5A45}.next li::before{content:counter(n);width:26px;height:26px;border-radius:50%;background:#EFE6D3;color:#182D09;display:grid;place-items:center;font-size:13px;font-weight:800;flex:none}.next li.done::before{content:"✓";background:#3F6421;color:#fff}.next li.now{color:#182D09;font-weight:700}.next li.now::before{background:#182D09;color:#F5EEDF}
 </style>
 <link rel="stylesheet" href="/assets/mfit.css?v=2">
@@ -187,6 +190,10 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
               <dl class="kv" id="ev-billkv"></dl>
               <p id="ev-billnote" hidden style="background:#FBF8F2;border-radius:14px;padding:10px 14px;font-size:14.5px"></p>
               <div id="ev-paid-all" hidden class="pill ok" style="align-self:flex-start;font-size:13px">✓ FULLY PAID — THANK YOU!</div>
+              <div id="ev-policy" class="policy" hidden>
+                <strong>Before you pay, please read this</strong><p>Once we confirm your down payment, we hold your date, prepare your ingredients and schedule our team just for you. So from that point, the down payment is <strong>non-refundable</strong>, the booking is <strong>non-cancellable</strong>, and the payment is <strong>non-convertible</strong>: it can’t be moved to another date, event or purchase. Please check your date, venue and order first. Questions? Message us before you pay and we’ll gladly help. Thank you for understanding.</p>
+                <label><input type="checkbox" id="ev-agree"><span>I’ve read this and I agree.</span></label>
+              </div>
               <div id="ev-pay" class="paybtns" hidden>
                 <h3 style="font-size:19px">Pay online</h3>
                 <p class="hint" style="font-size:13px;color:#6B5A45;margin:0">GCash, Maya, cards or QR Ph through HitPay’s secure page. Your payment shows here once HitPay confirms it.</p>
@@ -221,12 +228,22 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
                   </form>
                 </details>
               </div>
+              <p id="ev-locked" class="policy" hidden></p>
               <p id="ev-pay-err" role="alert" hidden style="color:#A3341C;font-weight:700"></p>
               <div id="ev-pays"></div>
               <div id="ev-next" hidden></div>
             </div>
           </section>
-          <section class="card" aria-labelledby="ev-det-h"><h2 id="ev-det-h" style="font-size:22px">Event details</h2><dl class="kv" id="ev-details"></dl><p class="hint" style="font-size:13px;color:#6B5A45;margin:0">Need a change? Message us in the chat.</p></section>
+          <section class="card" aria-labelledby="ev-det-h"><h2 id="ev-det-h" style="font-size:22px">Event details</h2><dl class="kv" id="ev-details"></dl><p class="hint" style="font-size:13px;color:#6B5A45;margin:0">Need a change? Message us in the chat.</p>
+            <div id="ev-cx" hidden style="border-top:1px solid #EFE6D3;padding-top:12px"><button type="button" class="cxlink" id="ev-cx-open" aria-expanded="false" aria-controls="ev-cx-form">Cancel this event</button>
+              <form id="ev-cx-form" hidden style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
+                <div><strong style="font-size:17px">May we know why you’re cancelling?</strong><p style="margin:2px 0 0;font-size:14.5px;color:#4A3B2C">Your answer helps our team do better. If something only needs changing, message us in the chat first. We may be able to fix it for you.</p></div>
+                <fieldset id="ev-cx-why" style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px"><legend class="sr" style="position:absolute;left:-9999px">Reason for cancelling</legend></fieldset>
+                <div class="field"><label for="ev-cx-note" id="ev-cx-note-l">Tell us more (optional)</label><textarea id="ev-cx-note" rows="3" maxlength="500" style="font:inherit;font-size:16px;border:1px solid #CDBF9F;border-radius:16px;padding:10px 14px;resize:vertical"></textarea></div>
+                <p id="ev-cx-err" role="alert" hidden style="color:#A3341C;font-weight:700;margin:0"></p>
+                <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="ev-cx-keep" style="background:#182D09;color:#F5EEDF">KEEP MY EVENT</button><button type="submit" class="btn" style="background:#FFFFFF;color:#8A2A14;border:1.5px solid #8A2A14">CANCEL MY EVENT</button></div>
+              </form></div>
+            <p id="ev-cx-no" hidden style="font-size:14px;color:#6B5A45;margin:0;border-top:1px solid #EFE6D3;padding-top:12px"></p></section>
         </div>
         <section class="card" aria-labelledby="ev-chat-h" id="chat" style="position:sticky;top:calc(var(--hh,84px) + 12px)">
           <h2 id="ev-chat-h" style="font-size:22px">Chat with our team</h2>
@@ -249,7 +266,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 
 <script src="assets/site.js?v=202612171900"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/event.js?v=202612282330"></script>
+<script src="assets/event.js?v=202612292200"></script>
 <script src="assets/app.js?v=202612230130"></script>
 <script src="assets/appnav.js?v=202612151300"></script>
 </body>

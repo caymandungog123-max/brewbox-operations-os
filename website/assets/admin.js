@@ -1876,8 +1876,8 @@
       return true;
     });
     if (catFilter === 'active' || catFilter === 'confirmed') list.sort(function (a, b) { return String(a.event_date).localeCompare(String(b.event_date)); });
-    var box = $('cat-list'); box.innerHTML = '';
-    if (!list.length) { box.innerHTML = '<p style="color:#6B5A45">No inquiries here yet. Share your Catering page link: <strong>thebrewbox.onrender.com/catering.html</strong></p>'; return; }
+    var box = $('cat-list'); box.innerHTML = catFilter === 'closed' ? catWhy() : '';
+    if (!list.length) { box.innerHTML += '<p style="color:#6B5A45">No inquiries here yet. Share your Catering page link: <strong>thebrewbox.onrender.com/catering.html</strong></p>'; return; }
     list.forEach(function (c) {
       var dt = daysTo(c.event_date), when = dt === 0 ? 'Today' : dt === 1 ? 'Tomorrow' : dt > 0 ? 'In ' + dt + ' days' : Math.abs(dt) + ' days ago';
       var el = document.createElement('article'); el.className = 'ccard' + (c.status === 'new' ? ' c-new' : '');
@@ -1886,6 +1886,7 @@
         '<strong style="font-size:19px;font-family:Fraunces,Georgia,serif">' + esc(c.event_type) + (c.celebrants ? ' — ' + esc(c.celebrants) : '') + '</strong></div>' +
         '<span class="pill ' + (CTONE[c.status] || '') + '">' + (CSTAT[c.status] || c.status).toUpperCase() + '</span></div>' +
         '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="otype dine">📅 ' + esc(fmtEventDate(c.event_date)) + '</span><span style="font-weight:700;color:' + (dt < 0 ? '#8A2A14' : dt <= 7 ? '#B5562B' : '#3F6421') + '">' + when + '</span></div>' +
+        (c.status === 'cancelled' && c.cancelled_at ? '<div class="cxl"><strong>Cancelled by ' + (c.cancelled_by === 'customer' ? 'the customer' : 'the team') + '</strong> · ' + esc(new Date(c.cancelled_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + (c.cancel_reason ? '<br>Reason: <strong>' + esc(c.cancel_reason) + '</strong>' + (c.cancel_note ? '<br>“' + esc(c.cancel_note) + '”' : '') : '') + '</div>' : '') +
         '<dl>' +
         '<dt>Time</dt><dd>' + (c.start_time ? esc(fmtTime(c.start_time)) : '—') + (c.hours ? ' · ' + esc(c.hours) + ' hrs service' : '') + '</dd>' +
         '<dt>Where</dt><dd>' + esc(c.venue) + (c.city ? ', ' + esc(c.city) : '') + '</dd>' +
@@ -1902,16 +1903,32 @@
         '<div class="field"><label>Quote (₱)</label><input data-k="quote" type="number" min="0" step="1" inputmode="decimal" value="' + (c.quote_amount != null ? esc(c.quote_amount) : '') + '"></div></div>' +
         '<div class="field"><label>Team notes (only staff see these)</label><textarea data-k="note" rows="2" maxlength="2000">' + esc(c.staff_note || '') + '</textarea></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn primary" data-a="save">SAVE</button>' +
-        (c.archived_at ? '<button type="button" class="abtn ghost" data-a="unarchive">↩ UNARCHIVE</button>' : '<button type="button" class="abtn ghost" data-a="archive">🗄 ARCHIVE</button>') + '</div>';
+        (c.archived_at ? '<button type="button" class="abtn ghost" data-a="unarchive">↩ UNARCHIVE</button>' + (isOwner() ? '<button type="button" class="abtn ghost" data-a="del" style="color:#8A2A14;border-color:#8A2A14">🗑 DELETE</button>' : '') : '<button type="button" class="abtn ghost" data-a="archive">🗄 ARCHIVE</button>') + '</div>';
       el.querySelector('[data-a="save"]').onclick = function () {
         var qv = el.querySelector('[data-k="quote"]').value;
         catUpd(c, { status: el.querySelector('[data-k="status"]').value, quote_amount: qv === '' ? null : Number(qv), staff_note: el.querySelector('[data-k="note"]').value.trim() || null }, 'Saved.');
       };
       var ab = el.querySelector('[data-a="archive"],[data-a="unarchive"]');
       ab.onclick = function () { catUpd(c, { archived_at: c.archived_at ? null : new Date().toISOString() }, c.archived_at ? 'Restored.' : 'Archived.'); };
+      var db = el.querySelector('[data-a="del"]'); if (db) db.onclick = function () { catDelete(c, db); };
       if (window.TBBCateringAdmin) TBBCateringAdmin.card(el, c); // estimate, chat, bill and payments (assets/catering-admin.js)
       box.appendChild(el);
     });
+  }
+  // Owner only, archived only. The database refuses when money was paid or is being checked.
+  function catDelete(c, b) {
+    if (!confirm('Delete ' + c.ref + ' (' + c.event_type + ', ' + c.name + ') for good?\n\nIts chat, bill and receipts are deleted too, and the customer’s link stops working. This can’t be undone.')) return;
+    b.disabled = true;
+    sb.rpc('catering_delete', { p_id: c.id }).then(function (r) {
+      var e = r.error ? r.error.message : r.data && r.data.error; b.disabled = false;
+      if (e) return toast(e === 'has_money' ? 'This event has a payment, so it stays saved for your records.' : 'Could not delete: ' + e, true);
+      if (r.data.files && r.data.files.length) sb.storage.from('receipts').remove(r.data.files);
+      cats = cats.filter(function (x) { return x.id !== c.id; }); catDraw(); catBadge(); toast(c.ref + ' deleted.');
+    });
+  }
+  function catWhy() { // why customers cancelled, counted, for the team to review
+    var n = {}, t = 0; cats.forEach(function (c) { if (c.status === 'cancelled' && c.cancelled_by === 'customer' && c.cancel_reason) { n[c.cancel_reason] = (n[c.cancel_reason] || 0) + 1; t++; } });
+    return t ? '<div style="grid-column:1/-1;background:#FBF8F2;border:1px solid #E2D5BA;border-radius:16px;padding:12px 16px;font-size:14.5px"><strong>Why customers cancelled (' + t + ')</strong><br>' + Object.keys(n).sort(function (a, b) { return n[b] - n[a]; }).map(function (k) { return esc(k) + ' <strong>' + n[k] + '</strong>'; }).join(' · ') + '</div>' : '';
   }
   function catUpd(c, patch, msg) {
     sb.from('catering_inquiries').update(patch).eq('id', c.id).select().single().then(function (r) {

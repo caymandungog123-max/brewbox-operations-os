@@ -15,6 +15,14 @@
   function time(t) { if (!t) return ''; var h = +t.slice(0, 2), m = t.slice(3, 5); return ((h % 12) || 12) + ':' + m + (h < 12 ? ' AM' : ' PM'); }
   function toast(m) { var e = $('ev-toast'); e.textContent = m; e.hidden = false; clearTimeout(e._t); e._t = setTimeout(function () { e.hidden = true; }, 4500); }
   function call(action, extra) { return T.post('catering', Object.assign({ action: action, ref: ref, t: tok }, extra || {})); }
+  function direct(action, extra) { // cancel and "I agree": checked by the database with this event's private link
+    return fetch(T.SUPABASE_URL + '/rest/v1/rpc/catering_customer', { method: 'POST', headers: { apikey: T.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p: Object.assign({ action: action, ref: ref, token: tok }, extra || {}) }) }).then(function (r) { return r.json(); });
+  }
+  function agreed() { // the policy must be ticked before any payment
+    if (data && data.event.policy_ok) return true;
+    if ($('ev-agree').checked) { data.event.policy_ok = true; direct('agree').catch(function () {}); return true; }
+    payErr('Please read the down payment policy and tick “I agree” first.'); $('ev-policy').scrollIntoView({ behavior: 'smooth', block: 'center' }); return false;
+  }
   function payErr(m) { var e = $('ev-pay-err'); e.textContent = m || ''; e.hidden = !m; }
 
   /* pictures of the drinks on the bill, from our menu */
@@ -108,6 +116,15 @@
         return '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid #EFE6D3;padding:8px 0;font-size:14.5px"><span><strong>' + peso(p.amount) + '</strong> ' + esc(METHOD[p.method] || p.method) + (p.paid_with ? ' (' + esc(p.paid_with) + ')' : '') + (p.bank_ref ? ' · ref ' + esc(p.bank_ref) : '') + (p.receipt ? ' · 🧾 receipt sent' : '') + (p.test ? ' · TEST' : '') + '<br><span class="hint" style="font-size:12.5px;color:#6B5A45">' + esc(when(p.at)) + ' · ' + esc(p.ref) + '</span></span><span class="pill ' + st[1] + '">' + esc(st[0]).toUpperCase() + '</span></div>';
       }).join('') : '';
     }
+    var open = ['declined', 'cancelled', 'completed'].indexOf(ev.status) < 0, bl = b && b.balance > 0 && open;
+    $('ev-policy').hidden = !(bl && b.paid <= 0 && ev.slot !== 'waiting' && (d.pay_qr || d.can_pay_online || (b.bank && b.bank.account_no)));
+    if (ev.policy_ok && !$('ev-agree').checked) $('ev-agree').checked = true;
+    if (!open) $('ev-pay').hidden = $('ev-qrbox').hidden = $('ev-bankbox').hidden = true;
+    $('ev-locked').hidden = !(b && b.paid > 0 && open);
+    $('ev-locked').innerHTML = '<strong>Your booking is reserved.</strong> Thank you for trusting us! As agreed, your down payment is non-refundable, non-cancellable and non-convertible. For any concern, message us in the chat.';
+    var can = ev.can_cancel; $('ev-cx').hidden = can !== 'ok'; if (can !== 'ok') { $('ev-cx-form').hidden = true; $('ev-cx-open').hidden = false; }
+    var no = can === 'paid' ? 'Your payment is confirmed, so this booking can’t be cancelled online. If something serious came up, please message us in the chat.' : can === 'checking' ? 'We’re checking your payment, so this event can’t be cancelled right now. Message us in the chat if you need help.' : ev.status === 'cancelled' ? (ev.cancelled_by === 'customer' ? 'You cancelled this event' + (ev.cancel_reason && ev.cancel_reason !== 'Other reason' ? ': ' + ev.cancel_reason : '') + '. We hope to serve you another time.' : 'This event was cancelled. Message us in the chat if you have questions.') : '';
+    $('ev-cx-no').hidden = !no; $('ev-cx-no').textContent = no;
     drawChat(d.messages || []);
   }
   function drawChat(list) {
@@ -128,7 +145,7 @@
   function poll() { clearInterval(timer); timer = setInterval(function () { if (!document.hidden) load(true); }, 10000); }
 
   function pay(kind, amount) {
-    payErr('');
+    payErr(''); if (!agreed()) return;
     var btns = document.querySelectorAll('#ev-pay .btn'); Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
     call('cat_pay', { kind: kind, amount: amount }).then(function (r) {
       Array.prototype.forEach.call(btns, function (b) { b.disabled = false; });
@@ -156,7 +173,7 @@
   function setShot(d) { shot = d; pre.hidden = !d; if (d) pre.src = d; lab.textContent = d ? '✓ Receipt added. Tap to change.' : '🧾 Add your receipt (screenshot or photo)'; box.classList.toggle('on', !!d); }
   inp.addEventListener('change', function () { var f = inp.files && inp.files[0]; inp.value = ''; if (!f) return; payErr(''); lab.textContent = 'Adding…'; shrink(f).then(setShot, function () { setShot(null); payErr('That file isn’t a photo we can read. Use a screenshot or JPG.'); }); });
   form.addEventListener('submit', function (e) {
-    e.preventDefault(); payErr('');
+    e.preventDefault(); payErr(''); if (!agreed()) return;
     var a = Math.round(Number($(amtId).value)), rf = $(refId).value.trim();
     if (!(a >= 1)) return payErr('Enter the amount you sent.');
     if (!shot && rf.length < 4) return payErr('Add your receipt, or the reference number, so we can find your payment.');
@@ -169,6 +186,24 @@
     }).catch(function () { b.disabled = false; b.textContent = bt; payErr('No connection. Please try again.'); });
   }); }
   sent($('ev-qr-form'), 'ev-qr-amt', 'ev-qr-ref', true); sent($('ev-bank-form'), 'ev-bank-amt', 'ev-bank-ref', false);
+  /* cancel with a reason (only until a payment is sent or confirmed) */
+  var WHY = ['The date or time changed', 'The event was postponed or called off', 'It’s over our budget', 'We chose another supplier', 'The venue or number of guests changed', 'I made a mistake or booked twice', 'Other reason'];
+  $('ev-cx-why').insertAdjacentHTML('beforeend', WHY.map(function (w, i) { return '<label class="cxr"><input type="radio" name="cxwhy" value="' + i + '"><span>' + esc(w) + '</span></label>'; }).join(''));
+  function why() { var x = $('ev-cx-why').querySelector('input:checked'); return x ? WHY[+x.value] : ''; }
+  $('ev-cx-why').addEventListener('change', function () { var o = why() === 'Other reason'; $('ev-cx-note-l').textContent = o ? 'Please type your reason' : 'Tell us more (optional)'; $('ev-cx-err').hidden = true; if (o) $('ev-cx-note').focus(); });
+  function cxShow(on) { $('ev-cx-form').hidden = !on; $('ev-cx-open').hidden = on; $('ev-cx-open').setAttribute('aria-expanded', String(on)); $('ev-cx-err').hidden = true; }
+  $('ev-cx-open').addEventListener('click', function () { cxShow(true); }); $('ev-cx-keep').addEventListener('click', function () { cxShow(false); });
+  $('ev-cx-form').addEventListener('submit', function (e) {
+    e.preventDefault(); var w = why(), n = $('ev-cx-note').value.trim(), er = $('ev-cx-err'), b = this.querySelector('[type=submit]');
+    function bad(m) { er.textContent = m; er.hidden = false; }
+    if (!w) return bad('Please pick a reason.'); if (w === 'Other reason' && n.length < 3) return bad('Please type your reason.');
+    if (!confirm('Cancel this event? Your date will be released for other customers.')) return;
+    b.disabled = true;
+    direct('cancel', { reason: w, note: n }).then(function (r) {
+      b.disabled = false; if (r && r.ok) { cxShow(false); toast('Your event is cancelled. Thank you for telling us why.'); load(); return; }
+      bad(r && r.error === 'paid' ? 'Your payment is already confirmed, so this booking can’t be cancelled.' : r && r.error === 'checking' ? 'We’re checking your payment. Please message us in the chat.' : r && r.error === 'closed' ? 'This event is already closed.' : 'We couldn’t cancel it. Please try again or call 0926 288 6064.'); load();
+    }).catch(function () { b.disabled = false; bad('No connection. Please try again.'); });
+  });
   $('ev-msg-form').addEventListener('submit', function (e) {
     e.preventDefault(); if (sending) return;
     var inp = $('ev-msg'), body = inp.value.trim(), er = $('ev-msg-err'); er.hidden = true; if (!body) return;

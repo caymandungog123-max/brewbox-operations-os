@@ -489,6 +489,7 @@
     if (watching) return; watching = true;
     A.sb.channel('catering-chat').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'catering_messages' }, function (p) {
       var m = p.new || {}; if (m.sender === 'customer') { if (A.alarm) A.alarm('💬 New catering message'); A.toast('💬 New catering message: ' + String(m.body || '').slice(0, 80)); if (A.note) A.note('💬 Catering message', String(m.body || '').slice(0, 120), 'catmsg-' + m.id); }
+      if (m.sender === 'system' && String(m.body || '').indexOf('❌ Cancelled by the customer') === 0) { if (A.alarm) A.alarm('❌ A customer cancelled their catering event'); A.toast(m.body, true); if (A.note) A.note('❌ Catering cancelled', m.body, 'catcxl-' + m.id); }
       reload();
     }).on('postgres_changes', { event: '*', schema: 'public', table: 'catering_payments' }, function (p) {
       var x = p.new || {}; if (x.status === 'to_confirm' || (x.status === 'paid' && x.method === 'hitpay')) { var tx = (x.status === 'paid' ? '💸 Catering payment received online: ' : '💸 Catering payment to confirm: ') + peso(x.amount); if (A.alarm) A.alarm(tx); A.toast(tx); if (A.note) A.note('💸 Catering payment', tx, 'catpay-' + x.id); }
