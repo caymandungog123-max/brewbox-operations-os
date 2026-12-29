@@ -11,6 +11,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // ----- "Moments with TBB" catering inquiries -----
 const CATERING_TERMS = "2026-12-09";
 const list = (v: unknown, max: number, len: number) => (Array.isArray(v) ? v : []).map((x) => clean(x, len)).filter(Boolean).slice(0, max);
+// Two sizes that each have a cup price, but never in the same price box, can't be picked together (Iced 12 oz and Iced 16 oz),
+// so one order has one cup price. A size with no price box is never blocked. The database checks this again on save.
+export function sizeClash(sets: unknown, sizes: string[]): [string, string] | null {
+  const boxes = (Array.isArray(sets) ? sets : []).map((x: any) => (Array.isArray(x?.sizes) ? x.sizes : []).map((z: unknown) => String(z).trim().toLowerCase()));
+  const has = (l: string) => boxes.some((bx) => bx.includes(l));
+  for (let i = 0; i < sizes.length; i++) for (let j = i + 1; j < sizes.length; j++) {
+    const a = sizes[i].trim().toLowerCase(), c = sizes[j].trim().toLowerCase();
+    if (a !== c && has(a) && has(c) && !boxes.some((bx) => bx.includes(a) && bx.includes(c))) return [sizes[i], sizes[j]];
+  }
+  return null;
+}
 function phDate(offsetDays = 0) { return new Date(Date.now() + 8 * 3600e3 + offsetDays * 864e5).toISOString().slice(0, 10); }
 export async function catering(req: Request, db: any, b: Record<string, any>) {
   const { data: st } = await db.from("catering_settings").select("*").eq("id", 1).single();
@@ -42,6 +53,8 @@ export async function catering(req: Request, db: any, b: Record<string, any>) {
   else if (st.min_pax && pax < st.min_pax) errs.pax = `Our catering starts at ${st.min_pax} guests.`;
   if (venue.length < 3) errs.venue = "Tell us where the event is.";
   if (b.agree !== true) errs.agree = "Please agree to the privacy notice so we can contact you.";
+  const clash = sizeClash(st.cup_sets, sizes);
+  if (clash) errs.sizes = `${clash[0]} and ${clash[1]} can’t be in the same order. Pick one of them.`;
   if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
   // a time that is already booked: the customer may still ask, but has to say so
   if (b.wait !== true) {
