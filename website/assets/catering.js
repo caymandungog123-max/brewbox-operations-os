@@ -12,6 +12,7 @@
       if (single) { Array.prototype.forEach.call(group.querySelectorAll('.chip'), function (x) { x.setAttribute('aria-pressed', 'false'); }); b.setAttribute('aria-pressed', 'true'); eventType = label; err('event_type'); }
       else b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
       if (group.closest && group.closest('#ct-drinks')) fitSizes();
+      if (group.id === 'ct-sizes') { fitClash(); err('sizes'); }
     });
     group.appendChild(b); return b;
   }
@@ -54,6 +55,21 @@
     });
     var diff = d.length > 1 && d.some(function (n) { return CUPS[n].join() !== CUPS[d[0]].join(); });
     $('ct-sizes-h').hidden = !diff; $('ct-sizes-h').textContent = diff ? d.map(function (n) { return n + ': ' + CUPS[n].join(', '); }).join(' · ') : '';
+    fitClash();
+  }
+  /* sizes that never share a cup price can't be picked together (Iced 12 oz and Iced 16 oz), so one order has one price.
+     The pairs come from the back office cup prices; the server checks again. */
+  var CLASH = [];
+  function clashes(a, b) { a = String(a).trim().toLowerCase(); b = String(b).trim().toLowerCase(); return CLASH.some(function (p) { return (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a); }); }
+  function clashPair(list) { for (var i = 0; i < list.length; i++) for (var j = i + 1; j < list.length; j++) if (clashes(list[i], list[j])) return [list[i], list[j]]; return null; }
+  function fitClash() {
+    var on = picked($('ct-sizes')), off = [];
+    Array.prototype.forEach.call($('ct-sizes').querySelectorAll('.chip'), function (b) {
+      var by = b.getAttribute('aria-pressed') === 'true' ? null : on.filter(function (p) { return clashes(p, b.textContent); })[0];
+      b.disabled = !!by; b.title = by ? 'Can’t be picked with ' + by : ''; if (by) off.push(b.textContent + ' (with ' + by + ')');
+    });
+    var x = $('ct-sizes-x'); if (!x) return;
+    x.hidden = !off.length; x.textContent = off.length ? 'Can’t be in the same order: ' + off.join(', ') + '. Tap your size again to switch.' : '';
   }
   function applyMenu(list, offered) {
     var drinks = (list || []).filter(function (p) { return p.available !== false && FOOD.indexOf(p.category) < 0; });
@@ -160,6 +176,8 @@
     .then(function (r) { return r && r[0]; }).catch(function () { return {}; });
   var prP = T.rest('catering_prices?select=id,kind,name,description,unit,price,base_fee,min_pax,max_pax,extra_pax,hours,extra_hour&active=eq.true&order=sort,name').catch(function () { return []; });
   var mP = T.rest('products?select=id,name,category,sizes,available,sort&order=sort').catch(function () { return []; });
+  fetch(T.SUPABASE_URL + '/rest/v1/rpc/catering_size_clashes', { method: 'POST', headers: { apikey: T.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: '{}' })
+    .then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { CLASH = Array.isArray(d) ? d : []; fitClash(); }).catch(function () {});
   var zP = T.rest('catering_sizes?select=label,canon,sort&active=eq.true&order=sort,label').then(function (r) { return Array.isArray(r) ? r : []; }).catch(function () { return []; });
   sP.then(function (s) {
     applySettings(s);
@@ -247,6 +265,7 @@
     need('venue', body.venue.length >= 3, 'Tell us where the event is.');
     need('pax', Number(body.pax) >= 1, cup() ? 'How many cups would you like?' : 'How many guests are you expecting?');
     if (cup()) { if (Number(body.pax) >= 1) need('pax', !st.min_pax || Number(body.pax) >= st.min_pax, 'Our catering starts at ' + st.min_pax + ' cups.'); need('drinks', !$('ct-drinks').querySelector('.chip') || body.drinks.length > 0, 'Pick at least one flavor.'); need('sizes', !$('ct-sizes').querySelector('.chip') || body.sizes.length > 0, 'Pick at least one size.'); }
+    var cp = clashPair(body.sizes); if (cp) need('sizes', false, cp[0] + ' and ' + cp[1] + ' can’t be in the same order. Pick one of them.');
     need('name', body.name.length >= 2, 'Please enter your name.');
     need('phone', /^09\d{9}$/.test(ph), 'Enter a valid PH mobile number, e.g. 0917 123 4567.');
     need('email', !body.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email), 'That email doesn’t look right.');
