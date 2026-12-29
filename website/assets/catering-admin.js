@@ -47,7 +47,7 @@
   /* Receipt pictures: a small photo on each payment, tap it for the full size. Links are private (signed, 10 minutes) and kept for 8 minutes so a redraw doesn't ask again. */
   var RURL = {};
   function rthumb(p, big) {
-    var w = big ? 72 : 60;
+    var w = big ? 80 : 72;
     return '<button type="button" class="abtn" data-rc="' + esc(p.id) + '" title="Open the receipt" aria-label="Open the receipt for ' + esc(peso(p.amount)) + '" style="padding:4px 10px 4px 4px;gap:8px;display:inline-flex;align-items:center;min-height:0;border-radius:14px">' +
       '<img data-rp="' + esc(p.receipt_path) + '" alt="" style="width:' + w + 'px;height:' + w + 'px;object-fit:cover;object-position:top;border-radius:10px;background:#EFE6D3;display:block"><span style="font-size:11px;line-height:1.2;text-align:left">🧾 RECEIPT<br><span style="font-weight:600;opacity:.75">TAP TO VIEW</span></span></button>';
   }
