@@ -258,15 +258,29 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="account" type="button">Account</button>
     </nav></div>
   </header>
-  <div id="mt-banner" hidden style="background:#B8432A;color:#fff;padding:10px 16px;font:700 14px Manrope,system-ui,sans-serif;display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap">🛠 Maintenance mode is ON — customers can browse but nobody can order.<button type="button" id="mt-off" style="min-height:36px;border-radius:999px;border:0;background:#fff;color:#8A2A14;font-weight:900;padding:0 16px;cursor:pointer">TURN OFF &amp; REOPEN ORDERS</button></div>
+  <div id="mt-banner" hidden style="background:#B8432A;color:#fff;padding:10px 16px;font:700 14px Manrope,system-ui,sans-serif;display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap"><span id="mt-btxt">🛠 Maintenance is running — customers can browse but nobody can order online.</span><button type="button" id="mt-off" style="min-height:36px;border-radius:999px;border:0;background:#fff;color:#8A2A14;font-weight:900;padding:0 16px;cursor:pointer">FINISH NOW &amp; REOPEN ORDERS</button></div>
   <div id="mt-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="mt-h" style="position:fixed;inset:0;z-index:90;background:rgba(16,32,10,.55);display:flex;align-items:center;justify-content:center;padding:16px">
-    <div class="card" style="max-width:480px;width:100%;display:flex;flex-direction:column;gap:12px">
-      <h2 id="mt-h" style="font-size:26px">🛠 Maintenance mode</h2>
-      <p style="font-size:14px;color:#4A3B2C">Turn this on while we fix or improve the app. Customers can still browse the menu, but <strong>nobody can place an order</strong> until you turn it off. Orders already placed are not affected.</p>
-      <div class="field"><label for="mt-msg">Message customers see (optional)</label><input id="mt-msg" maxlength="200" placeholder="We’re upgrading our app — back shortly!"></div>
-      <div class="field"><label for="mt-until">Back by (optional)</label><input id="mt-until" type="datetime-local"></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="abtn" type="button" id="mt-on" style="background:#B8432A">TURN ON MAINTENANCE</button><button class="abtn ghost" type="button" id="mt-x">CLOSE</button></div>
-      <p id="mt-res" aria-live="polite" style="font-weight:700"></p>
+    <div class="card" style="max-width:640px;width:100%;max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="mt-h" style="font-size:26px">🛠 Maintenance schedule</h2><button class="abtn" type="button" id="mt-x">CLOSE</button></div>
+      <p style="font-size:14px;color:#4A3B2C;margin:0">Set the day and time before you work on the app. Customers see it on the home page, the menu and the <a href="status.html" target="_blank" rel="noopener" style="color:#182D09;font-weight:800">status page</a> with a live countdown, what you’re updating and your progress notes. It starts and ends by itself at the times you set. <b>All times are Philippine time.</b></p>
+      <div id="mt-list" style="display:flex;flex-direction:column;gap:10px"></div>
+      <form id="mt-form" novalidate style="display:flex;flex-direction:column;gap:12px;border-top:1px solid #E6D7BC;padding-top:14px">
+        <h3 id="mt-fh" style="font-size:19px;margin:0">Schedule maintenance</h3>
+        <div class="field"><label for="mt-title">Title customers see <span style="font-weight:500;color:#6B5A45">(what you’re updating)</span></label><input id="mt-title" maxlength="80" required placeholder="Payment system upgrade"></div>
+        <div class="field"><label for="mt-details">What’s being updated <span style="font-weight:500;color:#6B5A45">(one item per line, optional)</span></label><textarea id="mt-details" rows="3" maxlength="1500" placeholder="New PayMongo checkout&#10;Faster menu loading"></textarea></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap" role="group" aria-label="When"><button class="abtn" type="button" data-mt-when="now">START NOW</button><button class="abtn" type="button" data-mt-when="close">AFTER CLOSING (11 PM)</button><button class="abtn" type="button" data-mt-when="open">BEFORE OPENING (6 AM)</button></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+          <div class="field"><label for="mt-sd">Start date</label><input id="mt-sd" type="date" required></div>
+          <div class="field"><label for="mt-st">Start time</label><input id="mt-st" type="time" required></div>
+          <div class="field"><label for="mt-ed">End date</label><input id="mt-ed" type="date" required></div>
+          <div class="field"><label for="mt-et">End time</label><input id="mt-et" type="time" required></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="flabel">Length:</span><button class="abtn" type="button" data-mt-len="30">30 MIN</button><button class="abtn" type="button" data-mt-len="60">1 HR</button><button class="abtn" type="button" data-mt-len="120">2 HR</button><button class="abtn" type="button" data-mt-len="240">4 HR</button></div>
+        <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;font-weight:700;cursor:pointer"><input id="mt-pause" type="checkbox" checked style="width:22px;height:22px;margin:0;flex:none"> <span>Pause online orders during this time<br><span style="font-weight:500;color:#6B5A45">Untick for a notice only (ordering stays open). Orders already placed are never affected.</span></span></label>
+        <p id="mt-hint" aria-live="polite" style="margin:0;background:#F5EEDF;border-radius:14px;padding:10px 14px;font-size:13.5px;font-weight:600;color:#4A3B2C"></p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="abtn primary" type="submit" id="mt-save" style="background:#B8432A">SAVE &amp; SHOW CUSTOMERS</button><button class="abtn" type="button" id="mt-cancel-edit" hidden>STOP EDITING</button></div>
+        <p id="mt-res" aria-live="polite" style="font-weight:700;margin:0"></p>
+      </form>
     </div>
   </div>
 
@@ -1077,7 +1091,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612301600"></script>
-<script src="assets/admin.js?v=202612301600"></script>
+<script src="assets/admin.js?v=202612302200"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
 <script src="assets/rider-pay-admin.js?v=202612221810"></script>
