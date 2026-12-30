@@ -746,36 +746,151 @@
     if (m) { setPin(+m[1], +m[2]); return; }
     var la = parseFloat($('s-store_lat').value), ln = parseFloat($('s-store_lng').value); if (isFinite(la) && isFinite(ln)) setPin(la, ln);
   }); });
-  /* ---------- 🛠 Maintenance mode (owner or Store settings permission) ---------- */
-  var MT = null;
-  function mtDraw(st) {
-    MT = st; var on = !!(st && st.maintenance), pill = $('mt-pill');
-    pill.hidden = !(isOwner() || can('store'));
-    pill.textContent = on ? '🛠 MAINTENANCE: ON' : '🛠 MAINTENANCE: OFF';
-    pill.style.background = on ? '#B8432A' : 'transparent'; pill.style.borderColor = on ? '#B8432A' : 'rgba(245,238,223,.45)';
-    $('mt-banner').hidden = !on || pill.hidden;
-    $('mt-on').textContent = on ? 'UPDATE MESSAGE' : 'TURN ON MAINTENANCE';
+  /* ---------- 🛠 Maintenance schedule (owner or Store settings permission) ----------
+     Each maintenance is a window (start, end, Philippine time) in maintenance_windows. The database turns the store's
+     maintenance switch on and off at those times; customers read the same rows (home, menu, status page). */
+  var MT = null, MW = [], mtEdit = null;
+  var MTZ = 'Asia/Manila';
+  function mtF(d, o) { return new Date(d).toLocaleString('en-PH', Object.assign({ timeZone: MTZ }, o)); }
+  function mtDay(d) { return mtF(d, { weekday: 'short', month: 'short', day: 'numeric' }); }
+  function mtTime(d) { return mtF(d, { hour: 'numeric', minute: '2-digit' }); }
+  function mtRange(a, b) { return mtDay(a) === mtDay(b) ? mtDay(a) + ' · ' + mtTime(a) + ' – ' + mtTime(b) : mtDay(a) + ', ' + mtTime(a) + ' – ' + mtDay(b) + ', ' + mtTime(b); }
+  function mtLen(ms) { var m = Math.round(ms / 6e4), h = Math.floor(m / 60); return (h ? h + ' hr' : '') + (m % 60 ? (h ? ' ' : '') + (m % 60) + ' min' : '') || '0 min'; }
+  function mtState(w) { var n = Date.now(); if (w.status === 'cancelled') return 'cancelled'; if (w.finished_at || new Date(w.ends_at) <= n) return 'done'; return new Date(w.starts_at) <= n ? 'now' : 'soon'; }
+  // Manila wall time <-> ISO (Manila has no daylight saving: always UTC+8)
+  function mtParts(d) { var x = new Date(new Date(d).getTime() + 8 * 3600e3).toISOString(); return { d: x.slice(0, 10), t: x.slice(11, 16) }; }
+  function mtIso(d, t) { return d && t ? new Date(d + 'T' + t + ':00+08:00') : null; }
+  function mtSetStart(dt) { var p = mtParts(dt); $('mt-sd').value = p.d; $('mt-st').value = p.t; }
+  function mtSetEnd(dt) { var p = mtParts(dt); $('mt-ed').value = p.d; $('mt-et').value = p.t; }
+  function mtStart() { return mtIso($('mt-sd').value, $('mt-st').value); }
+  function mtEnd() { return mtIso($('mt-ed').value, $('mt-et').value); }
+  function mtOpenMins(a, b) {   // minutes of the window inside store hours (8 AM – 11 PM)
+    var m = 0; for (var x = a.getTime(); x < b.getTime(); x += 6e4 * 5) { var h = new Date(x + 8 * 3600e3).getUTCHours(); if (h >= 8 && h < 23) m += 5; } return m;
   }
-  function mtLoad() { sb.from('store_settings').select('maintenance, maintenance_msg, maintenance_until, ordering_open').eq('id', 1).single().then(function (r) { if (!r.error) mtDraw(r.data); }); }
-  function mtSet(on) {
-    var row = { maintenance: on };
-    if (on) { row.maintenance_msg = $('mt-msg').value.trim() || null; var v = $('mt-until').value; row.maintenance_until = v ? new Date(v + ':00+08:00').toISOString() : null; }
-    return sb.from('store_settings').update(row).eq('id', 1).select('maintenance, maintenance_msg, maintenance_until, ordering_open').single().then(function (r) {
-      if (r.error) { toast(r.error.message, true); return; }
-      mtDraw(r.data); if ($('s-ordering_open')) $('s-ordering_open').checked = !!r.data.ordering_open;
-      toast(on ? 'Maintenance ON — nobody can order until you turn it off.' : 'Maintenance OFF — online ordering is open again.');
-      $('mt-sheet').hidden = true;
+  function mtHint() {
+    var a = mtStart(), b = mtEnd(), el = $('mt-hint'), n = Date.now();
+    if (!a || !b) { el.textContent = 'Pick the start and end.'; return null; }
+    if (b <= a) { el.textContent = '⚠ The end must be after the start.'; return null; }
+    if (b - a > 3 * 864e5) { el.textContent = '⚠ One maintenance can run 3 days at most. Split it into two.'; return null; }
+    if (b <= n) { el.textContent = '⚠ That time has already passed.'; return null; }
+    var open = mtOpenMins(a, b), pause = $('mt-pause').checked;
+    el.innerHTML = '🗓 <b>' + esc(mtRange(a, b)) + '</b> (' + mtLen(b - a) + ')' + (a <= n ? ' — <b>starts right away</b>' : '') + '.<br>' +
+      (pause ? '⏸ Online orders pause for the whole time.' + (open ? ' <b>' + mtLen(open * 6e4) + ' of it is during store hours (8 AM – 11 PM)</b>, so customers can only order at the counter then.' : ' It is all outside store hours.') : '☕ Notice only: customers can keep ordering.');
+    return { a: a, b: b };
+  }
+  function mtNextAt(h) { // next h:00 Manila, at least 10 minutes away
+    var p = mtParts(Date.now()), d = mtIso(p.d, (h < 10 ? '0' : '') + h + ':00'); if (d - Date.now() < 6e5) d = new Date(d.getTime() + 864e5); return d;
+  }
+  function mtResetForm() {
+    mtEdit = null; $('mt-form').reset(); $('mt-pause').checked = true; $('mt-fh').textContent = 'Schedule maintenance';
+    $('mt-save').textContent = 'SAVE & SHOW CUSTOMERS'; $('mt-cancel-edit').hidden = true; $('mt-res').textContent = '';
+    var a = mtNextAt(23); mtSetStart(a); mtSetEnd(new Date(a.getTime() + 36e5)); mtHint();
+  }
+  function mtDraw(st) {   // store switch, from loadSettings / after a change
+    if (st) MT = st; var on = !!(MT && MT.maintenance), pill = $('mt-pill');
+    pill.hidden = !(isOwner() || can('store'));
+    var run = MW.filter(function (w) { return mtState(w) === 'now'; })[0], next = MW.filter(function (w) { return mtState(w) === 'soon'; }).sort(function (x, y) { return new Date(x.starts_at) - new Date(y.starts_at); })[0];
+    pill.textContent = on || (run && run.pause_orders) ? '🛠 MAINTENANCE: ON' : run ? '🛠 NOTICE SHOWING' : next ? '🛠 SET: ' + mtDay(next.starts_at).toUpperCase() + ' ' + mtTime(next.starts_at) : '🛠 MAINTENANCE';
+    var hot = on || (run && run.pause_orders);
+    pill.style.background = hot ? '#B8432A' : next || run ? 'rgba(242,181,68,.25)' : 'transparent'; pill.style.borderColor = hot ? '#B8432A' : 'rgba(245,238,223,.45)';
+    $('mt-banner').hidden = !hot || pill.hidden;
+    if (hot) $('mt-btxt').textContent = '🛠 Maintenance is running' + (run ? ' (' + run.title + ', until ' + mtTime(run.ends_at) + ')' : '') + ' — customers can browse but nobody can order online.';
+  }
+  function mtRow(w) {
+    var s = mtState(w), end = w.finished_at || w.ends_at;
+    var chip = { now: ['HAPPENING NOW', '#B8432A', '#fff'], soon: ['SCHEDULED', '#182D09', '#F2B544'], done: ['DONE', '#3F6421', '#fff'], cancelled: ['CANCELLED', '#CDBF9F', '#182D09'] }[s];
+    var prog = (w.progress || []).slice().sort(function (x, y) { return new Date(y.at) - new Date(x.at); });
+    return '<div style="border:1px solid #E6D7BC;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:' + (s === 'now' ? '#FFF4EF' : '#fff') + '">' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="border-radius:999px;padding:4px 10px;font-size:11px;font-weight:900;letter-spacing:.1em;background:' + chip[1] + ';color:' + chip[2] + '">' + chip[0] + '</span><b style="font-size:15px">' + esc(w.title) + '</b></div>' +
+      '<div style="font-size:13.5px;color:#4A3B2C;font-weight:600">🗓 ' + esc(mtRange(w.starts_at, s === 'done' ? end : w.ends_at)) + (w.finished_at ? ' · finished ' + esc(mtTime(w.finished_at)) : '') + ' · ' + (w.pause_orders ? '⏸ orders paused' : '☕ notice only') + '</div>' +
+      (w.details ? '<div style="font-size:13px;color:#4A3B2C;white-space:pre-line">' + esc(w.details) + '</div>' : '') +
+      (prog.length ? '<div style="font-size:12.5px;color:#6B5A45">Latest note (' + esc(mtTime(prog[0].at)) + '): ' + esc(prog[0].text) + (prog.length > 1 ? ' · ' + (prog.length - 1) + ' earlier' : '') + '</div>' : '') +
+      (s === 'cancelled' ? '' : '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input data-mt-note="' + w.id + '" maxlength="240" placeholder="Post a progress note customers see" style="flex:1;min-width:180px;font:inherit;font-size:15px;min-height:40px;padding:8px 12px;border-radius:12px;border:1px solid #CDBF9F"><button class="abtn" type="button" data-mt-act="note" data-id="' + w.id + '">POST NOTE</button></div>') +
+      (s === 'now' ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn" type="button" data-mt-act="plus" data-id="' + w.id + '">+30 MIN</button><button class="abtn primary" type="button" data-mt-act="finish" data-id="' + w.id + '" style="background:#3F6421">FINISH NOW</button></div>' : '') +
+      (s === 'soon' ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="abtn" type="button" data-mt-act="edit" data-id="' + w.id + '">EDIT</button><button class="abtn" type="button" data-mt-act="cancel" data-id="' + w.id + '" style="color:#8A2A14">CANCEL IT</button></div>' : '') +
+      '</div>';
+  }
+  function mtDrawList() {
+    var order = { now: 0, soon: 1, done: 2, cancelled: 3 };
+    var rows = MW.slice().sort(function (x, y) { var a = mtState(x), b = mtState(y); return order[a] - order[b] || (a === 'soon' ? new Date(x.starts_at) - new Date(y.starts_at) : new Date(y.starts_at) - new Date(x.starts_at)); });
+    var live = rows.filter(function (w) { var s = mtState(w); return s === 'now' || s === 'soon'; }), past = rows.filter(function (w) { var s = mtState(w); return s === 'done' || s === 'cancelled'; }).slice(0, 4);
+    $('mt-list').innerHTML = (live.length ? live.map(mtRow).join('') : '<p style="margin:0;font-weight:700;color:#3F6421">✅ Nothing scheduled. Customers see that all is normal.</p>') +
+      (past.length ? '<details><summary style="cursor:pointer;font-weight:700;font-size:13.5px;min-height:32px">Recent (' + past.length + ')</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">' + past.map(mtRow).join('') + '</div></details>' : '');
+  }
+  function mtLoad() {
+    return Promise.all([
+      sb.from('store_settings').select('maintenance, maintenance_msg, maintenance_until, ordering_open').eq('id', 1).single(),
+      sb.from('maintenance_windows').select('*').order('starts_at', { ascending: false }).limit(30)
+    ]).then(function (r) {
+      if (!r[1].error) MW = r[1].data || [];
+      if (!r[0].error) mtDraw(r[0].data); else mtDraw();
+      if (!$('mt-sheet').hidden) mtDrawList();
     });
   }
-  $('mt-pill').addEventListener('click', function () {
-    $('mt-msg').value = (MT && MT.maintenance_msg) || ''; $('mt-res').textContent = '';
-    $('mt-until').value = MT && MT.maintenance_until ? new Date(new Date(MT.maintenance_until).getTime() + 8 * 3600e3).toISOString().slice(0, 16) : '';
-    $('mt-sheet').hidden = false; $('mt-msg').focus();
-    var x = $('mt-x'); if (MT && MT.maintenance) { x.textContent = 'TURN OFF & REOPEN'; x.onclick = function () { mtSet(false); }; } else { x.textContent = 'CLOSE'; x.onclick = function () { $('mt-sheet').hidden = true; }; }
-  });
-  $('mt-on').addEventListener('click', function () { mtSet(true); });
-  $('mt-off').addEventListener('click', function () { mtSet(false); });
+  function mtUpd(id, row, ok) {
+    return sb.from('maintenance_windows').update(row).eq('id', id).select('id').then(function (r) {
+      if (r.error) { toast(r.error.message, true); return false; }
+      if (!r.data || !r.data.length) { toast('You need the Store settings access to change maintenance.', true); return false; }
+      toast(ok); return mtLoad().then(function () { if ($('s-ordering_open') && MT) $('s-ordering_open').checked = !!MT.ordering_open; return true; });
+    });
+  }
+  function mtById(id) { return MW.filter(function (w) { return String(w.id) === String(id); })[0]; }
+  $('mt-pill').addEventListener('click', function () { $('mt-sheet').hidden = false; mtResetForm(); mtDrawList(); mtLoad(); setTimeout(function () { $('mt-title').focus(); }, 30); });
+  $('mt-x').addEventListener('click', function () { $('mt-sheet').hidden = true; });
   $('mt-sheet').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
+  $('mt-cancel-edit').addEventListener('click', mtResetForm);
+  ['mt-sd', 'mt-st', 'mt-ed', 'mt-et', 'mt-pause'].forEach(function (id) { $(id).addEventListener('input', mtHint); $(id).addEventListener('change', mtHint); });
+  $('mt-st').addEventListener('change', function () { if ($('mt-sd').value && !$('mt-ed').value) $('mt-ed').value = $('mt-sd').value; });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-mt-when]'), function (b) { b.addEventListener('click', function () {
+    var k = b.getAttribute('data-mt-when'), len = (mtEnd() && mtStart() && mtEnd() > mtStart()) ? mtEnd() - mtStart() : 36e5;
+    var a = k === 'now' ? new Date(Math.ceil(Date.now() / 6e4) * 6e4) : mtNextAt(k === 'close' ? 23 : 6);
+    if (k === 'open') len = Math.min(len, 2 * 36e5);   // 6 AM start: done before the 8 AM opening
+    mtSetStart(a); mtSetEnd(new Date(a.getTime() + len)); mtHint();
+  }); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-mt-len]'), function (b) { b.addEventListener('click', function () {
+    var a = mtStart() || new Date(); mtSetEnd(new Date(a.getTime() + Number(b.getAttribute('data-mt-len')) * 6e4)); mtHint();
+  }); });
+  $('mt-form').addEventListener('submit', function (e) {
+    e.preventDefault(); var h = mtHint(), title = $('mt-title').value.trim(), res = $('mt-res');
+    if (title.length < 3) { res.textContent = 'Write a short title of what you’re updating.'; res.style.color = '#8A2A14'; $('mt-title').focus(); return; }
+    if (!h) { res.textContent = 'Check the times above.'; res.style.color = '#8A2A14'; return; }
+    var a = h.a < new Date() ? new Date() : h.a;
+    var row = { title: title, details: $('mt-details').value.trim() || null, starts_at: a.toISOString(), ends_at: h.b.toISOString(), pause_orders: $('mt-pause').checked };
+    var startsNow = a - Date.now() < 6e4 && row.pause_orders;
+    if (startsNow && !window.confirm('Start maintenance now? Nobody can order online until ' + mtTime(h.b) + ' (or until you finish it).')) return;
+    var btn = $('mt-save'); btn.disabled = true; res.textContent = ''; res.style.color = '#3F6421';
+    var q = mtEdit ? sb.from('maintenance_windows').update(row).eq('id', mtEdit).select('id') : sb.from('maintenance_windows').insert(row).select('id');
+    q.then(function (r) {
+      btn.disabled = false;
+      if (r.error) { res.textContent = r.error.message; res.style.color = '#8A2A14'; return; }
+      if (!r.data || !r.data.length) { res.textContent = 'You need the Store settings access to set maintenance.'; res.style.color = '#8A2A14'; return; }
+      toast(mtEdit ? 'Maintenance updated — customers see the new time now.' : startsNow ? 'Maintenance started — online ordering is paused.' : 'Maintenance scheduled — customers can see it now.');
+      mtResetForm(); mtLoad();
+    });
+  });
+  $('mt-list').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-mt-act]'); if (!b) return; var id = b.getAttribute('data-id'), w = mtById(id), k = b.getAttribute('data-mt-act'); if (!w) return;
+    if (k === 'note') {
+      var inp = document.querySelector('[data-mt-note="' + id + '"]'), txt = inp.value.trim(); if (!txt) { inp.focus(); return; }
+      mtUpd(id, { progress: (w.progress || []).concat([{ at: new Date().toISOString(), text: txt }]) }, 'Note posted — customers see it now.');
+    } else if (k === 'plus') mtUpd(id, { ends_at: new Date(new Date(w.ends_at).getTime() + 30 * 6e4).toISOString() }, 'Extended by 30 minutes — the new time shows to customers.');
+    else if (k === 'finish') { if (window.confirm('Finish “' + w.title + '” now and reopen online orders?')) mtUpd(id, { finished_at: new Date().toISOString() }, 'Maintenance finished — online ordering is back to normal.'); }
+    else if (k === 'cancel') { if (window.confirm('Cancel “' + w.title + '”? Customers will no longer see it.')) mtUpd(id, { status: 'cancelled' }, 'Maintenance cancelled.'); }
+    else if (k === 'edit') {
+      mtEdit = w.id; $('mt-title').value = w.title; $('mt-details').value = w.details || ''; $('mt-pause').checked = !!w.pause_orders;
+      mtSetStart(w.starts_at); mtSetEnd(w.ends_at); $('mt-fh').textContent = 'Edit: ' + w.title; $('mt-save').textContent = 'SAVE CHANGES'; $('mt-cancel-edit').hidden = false; mtHint();
+      $('mt-title').scrollIntoView({ block: 'center' }); $('mt-title').focus();
+    }
+  });
+  $('mt-off').addEventListener('click', function () {
+    var run = MW.filter(function (w) { return mtState(w) === 'now'; })[0];
+    if (run) { if (window.confirm('Finish “' + run.title + '” now and reopen online orders?')) mtUpd(run.id, { finished_at: new Date().toISOString() }, 'Maintenance finished — online ordering is back to normal.'); return; }
+    // an old-style switch with no schedule behind it
+    sb.from('store_settings').update({ maintenance: false }).eq('id', 1).select('maintenance, maintenance_msg, maintenance_until, ordering_open').single().then(function (r) {
+      if (r.error) { toast(r.error.message, true); return; } mtDraw(r.data); if ($('s-ordering_open')) $('s-ordering_open').checked = !!r.data.ordering_open; toast('Maintenance OFF — online ordering is open again.');
+    });
+  });
+  setInterval(function () { if (!document.hidden && !$('mt-pill').hidden) mtLoad(); }, 60000);
 
   function loadSettings() {
     sb.from('store_settings').select('*').eq('id', 1).single().then(function (r) {

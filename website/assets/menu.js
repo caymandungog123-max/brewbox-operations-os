@@ -758,7 +758,8 @@
   /* ---------- live data ---------- */
   function applySettings() {
     var n = $('notice'), msg = '';
-    if (S.maintenance) msg = '🛠 ' + (S.maintenance_msg || 'We’re improving our app — online ordering is paused for a moment.') + (S.maintenance_until ? ' Back by ' + new Date(S.maintenance_until).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) + '.' : '') + ' You can still browse the menu.';
+    if (S.maintenance && window.TBBMaint) msg = '';   // the maintenance card above shows it in full
+    else if (S.maintenance) msg = '🛠 ' + (S.maintenance_msg || 'We’re improving our app — online ordering is paused for a moment.') + (S.maintenance_until ? ' Back by ' + new Date(S.maintenance_until).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) + '.' : '') + ' You can still browse the menu.';
     else if (!S.ordering_open) msg = 'Online ordering is paused right now — you can still browse the menu and order at our counter.';
     if (S.maintenance && !co.hidden) { co.hidden = true; document.body.classList.remove('modal-open'); }
     else if (S.announcement) msg = S.announcement;
@@ -861,6 +862,11 @@
   }).catch(function () {});
 
   applySettings(); render(); drawCart(); obDraw();
+  // a scheduled maintenance just started or ended (by the clock): close checkout at once, then re-read the store switch
+  document.addEventListener('tbb:maintenance', function (e) {
+    if (e.detail && e.detail.paused && !S.maintenance) { S.maintenance = true; S.ordering_open = false; applySettings(); render(); drawCart(); }
+    setTimeout(function () { T.rest('store_settings?select=*&id=eq.1').then(function (r) { if (r && r[0]) { S = r[0]; applySettings(); render(); drawCart(); } }).catch(function () {}); }, e.detail && e.detail.paused ? 70000 : 5000);
+  });
   setInterval(function () { if (!document.hidden) T.rest('store_settings?select=*&id=eq.1').then(function (r) { if (r && r[0] && (r[0].maintenance !== S.maintenance || r[0].ordering_open !== S.ordering_open)) { S = r[0]; applySettings(); render(); drawCart(); } }).catch(function () {}); }, 60000);
   refresh().then(loadBatch).then(function () { startType(); openFromHash(); });
   if (location.hash === '#cart') setTimeout(function () { var c = $('cart'); if (c) c.scrollIntoView(); }, 300);

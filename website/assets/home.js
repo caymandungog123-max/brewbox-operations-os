@@ -219,7 +219,11 @@
     .catch(function () { promoQ.then(function (pr) { slides(window.TBB_FALLBACK || [], pr); }); });
   T.rest('store_settings?select=delivery,store_lat,take_out,dine_in,delivery_fee,ordering_open,maintenance,maintenance_msg,maintenance_until&id=eq.1').then(function (r) {
     S = r && r[0]; if (!S) return;
-    if (S.maintenance || S.ordering_open === false) {
+    // scheduled maintenance: the full notice (status, times, what we're updating) — shown also before it starts and just after it ends
+    var mm = document.createElement('div'); mm.setAttribute('data-tbb-maint', ''); mm.hidden = true;
+    var top0 = sec.querySelector('.ah-top'); top0.parentNode.insertBefore(mm, top0.nextSibling);
+    if (window.TBBMaint) window.TBBMaint.mount(mm);
+    if ((S.maintenance && !window.TBBMaint) || (!S.maintenance && S.ordering_open === false)) {
       var mb = document.createElement('div'); mb.setAttribute('role', 'status');
       mb.style.cssText = 'background:#182D09;color:#F5EEDF;border-radius:18px;padding:14px 16px;font-weight:700;font-size:14.5px;line-height:1.45;display:flex;gap:10px;align-items:flex-start';
       mb.innerHTML = '<span aria-hidden="true" style="font-size:20px">🛠</span><span>' + esc(S.maintenance ? (S.maintenance_msg || 'We’re improving our app — online ordering is paused for a moment.') : 'Online ordering is paused right now — you can still order at our counter.') +

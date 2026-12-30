@@ -45,7 +45,13 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => null);
     if (!b) return json(req, { error: "Invalid request." }, 400);
     const db = admin();
+    // scheduled maintenance: bring the switch up to this minute first, so no order slips in right at the start time
+    await db.rpc("maintenance_now").then(() => null, () => null);
     const { data: st } = await db.from("store_settings").select("*").eq("id", 1).single();
+    if (st?.maintenance) {
+      const back = st.maintenance_until ? new Date(st.maintenance_until).toLocaleString("en-PH", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" }) : "";
+      return json(req, { error: "We’re doing scheduled maintenance" + (back ? " until " + back : "") + ". Online ordering is paused — please order again then, or at our counter.", maintenance: true }, 409);
+    }
     if (!st?.ordering_open) return json(req, { error: "We’re not taking online orders right now — please order at the counter." }, 409);
 
     // "Order another batch": a new order linked to the customer's first order (needs that order's private link token).

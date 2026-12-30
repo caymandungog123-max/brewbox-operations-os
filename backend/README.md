@@ -53,3 +53,15 @@ it needs the phone's GPS reading (`gps`: ±200 m or better, under 15 minutes old
 whose barangay holds the pin (`place-order/zones.ts`, same logic as `website/assets/zonegeo.js`). A rate with no map area counts only inside its
 own point + radius. A pin in a barangay with no rate, or outside both towns, can't order delivery.
 Tests: `test/run_zone_gps.sh` (SQL 7 checks, place-order 34 checks, checkout in jsdom 15 checks).
+
+## Scheduled maintenance (migration `20261230b_maintenance_schedule.sql`)
+`maintenance_windows`: each maintenance is a window (`starts_at`–`ends_at`) with a customer-facing `title`, `details` (what is being updated,
+one item per line), `pause_orders` (false = notice only) and `progress` notes (`[{at, text}]`). "Finish now" sets `finished_at`; "Cancel"
+sets `status = 'cancelled'` (no deletes). Checks: end after start, 3 days at most, no two at the same time, finished ones keep their times.
+`private.maintenance_sync()` turns `store_settings.maintenance` on while a window that pauses orders runs and off when it ends (the existing
+trigger then closes ordering and, when it ends, puts `ordering_open` back to what it was before). It runs on every change, every minute
+(pg_cron `tbb-maintenance-sync`) and from place-order (`public.maintenance_now()`, service role only) so no order slips in at the start.
+A manual switch with no window behind it is left alone. Customers read scheduled windows up to 14 days after they end (RLS); the Owner and
+staff with the Store settings area manage them. Back office: the 🛠 pill in the top bar. Customers: card on home + menu
+(`website/assets/maint.js`), full list on `status.html`. All times Philippine time.
+Tests: `test/run_maintenance.sh` (30 checks), `node test/maint_ui_test.mjs` (24 checks).
