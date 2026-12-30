@@ -1,7 +1,9 @@
 import { json, siteFor } from "./shared.ts";
 import { emailTeam } from "./notify.ts";
-import { openCateringPay, settleCateringPay, isCateringRef } from "./catpay.ts";
+import { openCateringPay, settleCateringPay, isCateringRef, catGateway, catSandbox, type HitpaySettings } from "./catpay.ts";
 import { openMayaTopup, settleMayaTopup } from "./mayatopup.ts";
+import { openPaymongoTopup, settlePaymongoTopup } from "./pmtopup.ts";
+import { pmLive } from "./paymongo.ts";
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
 } from "npm:@simplewebauthn/server@13.3.3";
@@ -204,11 +206,13 @@ export async function handle(req: Request, db: Db): Promise<Response> {
       return reply(req, r);
     }
     // Top-ups go through Maya Checkout (QR Ph: GCash, Maya, any bank app; cards). HitPay stays off; its older top-ups still settle the old way.
-    const { data: ps } = await dbx.from("payment_settings").select("env, public_key, secret_key, hitpay_env, hitpay_api_key").eq("id", 1).single();
-    const { data: st } = await dbx.from("store_settings").select("maintenance").eq("id", 1).single();
+    // PayMongo takes top-ups when it is on for customers (live key only); otherwise Maya, as before.
+    const { data: ps } = await dbx.from("payment_settings").select("env, public_key, secret_key, hitpay_env, hitpay_api_key, paymongo_secret_key, paymongo_methods").eq("id", 1).single();
+    const { data: st } = await dbx.from("store_settings").select("maintenance, accept_paymongo").eq("id", 1).single();
     if (a === "wallet_topup") {
-      // live Maya keys only: a sandbox "payment" would add real store credit that can buy real food
-      if (!ps?.public_key || !ps?.secret_key || ps.env !== "production") return json(req, { error: "Top-ups open as soon as our online payment is switched on." }, 409);
+      // live keys only: a test "payment" would add real store credit that can buy real food
+      const usePm = !!st?.accept_paymongo && pmLive(ps?.paymongo_secret_key);
+      if (!usePm && (!ps?.public_key || !ps?.secret_key || ps.env !== "production")) return json(req, { error: "Top-ups open as soon as our online payment is switched on." }, 409);
       if (st?.maintenance) return json(req, { error: "We’re improving our app — please top up in a few minutes." }, 409);
       const amount = Number(b.amount);
       const t = await wapi(db, { action: "topup_new", token, amount, test: false });
@@ -227,18 +231,20 @@ export async function handle(req: Request, db: Db): Promise<Response> {
         return json(req, { error: msg, code: t.error }, code);
       }
       try {
-        const co = await openMayaTopup(db, ps, siteFor(req), { id: t.id, ref: t.ref, amount: t.amount, name: t.name });
+        const co = usePm ? await openPaymongoTopup(db, ps, siteFor(req), { id: t.id, ref: t.ref, amount: t.amount, name: t.name })
+          : await openMayaTopup(db, ps, siteFor(req), { id: t.id, ref: t.ref, amount: t.amount, name: t.name });
         return json(req, { url: co.url, ref: t.ref });
       } catch (e) {
         await wapi(db, { action: "topup_failed", ref: t.ref, status: "failed" }).catch(() => null);
         return json(req, { error: (e as Error).message }, 502);
       }
     }
-    // wallet_check: coming back from the payment page — ask Maya (or HitPay, for older top-ups) itself before adding anything
+    // wallet_check: coming back from the payment page — ask PayMongo or Maya (or HitPay, for older top-ups) itself before adding anything
     const ref = clean(b.ref, 30);
-    const { data: tp } = await dbx.from("wallet_topups").select("ref, amount, status, gateway, hitpay_request_id, customer_id").eq("ref", ref).maybeSingle();
+    const { data: tp } = await dbx.from("wallet_topups").select("ref, amount, status, gateway, hitpay_request_id, paymongo_session_id, customer_id").eq("ref", ref).maybeSingle();
     if (!tp) return reply(req, { error: "not_found" });
-    if (tp.status === "pending" && tp.gateway === "maya" && ps?.secret_key) await settleMayaTopup(db, ps, tp.ref);
+    if (tp.status === "pending" && tp.gateway === "paymongo" && ps?.paymongo_secret_key) await settlePaymongoTopup(db, ps, tp);
+    else if (tp.status === "pending" && tp.gateway === "maya" && ps?.secret_key) await settleMayaTopup(db, ps, tp.ref);
     else if (tp.status === "pending" && tp.hitpay_request_id && ps?.hitpay_api_key) await settleTopup(db, ps, tp);
     const { data: again } = await dbx.from("wallet_topups").select("status, amount").eq("ref", ref).single();
     return json(req, { status: again.status, amount: again.amount, wallet: await wapi(db, { action: "status", token }) });
@@ -449,7 +455,7 @@ async function cateringEvent(req: Request, db: any, a: string, b: Record<string,
     if (error) throw new Error(error.message);
     return data as Record<string, any>;
   };
-  const hp = async () => (await db.from("payment_settings").select("hitpay_env, hitpay_api_key").eq("id", 1).single()).data as { hitpay_env: string; hitpay_api_key: string | null } | null;
+  const hp = async () => (await db.from("payment_settings").select("hitpay_env, hitpay_api_key, paymongo_secret_key, paymongo_methods").eq("id", 1).single()).data as HitpaySettings | null;
 
   if (a === "cat_view") return catReply(req, await cat({ action: "view", read: b.read === true }));
   if (a === "cat_send") {
@@ -469,8 +475,8 @@ async function cateringEvent(req: Request, db: any, a: string, b: Record<string,
   if (a === "cat_pay") {
     const kind = ["down", "partial", "balance"].includes(String(b.kind)) ? String(b.kind) : "";
     const ps = await hp();
-    if (!ps?.hitpay_api_key) return catReply(req, { error: "pay_off" });
-    const sandbox = ps.hitpay_env !== "production"; // sandbox payments are TEST payments and never count as money
+    if (!ps || !catGateway(ps)) return catReply(req, { error: "pay_off" });
+    const sandbox = catSandbox(ps); // sandbox / test-key payments are TEST payments and never count as money
     const test = b.test === true && sandbox;          // a test from the back office may run while online pay is still off
     const start = await cat({ action: "pay_start", kind, amount: kind === "partial" ? Math.round(Number(b.amount)) : null, test, sandbox });
     if (!start.ok) return catReply(req, start);
@@ -487,7 +493,7 @@ async function cateringEvent(req: Request, db: any, a: string, b: Record<string,
     const g = await cat({ action: "pay_get", pay_ref });
     if (!g.ok) return catReply(req, g);
     let status = g.status;
-    if (["pending", "cancelled", "expired"].includes(status) && g.hitpay_request_id) { const ps = await hp(); if (ps?.hitpay_api_key) status = (await settleCateringPay(db, ps, pay_ref, g.hitpay_request_id)).status; }
+    if (["pending", "cancelled", "expired"].includes(status) && g.hitpay_request_id) { const ps = await hp(); if (ps && (ps.hitpay_api_key || ps.paymongo_secret_key)) status = (await settleCateringPay(db, ps, pay_ref, g.hitpay_request_id)).status; }
     return json(req, { ok: true, status, amount: g.amount });
   }
   return json(req, { error: "Unknown action" }, 400);

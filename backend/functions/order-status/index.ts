@@ -1,4 +1,4 @@
-import { admin, json, cors, siteFor, syncOrder, createCheckout, createGcash, createHitpay, friendlyError } from "./shared.ts";
+import { admin, json, cors, siteFor, syncOrder, createCheckout, createGcash, createHitpay, createPaymongo, closePaymongo, friendlyError } from "./shared.ts";
 import { vapidKeys, emailTeam, pushRider, metres } from "./notify.ts";
 
 // The customer's order page. Every action needs the order's private access token from the order link.
@@ -29,12 +29,14 @@ Deno.serve(async (req) => {
 
     if (b.action === "retry") {
       if (!retryable) return json(req, { error: "This order can’t be paid online again." }, 409);
-      try { const co = full.gateway === "xendit" ? await createGcash(db, full, siteFor(req)) : full.gateway === "hitpay" ? await createHitpay(db, full, siteFor(req)) : await createCheckout(db, full, siteFor(req)); return json(req, { redirectUrl: co.redirectUrl }); }
+      try { const co = full.gateway === "xendit" ? await createGcash(db, full, siteFor(req)) : full.gateway === "hitpay" ? await createHitpay(db, full, siteFor(req)) : full.gateway === "paymongo" ? await createPaymongo(db, full, siteFor(req)) : await createCheckout(db, full, siteFor(req)); return json(req, { redirectUrl: co.redirectUrl }); }
       catch (e) { return json(req, { error: (e as Error).message }, 502); }
     }
     if (b.action === "pay_at_counter") {
       const { data: st } = await db.from("store_settings").select("accept_cash").eq("id", 1).single();
       if (!retryable || !st?.accept_cash) return json(req, { error: "Pay-at-counter isn’t available for this order." }, 409);
+      // an open PayMongo page is closed first, so the order can't be paid online and at the counter
+      if (full.gateway === "paymongo" && !(await closePaymongo(db, full))) return json(req, { error: "This order is already paid online. Please refresh the page." }, 409);
       const { data: u } = await db.from("orders").update({ payment_method: "cash", payment_status: "pay_at_counter", maya_error: null }).eq("ref", ref).select().single();
       full = u;
     }

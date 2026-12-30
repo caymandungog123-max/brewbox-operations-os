@@ -21,13 +21,13 @@
     var box = $('wl-box'); if (box.dataset.ready) return; box.dataset.ready = '1';
     box.innerHTML =
       '<h2 style="font-size:28px">TBB Wallet</h2>' +
-      '<p style="color:#4A3B2C">Store credit customers load through Maya (GCash, Maya, any bank app or a card) and spend only at The Brew Box. ₱1 loaded is ₱1 to spend. Loaded pesos never expire, and the app never sends money back to GCash, a bank or a card: any money out is yours to send yourself.</p>' +
+      '<p style="color:#4A3B2C">Store credit customers load through PayMongo or Maya (GCash, Maya, any bank app or a card) and spend only at The Brew Box. ₱1 loaded is ₱1 to spend. Loaded pesos never expire, and the app never sends money back to GCash, a bank or a card: any money out is yours to send yourself.</p>' +
       '<div id="wl-switch"></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="abtn ghost" type="button" data-wl-range="1">TODAY</button><button class="abtn ghost" type="button" data-wl-range="7">7 DAYS</button><button class="abtn ghost" type="button" data-wl-range="30">30 DAYS</button><span id="wl-rlabel" style="font-size:14px;color:#6B5A45"></span><button class="abtn" type="button" id="wl-refresh" style="margin-left:auto">REFRESH</button></div>' +
       '<div id="wl-sum" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px"></div>' +
       '<div id="wl-needs"></div>' +
-      '<div class="card" style="background:#FBF7EE;display:flex;flex-direction:column;gap:10px"><h3 style="font-size:20px">Check top-ups with Maya</h3>' +
-      '<p style="font-size:14px;color:#4A3B2C">Compares every top-up in the dates above with Maya’s own record (older ones with HitPay’s). It only reads; it moves no money.</p>' +
+      '<div class="card" style="background:#FBF7EE;display:flex;flex-direction:column;gap:10px"><h3 style="font-size:20px">Check top-ups with PayMongo / Maya</h3>' +
+      '<p style="font-size:14px;color:#4A3B2C">Compares every top-up in the dates above with PayMongo’s or Maya’s own record (older ones with HitPay’s). It only reads; it moves no money.</p>' +
       '<div><button class="abtn primary" type="button" id="wl-check">CHECK WITH MAYA</button></div><div id="wl-checkout"></div></div>' +
       '<div class="card" style="background:#FBF7EE;display:flex;flex-direction:column;gap:10px"><h3 style="font-size:20px">Find a customer</h3>' +
       '<div class="field"><label for="wl-q">Name or mobile</label><input id="wl-q" type="search" autocomplete="off" placeholder="e.g. Ana or 0917…"></div><div id="wl-found"></div><div id="wl-cust"></div></div>' +
@@ -53,7 +53,7 @@
   function draw() {
     var s = data.settings || {};
     $('wl-switch').innerHTML = '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:' + (s.enabled ? '#E4ECD5' : '#F4E2C4') + ';border-radius:16px;padding:12px 14px">' +
-      '<strong>Top-ups are ' + (s.enabled ? 'ON' : 'OFF') + '</strong><span style="font-size:14px;color:#4A3B2C">' + (s.enabled ? 'Customers can load real pesos into your Maya balance.' : 'Customers can’t load. Anyone with a balance can still spend it.') + '</span>' +
+      '<strong>Top-ups are ' + (s.enabled ? 'ON' : 'OFF') + '</strong><span style="font-size:14px;color:#4A3B2C">' + (s.enabled ? 'Customers can load real pesos into your PayMongo or Maya balance.' : 'Customers can’t load. Anyone with a balance can still spend it.') + '</span>' +
       (owner ? '<button class="abtn ' + (s.enabled ? 'ghost' : 'primary') + '" type="button" data-wl-switch="' + (s.enabled ? 'off' : 'on') + '" style="margin-left:auto">' + (s.enabled ? 'TURN TOP-UPS OFF' : 'TURN TOP-UPS ON') + '</button>' : '') + '</div>';
     $('wl-sum').innerHTML =
       tile('Owed to customers', peso(data.owed), (data.holders || 0) + ' customers have a balance') +
@@ -66,7 +66,7 @@
       '<p style="font-size:14px;color:#4A3B2C">The payment provider received a different amount from what the customer chose, so nothing was added. Add what it received, or reject it and sort out the money with the customer yourself in Maya (or HitPay for older ones).</p>' +
       held.map(function (x) {
         return '<div style="border-top:1px solid #EFE6D3;padding-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div style="flex:1;min-width:220px"><strong>' + esc(x.customer) + '</strong> · ' + esc(x.phone) + (x.is_test ? ' <span class="pill wait">TEST</span>' : '') +
-          '<div style="font-size:13.5px;color:#4A3B2C">' + esc(x.ref) + ' · asked ' + peso(x.amount) + ' · ' + (x.gateway === 'maya' ? 'Maya' : 'HitPay') + ' received <strong>' + peso(x.paid_amount) + '</strong> · ' + esc(stamp(x.paid_at)) + '</div></div>' +
+          '<div style="font-size:13.5px;color:#4A3B2C">' + esc(x.ref) + ' · asked ' + peso(x.amount) + ' · ' + (x.gateway === 'maya' ? 'Maya' : x.gateway === 'paymongo' ? 'PayMongo' : 'HitPay') + ' received <strong>' + peso(x.paid_amount) + '</strong> · ' + esc(stamp(x.paid_at)) + '</div></div>' +
           (owner ? '<button class="abtn primary" type="button" data-wl-held="credit" data-id="' + esc(x.id) + '" data-amt="' + Number(x.paid_amount) + '" data-who="' + esc(x.customer) + '">ADD ' + esc(peso(x.paid_amount)) + '</button><button class="abtn ghost" type="button" data-wl-held="reject" data-id="' + esc(x.id) + '" data-who="' + esc(x.customer) + '">REJECT</button>' : '') + '</div>';
       }).join('') + '</div>';
     if (reqs.length) h += '<div class="card" style="background:#FFF4E0;display:flex;flex-direction:column;gap:10px"><h3 style="font-size:20px">Customers asking about their balance (' + reqs.length + ')</h3>' +
@@ -132,7 +132,7 @@
     if (b.dataset.wlCust) { openCust(b.dataset.wlCust, b.dataset.name); return; }
     if (b.dataset.wlSwitch) {
       var on = b.dataset.wlSwitch === 'on';
-      if (on && !confirm('Turn wallet top-ups ON?\n\nCustomers will be able to load real pesos through Maya. The money goes into your Maya balance and becomes store credit you owe them.')) return;
+      if (on && !confirm('Turn wallet top-ups ON?\n\nCustomers will be able to load real pesos through PayMongo (when it is on) or Maya. The money goes into that balance and becomes store credit you owe them.')) return;
       if (!on && !confirm('Turn wallet top-ups OFF?\n\nCustomers can’t load any more. Balances stay and can still be spent.')) return;
       run(call('wallet_settings', { set: { enabled: on } }), on ? 'Top-ups are ON.' : 'Top-ups are OFF.');
       return;
@@ -181,10 +181,10 @@
   }
 
   function check() {
-    var out = $('wl-checkout'); out.innerHTML = '<p style="color:#6B5A45">Asking Maya…</p>';
+    var out = $('wl-checkout'); out.innerHTML = '<p style="color:#6B5A45">Asking PayMongo / Maya…</p>';
     call('wallet_check_gateway', { from: from().toISOString(), to: new Date(Date.now() + 6e4).toISOString() }).then(function (r) {
       var bad = (r.rows || []).filter(function (x) { return x.problem; });
-      out.innerHTML = '<p style="font-weight:700;color:' + (bad.length ? '#8A2A14' : '#2F4D18') + '">' + (r.checked ? (bad.length ? bad.length + ' of ' + r.checked + ' top-ups need a look.' : 'All ' + r.checked + ' top-ups match Maya.') : 'No top-ups in these dates.') + (r.more ? ' Only the first 300 were checked; pick fewer days.' : '') + '</p>' +
+      out.innerHTML = '<p style="font-weight:700;color:' + (bad.length ? '#8A2A14' : '#2F4D18') + '">' + (r.checked ? (bad.length ? bad.length + ' of ' + r.checked + ' top-ups need a look.' : 'All ' + r.checked + ' top-ups match the payment provider.') : 'No top-ups in these dates.') + (r.more ? ' Only the first 300 were checked; pick fewer days.' : '') + '</p>' +
         bad.map(function (x) {
           return '<div style="font-size:14px;border-top:1px solid #EFE6D3;padding-top:6px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="flex:1;min-width:220px"><strong>' + esc(x.problem) + '</strong> · ' + esc(x.ref) + ' · ' + esc(x.customer) + ' · ' + esc(peso(x.amount)) +
             (x.hitpay ? ' · ' + esc(x.hitpay.name || x.gateway || 'HitPay') + ': ' + esc(x.hitpay.status) + (x.hitpay.amount != null ? ' ' + esc(peso(x.hitpay.amount)) : '') : ' · ' + esc(x.gateway || 'Maya') + ': no record') + (x.is_test ? ' <span class="pill wait">TEST</span>' : '') + '</span>' +

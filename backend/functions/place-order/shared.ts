@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import { pmCreate, pmGet, pmExpire, pmResult, pmTest } from "./paymongo.ts";
 
 export const SITE = "https://thebrewbox.onrender.com";
 const ALLOWED_ORIGINS = [SITE, "http://localhost:8765"];
@@ -31,7 +32,8 @@ export function basic(key: string) {
 export async function paySettings(db: SupabaseClient) {
   const { data, error } = await db.from("payment_settings").select("*").eq("id", 1).single();
   if (error || !data) throw new Error("Payment settings missing");
-  return data as { env: string; public_key: string | null; secret_key: string | null; webhook_registered_at: string | null; xendit_secret_key: string | null; xendit_callback_token: string | null; hitpay_env: string; hitpay_api_key: string | null; hitpay_salt: string | null };
+  return data as { env: string; public_key: string | null; secret_key: string | null; webhook_registered_at: string | null; xendit_secret_key: string | null; xendit_callback_token: string | null; hitpay_env: string; hitpay_api_key: string | null; hitpay_salt: string | null;
+    paymongo_secret_key: string | null; paymongo_webhook_secret: string | null; paymongo_webhook_id: string | null; paymongo_methods: string[] | null };
 }
 
 const PAID = ["PAYMENT_SUCCESS", "AUTHORIZED", "CAPTURED", "DONE"];
@@ -48,6 +50,7 @@ export async function syncOrder(db: SupabaseClient, ref: string) {
   if (!o || o.payment_method !== "online" || ["paid", "refunded"].includes(o.payment_status)) return o;
   if (o.gateway === "xendit") return syncXendit(db, o);
   if (o.gateway === "hitpay") return syncHitpay(db, o);
+  if (o.gateway === "paymongo") return syncPaymongo(db, o);
   const ps = await paySettings(db);
   if (!ps.secret_key) return o;
   const r = await fetch(mayaBase(ps.env) + "/payments/v1/payment-rrns/" + encodeURIComponent(ref), {
@@ -184,6 +187,13 @@ export async function gatewayLookup(db: SupabaseClient, o: any): Promise<{ found
     const amt = Number(c.capture_amount ?? c.charge_amount ?? NaN);
     return { found: true, status: String(c.status || ""), paid: c.status === "SUCCEEDED", amount: Number.isFinite(amt) ? Math.round(amt) : undefined, receipt: c.id || null, error: c.failure_code || null, fund: "GCash" };
   }
+  if (o.gateway === "paymongo") {
+    if (!o.paymongo_session_id || !ps.paymongo_secret_key) return { found: false };
+    const ses = await pmGet(ps, o.paymongo_session_id);
+    if (!ses) return { found: false, error: "PayMongo lookup failed" };
+    const m = pmResult(ses, o.ref, o.paymongo_session_id);
+    return { found: m.status !== "unknown", status: m.status, paid: m.status === "paid", amount: m.amount, receipt: m.payment_id || null, error: null, fund: m.paid_with || null };
+  }
   if (o.gateway === "hitpay") {
     if (!o.hitpay_request_id || !ps.hitpay_api_key) return { found: false };
     const pr = await hitpayGet(ps, o.hitpay_request_id);
@@ -286,4 +296,47 @@ export async function hitpaySignatureOk(raw: string, sig: string | null, salt: s
   if (a.length !== hex.length) return false;
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ hex.charCodeAt(i);
   return d === 0;
+}
+
+/* ---------- PayMongo: one hosted checkout (QR Ph, GCash, Maya, cards… whatever is ticked in the back office) ---------- */
+// Opens (or re-opens) the PayMongo page for an order. An older unpaid page for the same order is closed first, so it can't be paid twice.
+export async function createPaymongo(db: SupabaseClient, o: any, site: string) {
+  const ps = await paySettings(db);
+  if (!ps.paymongo_secret_key) throw new Error("Online payment isn’t set up yet.");
+  if (o.paymongo_session_id && !(await closePaymongo(db, o))) throw new Error("This order is already paid. Please refresh the page.");
+  const back = (r: string) => `${site}/order.html?ref=${encodeURIComponent(o.ref)}&t=${o.access_token}&r=${r}`;
+  const lines: any[] = Array.isArray(o.items) ? o.items : [];
+  const description = lines.map((l) => `${l.qty}× ${[l.name, l.size].filter(Boolean).join(" ")}`).join(", ") + (o.delivery_fee ? `, delivery ₱${o.delivery_fee}` : "");
+  const s = await pmCreate(ps, { ref: o.ref, amount: Number(o.total), title: `The Brew Box order ${o.ref}`, description, success: back("success"), cancel: back("cancel"),
+    name: o.customer_name, phone: o.phone, kind: "order" });
+  await db.from("orders").update({ paymongo_session_id: s.id, gateway: "paymongo", payment_status: "pending", maya_error: null, checkout_opened_at: new Date().toISOString() }).eq("id", o.id);
+  return { redirectUrl: s.url, test: pmTest(ps.paymongo_secret_key) };
+}
+// Ask PayMongo (secret key) about this order's own session; paid only when the paid amount covers the total.
+export async function syncPaymongo(db: SupabaseClient, o: any) {
+  if (!o.paymongo_session_id) return o;
+  const ps = await paySettings(db);
+  const s = await pmGet(ps, o.paymongo_session_id);
+  if (!s) return o;
+  const m = pmResult(s, o.ref, o.paymongo_session_id);
+  if (m.status === "unknown") return o; // never trust a session that isn't this order's
+  let payment_status = o.payment_status;
+  if (m.status === "paid") payment_status = (m.amount ?? 0) + 0.001 >= Number(o.total) ? "paid" : "pending";
+  else if (m.status === "expired") payment_status = "expired";
+  const upd: Record<string, unknown> = { payment_status, recheck_at: new Date().toISOString() };
+  if (m.status === "paid") { upd.paid_amount = Math.round(m.amount ?? 0); if (m.payment_id) { upd.paymongo_payment_id = m.payment_id; upd.gateway_receipt = m.payment_id.slice(0, 60); } }
+  if (payment_status === "paid") { upd.paid_with = m.paid_with; upd.maya_error = null; if (!o.paid_at) upd.paid_at = new Date().toISOString(); }
+  else if (m.status === "paid") upd.maya_error = `PayMongo received ₱${m.amount} of ₱${o.total}`;
+  const { data: o2 } = await db.from("orders").update(upd).eq("id", o.id).select().single();
+  return o2 || o;
+}
+// Close this order's open PayMongo page (e.g. before a new page, or before switching to pay at the counter).
+// Returns false if PayMongo shows it was already paid: the order is then updated from PayMongo and must not be re-opened.
+export async function closePaymongo(db: SupabaseClient, o: any) {
+  if (!o.paymongo_session_id) return true;
+  const ps = await paySettings(db);
+  await pmExpire(ps, o.paymongo_session_id).catch(() => false);
+  const s = await pmGet(ps, o.paymongo_session_id);
+  if (s && pmResult(s, o.ref, o.paymongo_session_id).status === "paid") { await syncPaymongo(db, o); return false; }
+  return true;
 }

@@ -235,7 +235,7 @@
     });
   }
   var PW = { cash: 'CASH', gcash: 'GCASH', maya: 'MAYA', qrph: 'QR PH', card: 'CARD', debit_card: 'DEBIT CARD', credit_card: 'CREDIT CARD', other: 'OTHER' };
-  function payWith(o) { if (o.paid_with) return PW[o.paid_with] || o.paid_with.toUpperCase(); if (o.payment_method === 'online') return o.gateway === 'xendit' ? 'GCASH' : o.gateway === 'hitpay' ? 'HITPAY' : 'MAYA'; return ''; }
+  function payWith(o) { if (o.paid_with) return PW[o.paid_with] || o.paid_with.toUpperCase(); if (o.payment_method === 'online') return o.gateway === 'xendit' ? 'GCASH' : o.gateway === 'hitpay' ? 'HITPAY' : o.gateway === 'paymongo' ? 'PAYMONGO' : 'MAYA'; return ''; }
   var drawPending = false;
   function drawOrders() {
     var ae = document.activeElement;
@@ -399,7 +399,7 @@
       });
     }).catch(function (e) { ov.querySelector('[data-list]').textContent = 'Could not load receipts: ' + (e && e.message || 'try again'); });
   }
-  function gwName(o) { return o.gateway === 'hitpay' ? 'your HitPay dashboard' : o.gateway === 'xendit' ? 'your Xendit dashboard' : 'Maya Business Manager'; }
+  function gwName(o) { return o.gateway === 'paymongo' ? 'your PayMongo dashboard' : o.gateway === 'hitpay' ? 'your HitPay dashboard' : o.gateway === 'xendit' ? 'your Xendit dashboard' : 'Maya Business Manager'; }
   // Unpaid or cancelled orders can be archived; open orders from today stay until finished or cancelled.
   function archivable(o) {
     if (o.archived_at) return false;
@@ -724,7 +724,7 @@
   });
 
   /* ---------- store settings ---------- */
-  var SETS = ['ordering_open', 'dine_in', 'take_out', 'delivery', 'auto_dispatch', 'zone_by_gps', 'accept_online', 'accept_gcash', 'accept_hitpay', 'accept_cash'];
+  var SETS = ['ordering_open', 'dine_in', 'take_out', 'delivery', 'auto_dispatch', 'zone_by_gps', 'accept_online', 'accept_gcash', 'accept_hitpay', 'accept_paymongo', 'accept_cash'];
   var pinMap = null, pinMarker = null, storePin = null;
   function setPin(lat, lng, pan) {
     $('s-store_lat').value = lat == null ? '' : Number(lat).toFixed(6); $('s-store_lng').value = lng == null ? '' : Number(lng).toFixed(6);
@@ -850,6 +850,7 @@
     $('hp-key').value = ''; $('hp-key').placeholder = h.has_key ? 'Saved: ' + h.key_masked + ' — leave blank to keep' : 'Paste from HitPay → Settings → API Keys';
     $('hp-salt').value = ''; $('hp-salt').placeholder = h.has_salt ? 'Saved — leave blank to keep' : 'Paste from HitPay → Developers → Webhook Endpoints → your webhook';
     $('hp-webhook').textContent = h.webhook_url || '';
+    drawPaymongo(d.paymongo || {});
     $('pay-wh-status').textContent = d.webhook_registered_at ? 'Registered ' + new Date(d.webhook_registered_at).toLocaleString('en-PH') : 'Not registered yet';
   }
   function loadPayment() { api('get_payment').then(drawPayment); }
@@ -905,6 +906,50 @@
   $('hp-test').addEventListener('click', function () {
     $('hp-result').textContent = 'Checking with HitPay…';
     api('test_hitpay').then(function (d) { $('hp-result').textContent = d.error ? d.error : 'Mode: ' + d.mode + ' · API key: ' + d.api_key + ' · Webhook salt: ' + d.salt + (d.hint ? ' — ' + d.hint : ''); });
+  });
+  /* ---------- PayMongo: save key → test → set up webhook → (live only) turn on for customers ---------- */
+  var PM_NAMES = { qrph: 'QR Ph (GCash, Maya, any bank app)', gcash: 'GCash', paymaya: 'Maya', card: 'Visa / Mastercard', grab_pay: 'GrabPay', shopee_pay: 'ShopeePay', dob: 'Online banking (BPI, UnionBank)', billease: 'BillEase' };
+  function drawPaymongo(m) {
+    $('pgm-mode').textContent = !m.has_key ? 'NOT SET UP' : m.mode === 'live' ? (m.has_webhook ? 'LIVE — real payments' : 'LIVE — set up the webhook') : 'TEST MODE — no real money';
+    $('pgm-mode').className = 'pill ' + (!m.has_key ? '' : m.mode === 'live' && m.has_webhook ? 'ok' : 'wait');
+    $('pgm-key').value = ''; $('pgm-key').placeholder = m.has_key ? 'Saved: ' + m.key_masked + ' — leave blank to keep' : 'sk_test_… or sk_live_…';
+    $('pgm-wsec').value = ''; $('pgm-wsec').placeholder = m.has_webhook ? 'Saved — leave blank to keep' : 'Only if PayMongo already has this webhook (whsk_…)';
+    $('pgm-webhook').textContent = m.webhook_url || '';
+    $('pgm-wh').disabled = !m.has_key || !!m.has_webhook; $('pgm-wh').textContent = m.has_webhook ? '✓ WEBHOOK SET UP' : 'SET UP WEBHOOK';
+    var on = m.methods || ['qrph'];
+    $('pgm-methods').innerHTML = (m.all_methods || ['qrph']).map(function (k) { return '<label class="toggle"><input type="checkbox" data-pm="' + esc(k) + '"' + (on.indexOf(k) >= 0 ? ' checked' : '') + '><span><strong>' + esc(PM_NAMES[k] || k) + '</strong>' + (k === 'qrph' ? '<small>On for every PayMongo account. Lowest fee.</small>' : '<small>Tick only after PayMongo has activated it for you.</small>') + '</span></label>'; }).join('');
+  }
+  $('pgm-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var k = $('pgm-key').value.trim(), methods = Array.prototype.map.call(document.querySelectorAll('#pgm-methods input[data-pm]:checked'), function (x) { return x.getAttribute('data-pm'); });
+    if (/^sk_live_/.test(k) && !window.confirm('Save your LIVE PayMongo key? Customers are charged real money only after you turn on “Accept online payment with PayMongo”.')) return;
+    api('save_paymongo', { secret_key: k, webhook_secret: $('pgm-wsec').value.trim(), methods: methods }).then(function (d) {
+      if (d.error) return toast(d.error, true);
+      drawPayment(d); loadSettings(); toast('PayMongo settings saved.');
+    }).catch(function () { toast('No connection. Try again.', true); });
+  });
+  $('pgm-test').addEventListener('click', function () {
+    $('pgm-result').textContent = 'Checking with PayMongo…';
+    api('test_paymongo').then(function (d) {
+      $('pgm-result').textContent = d.error ? d.error : 'Mode: ' + d.mode + ' · Secret key: ' + d.secret_key + ' · Webhook: ' + d.webhook +
+        (d.methods_on && d.methods_on.length ? ' · Active at PayMongo: ' + d.methods_on.map(function (x) { return PM_NAMES[x] || x; }).join(', ') : '') +
+        (d.ticked_not_active && d.ticked_not_active.length ? ' — Not active yet, untick: ' + d.ticked_not_active.map(function (x) { return PM_NAMES[x] || x; }).join(', ') : '');
+    }).catch(function () { $('pgm-result').textContent = 'No connection. Try again.'; });
+  });
+  $('pgm-wh').addEventListener('click', function () {
+    var b = this; b.disabled = true; $('pgm-result').textContent = 'Setting up the webhook with PayMongo…';
+    api('paymongo_webhook').then(function (d) {
+      if (d.error) { b.disabled = false; $('pgm-result').textContent = d.error; return; }
+      drawPayment(d); $('pgm-result').textContent = '✓ Webhook set up. Paid orders and top-ups now update by themselves.';
+    }).catch(function () { b.disabled = false; $('pgm-result').textContent = 'No connection. Try again.'; });
+  });
+  $('s-accept_paymongo').addEventListener('change', function () {
+    var on = this.checked, el = this;
+    if (on && !window.confirm('Turn on LIVE PayMongo payments? Customers will be charged real money, paid into your PayMongo account. The separate Maya, GCash and HitPay buttons hide while PayMongo is on.')) { el.checked = false; return; }
+    sb.from('store_settings').update({ accept_paymongo: on }).eq('id', 1).then(function (r) {
+      if (r.error) { el.checked = !on; return toast(r.error.message, true); }
+      toast(on ? 'PayMongo is on. Place one small real order to check it.' : 'PayMongo is off.');
+    });
   });
   $('s-accept_hitpay').addEventListener('change', function () {
     var on = this.checked, el = this;
@@ -1568,6 +1613,7 @@
   function method(r) {
     if (r.paid_with === 'qrph' && r.payment_method === 'cash') return 'InstaPay QR';
     if (r.gateway === 'xendit') return 'GCash';
+    if (r.gateway === 'paymongo') return 'PayMongo' + (r.paid_with ? ' · ' + ({ gcash: 'GCash', qrph: 'QR Ph', maya: 'Maya', card: 'card' }[r.paid_with] || r.paid_with) : '');
     if (r.gateway === 'hitpay') return 'HitPay' + (r.paid_with ? ' · ' + ({ gcash: 'GCash', qrph: 'QR Ph', maya: 'Maya', card: 'card' }[r.paid_with] || r.paid_with) : '');
     if (r.payment_method === 'online') { var f = String(r.maya_fund_source || r.paid_with || '').toLowerCase(); return 'Maya' + (/card|visa|master/.test(f) ? ' · card' : /qr/.test(f) ? ' · QR Ph' : /wallet|maya/.test(f) ? ' · wallet' : ''); }
     return r.paid_with === 'card' ? 'Card (counter)' : 'Cash';

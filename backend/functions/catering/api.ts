@@ -1,6 +1,6 @@
 import { json, siteFor } from "./shared.ts";
 import { emailTeam } from "./notify.ts";
-import { openCateringPay, settleCateringPay, isCateringRef } from "./catpay.ts";
+import { openCateringPay, settleCateringPay, isCateringRef, catGateway, catSandbox, type HitpaySettings } from "./catpay.ts";
 
 // Catering for customers: the inquiry form and the event page (bill, chat, receipt, payment). Moved out of "member" on
 // Dec 28, 2026 so catering changes never touch customer login. member/ still answers pages that were opened before that.
@@ -121,7 +121,7 @@ export async function cateringEvent(req: Request, db: any, a: string, b: Record<
     if (error) throw new Error(error.message);
     return data as Record<string, any>;
   };
-  const hp = async () => (await db.from("payment_settings").select("hitpay_env, hitpay_api_key").eq("id", 1).single()).data as { hitpay_env: string; hitpay_api_key: string | null } | null;
+  const hp = async () => (await db.from("payment_settings").select("hitpay_env, hitpay_api_key, paymongo_secret_key, paymongo_methods").eq("id", 1).single()).data as HitpaySettings | null;
 
   if (a === "cat_view") return catReply(req, await cat({ action: "view", read: b.read === true }));
   if (a === "cat_send") {
@@ -157,8 +157,8 @@ export async function cateringEvent(req: Request, db: any, a: string, b: Record<
   if (a === "cat_pay") {
     const kind = ["down", "partial", "balance"].includes(String(b.kind)) ? String(b.kind) : "";
     const ps = await hp();
-    if (!ps?.hitpay_api_key) return catReply(req, { error: "pay_off" });
-    const sandbox = ps.hitpay_env !== "production"; // sandbox payments are TEST payments and never count as money
+    if (!ps || !catGateway(ps)) return catReply(req, { error: "pay_off" });
+    const sandbox = catSandbox(ps); // sandbox / test-key payments are TEST payments and never count as money
     const test = b.test === true && sandbox;          // a test from the back office may run while online pay is still off
     const start = await cat({ action: "pay_start", kind, amount: kind === "partial" ? Math.round(Number(b.amount)) : null, test, sandbox });
     if (!start.ok) return catReply(req, start);
@@ -175,7 +175,7 @@ export async function cateringEvent(req: Request, db: any, a: string, b: Record<
     const g = await cat({ action: "pay_get", pay_ref });
     if (!g.ok) return catReply(req, g);
     let status = g.status;
-    if (["pending", "cancelled", "expired"].includes(status) && g.hitpay_request_id) { const ps = await hp(); if (ps?.hitpay_api_key) status = (await settleCateringPay(db, ps, pay_ref, g.hitpay_request_id)).status; }
+    if (["pending", "cancelled", "expired"].includes(status) && g.hitpay_request_id) { const ps = await hp(); if (ps && (ps.hitpay_api_key || ps.paymongo_secret_key)) status = (await settleCateringPay(db, ps, pay_ref, g.hitpay_request_id)).status; }
     return json(req, { ok: true, status, amount: g.amount });
   }
   return json(req, { error: "Unknown action" }, 400);
