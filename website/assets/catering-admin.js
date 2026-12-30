@@ -8,7 +8,7 @@
   var A = null, ST = {}, PRICES = [], MSGS = {}, PAYS = {}, OPEN = {}, watching = false;
   var STEXT = { pending: 'Waiting for payment', to_confirm: 'Transfer to confirm', paid: 'Paid', failed: 'Failed', expired: 'Timed out', cancelled: 'Replaced', rejected: 'Not received' };
   var STONE = { pending: 'wait', to_confirm: 'wait', paid: 'ok', failed: 'bad', expired: '', cancelled: '', rejected: 'bad' };
-  var METHOD = { hitpay: 'Online (HitPay)', bank: 'Bank transfer', qr: 'Store QR', cash: 'Cash' };
+  var METHOD = { hitpay: 'Online', bank: 'Bank transfer', qr: 'Store QR', cash: 'Cash' };
   var KIND = { down: 'Down payment', partial: 'Part payment', balance: 'Balance' };
   var UNIT = { per_pax: 'per guest', flat: 'flat price', per_event: 'per event', per_hour: 'per hour' };
   function $(id) { return document.getElementById(id); }
@@ -233,7 +233,7 @@
       if ($('cpr-auto').checked && !cup) { out.style.color = '#8A2A14'; out.textContent = 'Add the price per cup first, so the bill can be made automatically.'; return; }
       patch.cup_price = cup; patch.cup_sets = SETS.map(function (x) { return { sizes: x.sizes, price: x.price || null }; }); patch.auto_bill = $('cpr-auto').checked; patch.pay_qr = $('cpr-qr').checked;
       patch.down_pct = down; patch.balance_days = Math.min(days == null ? 3 : days, 60); patch.bank = bank; patch.pay_online = $('cpr-online').checked;
-      if (patch.pay_online && !ST.pay_online && !confirm('Turn on online payments for catering? Customers can then pay their bill through HitPay (GCash, Maya, cards, QR Ph) from their event page. HitPay must be in LIVE mode under Payments.')) return;
+      if (patch.pay_online && !ST.pay_online && !confirm('Turn on online payments for catering? Customers can then pay their bill online (PayMongo, or HitPay) from their event page. PayMongo must be on in LIVE mode under Payments.')) return;
     }
     A.sb.from('catering_settings').update(patch).eq('id', 1).select('down_pct,balance_days,bank,pay_online,show_prices,price_note,cup_price,cup_sets,auto_bill,pay_qr').single().then(function (r) {
       if (r.error) { out.style.color = '#8A2A14'; out.textContent = 'Could not save: ' + r.error.message; return; }
@@ -347,7 +347,7 @@
       '</div>' +
       '<div class="field"><label>Note on the bill (optional, the customer sees it)</label><input data-b="note" maxlength="600" value="' + esc(c.bill_note || '') + '" placeholder="e.g. Includes oat milk for 20 cups. Travel fee waived."></div>' +
       '<div style="font-size:13px;color:#4A3B2C;background:#FBF8F2;border-radius:12px;padding:8px 12px">' + (bankOk() ? 'Bank transfer details on the bill: <strong>' + esc(ST.bank.bank) + ' · ' + esc(ST.bank.account_name) + ' · ' + esc(ST.bank.account_no) + '</strong>' : '⚠ No bank details yet — the Owner adds them under “Catering prices → Payment settings”. Customers can still pay with ' + (ST.pay_qr ? 'the store QR.' : 'other methods you turn on.')) +
-      (ST.pay_online ? ' · Online payment (HitPay) is <strong>ON</strong>.' : ' · Online payment (HitPay) is <strong>OFF</strong>.') + '</div>' +
+      (ST.pay_online ? ' · Online payment is <strong>ON</strong>.' : ' · Online payment is <strong>OFF</strong>.') + '</div>' +
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="abtn primary" data-b="send"' + (canBill ? '' : ' disabled') + '>' + (c.bill_sent_at ? 'UPDATE THE BILL' : 'SEND BILL TO CUSTOMER') + '</button><span data-b="out" style="font-size:13px;font-weight:600"></span></div>' +
       (pays.length ? '<div><strong style="font-size:14px">Payments</strong>' + pays.map(function (p) {
         return '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #EFE6D3;padding:8px 0;font-size:13.5px"><span><strong>' + peso(p.amount) + '</strong> · ' + esc(KIND[p.kind] || p.kind) + ' · ' + esc(METHOD[p.method] || p.method) + (p.paid_with ? ' (' + esc(p.paid_with) + ')' : '') + (p.bank_ref ? ' · ref ' + esc(p.bank_ref) : '') + (p.is_test ? ' <span class="pill wait">TEST — not counted</span>' : '') + '<br><span style="color:#6B5A45">' + esc(p.ref) + ' · ' + esc(when(p.paid_at || p.created_at)) + (p.note ? ' · ' + esc(p.note) : '') + '</span></span>' +

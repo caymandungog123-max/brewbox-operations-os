@@ -1,4 +1,5 @@
-import { admin, json, cors, siteFor, paySettings, createCheckout, createGcash, createHitpay, hitpayTest, xenditTest } from "./shared.ts";
+import { admin, json, cors, siteFor, paySettings, createCheckout, createGcash, createHitpay, createPaymongo, hitpayTest, xenditTest } from "./shared.ts";
+import { pmTest } from "./paymongo.ts";
 import { matchZone, meters } from "./zones.ts";
 
 function manilaYmd() {
@@ -113,7 +114,7 @@ Deno.serve(async (req) => {
     }
     const table_no = order_type === "dine_in" ? (root ? root.table_no : clean(b.table_no, 10) || null) : null;
     const notes = clean(b.notes, 300) || null;
-    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : b.payment === "hitpay" ? "hitpay" : b.payment === "wallet" ? "wallet" : "";
+    const payment = b.payment === "cash" ? "cash" : b.payment === "online" ? "online" : b.payment === "gcash" ? "gcash" : b.payment === "qr" ? "qr" : b.payment === "hitpay" ? "hitpay" : b.payment === "paymongo" ? "paymongo" : b.payment === "wallet" ? "wallet" : "";
     const pay_ref = payment === "qr" ? clean(b.pay_ref, 40).replace(/\s+/g, "") : null;
     // QR: the receipt screenshot is required (kept for good in the private receipts folder); the reference number is optional
     let proof: { bytes: Uint8Array; ext: string; type: string } | null = null;
@@ -164,13 +165,16 @@ Deno.serve(async (req) => {
     if (!payment) errs.payment = "Choose how you’ll pay.";
     if (payment === "wallet" && !/^[0-9a-f-]{36}$/i.test(String(b.member || ""))) errs.payment = "Sign in to pay with your TBB Wallet.";
     if (payment === "qr" && !proof) errs.pay_ref = "Upload the screenshot of your Maya / InstaPay receipt so our team can check your payment.";
-    const needsTerms = payment === "online" || payment === "gcash" || payment === "qr" || payment === "hitpay";
+    const needsTerms = payment === "online" || payment === "gcash" || payment === "qr" || payment === "hitpay" || payment === "paymongo";
     if (needsTerms && b.pay_terms !== PAY_TERMS && b.pay_terms !== "2026-12-14") errs.pay_terms = "Tick “I agree” to pay this way.";
     if (Object.keys(errs).length) return json(req, { error: "Please check your details.", fields: errs }, 422);
 
     const ps = await paySettings(db);
     const testMode = ps.env === "sandbox";
     if (payment === "hitpay" && !st.accept_hitpay && !(hitpayTest(ps) && b.test === true && ps.hitpay_api_key)) return json(req, { error: "Online payment isn’t available right now. Please choose another way to pay." }, 409);
+    const pmT = pmTest(ps.paymongo_secret_key);
+    if (payment === "paymongo" && !ps.paymongo_secret_key) return json(req, { error: "Online payment isn’t set up yet. Please choose another way to pay." }, 409);
+    if (payment === "paymongo" && !st.accept_paymongo && !(pmT && b.test === true)) return json(req, { error: "Online payment isn’t available right now. Please choose another way to pay." }, 409);
     if (payment === "qr" && st.accept_qr === false) return json(req, { error: "QR payment is not available right now. Please choose another way to pay." }, 409);
     if (payment === "cash" && !st.accept_cash) return json(req, { error: "Pay-at-counter is not available right now." }, 409);
     if (payment === "online" && !st.accept_online && !(testMode && b.test === true))
@@ -275,7 +279,7 @@ Deno.serve(async (req) => {
     const { data: order, error: oe } = await db.from("orders").insert({
       ref, customer_name: name, phone: ph, order_type, table_no, notes, items: lines, subtotal, total, container_fee, delivery_address, delivery_landmark, delivery_fee, cash_tendered,
       // QR = our own InstaPay QR, paid by the customer before pickup. No gateway: staff check the reference in the Maya app, then MARK PAID.
-      payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" || payment === "wallet" ? null : payment === "gcash" ? "xendit" : payment === "hitpay" ? "hitpay" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
+      payment_method: payment === "cash" || payment === "qr" ? "cash" : "online", gateway: payment === "cash" || payment === "qr" || payment === "wallet" ? null : payment === "gcash" ? "xendit" : payment === "hitpay" ? "hitpay" : payment === "paymongo" ? "paymongo" : "maya", payment_status: payment === "cash" || payment === "qr" ? "pay_at_counter" : "pending",
       ...(payment === "qr" ? { paid_with: "qrph", pay_ref: pay_ref || null } : {}),
       ...(root ? { parent_ref: root.ref, batch_no } : {}),
       // a delivery batch goes to the same drop with the same rider (if one is already on the first order and hasn't left)
@@ -284,7 +288,7 @@ Deno.serve(async (req) => {
         ...(root.rider_id && !root.out_at ? { rider_id: root.rider_id, assigned_at: new Date().toISOString(), rider_accepted_at: root.rider_accepted_at } : {}) } : {}),
       ...(order_type === "delivery" && !root ? { delivery_consent_at: new Date().toISOString(), delivery_consent_v: DELIVERY_TERMS, drop_lat: drop?.lat, drop_lng: drop?.lng, drop_acc: drop?.acc, drop_km,
         ...(useZones ? { delivery_zone_id: zone?.id ?? null, delivery_zone: zone?.name ?? null, delivery_zone_flag: zone_flag } : {}) } : {}),
-      ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : payment === "hitpay" ? hitpayTest(ps) : testMode && payment === "online", customer_id,
+      ...(needsTerms ? { pay_terms_version: PAY_TERMS, pay_terms_at: new Date().toISOString() } : {}), is_test: payment === "gcash" ? gTest : payment === "hitpay" ? hitpayTest(ps) : payment === "paymongo" ? pmT : testMode && payment === "online", customer_id,
     }).select("id, ref, access_token").single();
     if (oe || !order) throw new Error("Could not save order: " + (oe?.message || ""));
     if (root && order_type === "delivery" && root.rider_id && !root.out_at) { // the rider's live tracking covers this batch too
@@ -322,7 +326,7 @@ Deno.serve(async (req) => {
 
     const { data: full } = await db.from("orders").select("*").eq("ref", ref).single();
     try {
-      const co = payment === "gcash" ? await createGcash(db, full, site) : payment === "hitpay" ? await createHitpay(db, full, site) : await createCheckout(db, full, site);
+      const co = payment === "gcash" ? await createGcash(db, full, site) : payment === "hitpay" ? await createHitpay(db, full, site) : payment === "paymongo" ? await createPaymongo(db, full, site) : await createCheckout(db, full, site);
       return json(req, { ref, token: order.access_token, redirectUrl: co.redirectUrl, test: co.test });
     } catch (e) {
       await db.from("orders").update({ payment_status: "failed", maya_error: "Checkout could not be opened" }).eq("ref", ref);

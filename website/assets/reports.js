@@ -11,7 +11,7 @@
   var STATE = { paid: 'Paid', counter: 'Pay at counter (not paid yet)', pending: 'Awaiting online payment', failed: 'Failed / expired', cancelled: 'Cancelled', voided: 'Voided', refunded: 'Refunded' };
   var STATE_SHORT = { paid: 'PAID', counter: 'PAY AT COUNTER', pending: 'AWAITING PAYMENT', failed: 'FAILED/EXPIRED', cancelled: 'CANCELLED', voided: 'VOIDED', refunded: 'REFUNDED' };
   var TONE = { paid: 'ok', counter: 'wait', pending: 'wait', failed: 'bad', cancelled: 'bad', voided: 'bad', refunded: 'bad' };
-  var WAY = { cash: 'Cash', gcash: 'GCash', maya: 'Maya', qrph: 'QR Ph', hitpay: 'HitPay (online)', card: 'Card', wallet: 'Brew Box wallet', other: 'Other' };
+  var WAY = { cash: 'Cash', gcash: 'GCash', maya: 'Maya', qrph: 'QR Ph', hitpay: 'HitPay (online)', paymongo: 'PayMongo (online)', card: 'Card', wallet: 'Brew Box wallet', other: 'Other' };
   var TYPE = { dine_in: 'Dine-in', take_out: 'Take-out', delivery: 'Delivery' };
   var DEF_OFF = { state: {}, way: {}, type: {} }; // everything ticked to start
   function peso(n) { return '₱' + Number(n || 0).toLocaleString('en-PH'); }
@@ -33,7 +33,7 @@
     if (w === 'debit_card' || w === 'credit_card') return 'card';
     if (w && WAY[w]) return w;
     if (w) return 'other';
-    if (o.payment_method === 'online') return o.gateway === 'hitpay' ? 'hitpay' : o.gateway === 'xendit' ? 'gcash' : 'maya';
+    if (o.payment_method === 'online') return o.gateway === 'hitpay' ? 'hitpay' : o.gateway === 'paymongo' ? 'paymongo' : o.gateway === 'xendit' ? 'gcash' : 'maya';
     return 'cash';
   }
   function wayTxt(o) { return WAY[way(o)] || 'Other'; }

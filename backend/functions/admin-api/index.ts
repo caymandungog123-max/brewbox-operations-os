@@ -1,9 +1,12 @@
 import { admin, json, cors, mayaBase, basic, paySettings, syncOrder, gatewayLookup, hitpayBase, hitpayGet, hitpayPaid } from "./shared.ts";
 import { pushOrder, pushRider, emailTeam, metres, vapidKeys, pushStaff } from "./notify.ts";
 import { mayaLookup, settleMayaTopup } from "./mayatopup.ts";
+import { paymongoTopupLookup, settlePaymongoTopup } from "./pmtopup.ts";
+import { PM_METHODS, pmKeyOk, pmLive, pmCheckKey, pmRegisterWebhook } from "./paymongo.ts";
 const WEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/maya-webhook";
 const XWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/xendit-webhook";
 const HWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/hitpay-webhook";
+const PWEBHOOK = Deno.env.get("SUPABASE_URL") + "/functions/v1/paymongo-webhook";
 const EVENTS = ["PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"];
 const SHARED_SANDBOX_PK = "pk-Z0OSzLvIcOI2UIvDhdTGVVfRSSeiGStnceqwUE7n0Ah";
 const SHARED_SANDBOX_SK = "sk-X8qolYjy62kIzEbr0QRK1h4b4KDVHaNcwMYk39jInSl";
@@ -521,9 +524,14 @@ Deno.serve(async (req) => {
       }
       if (b.action === "wallet_settle") { // a top-up the provider shows paid that never reached the wallet (missed webhook): ask again, then the usual rules apply
         const ref = String(b.ref || "").slice(0, 30);
-        const { data: tp } = await db.from("wallet_topups").select("ref, amount, status, gateway, hitpay_request_id").eq("ref", ref).maybeSingle();
+        const { data: tp } = await db.from("wallet_topups").select("ref, amount, status, gateway, hitpay_request_id, paymongo_session_id").eq("ref", ref).maybeSingle();
         if (!tp || tp.status !== "pending") return json(req, { error: "That top-up isn’t waiting." }, 409);
         const ps = await paySettings(db);
+        if (tp.gateway === "paymongo") {
+          const m = await paymongoTopupLookup(ps, tp);
+          if (m.status !== "paid") return json(req, { error: "PayMongo doesn’t show this top-up as paid." }, 409);
+          return json(req, await settlePaymongoTopup(db, ps, tp));
+        }
         if (tp.gateway === "maya") {
           const m = await mayaLookup(ps, tp.ref);
           if (m.status !== "paid") return json(req, { error: "Maya doesn’t show this top-up as paid." }, 409);
@@ -543,13 +551,16 @@ Deno.serve(async (req) => {
         const from = new Date(String(b.from || "")), to = new Date(String(b.to || ""));
         if (isNaN(+from) || isNaN(+to) || to <= from || +to - +from > 32 * 864e5) return json(req, { error: "Pick a date range of up to a month." }, 422);
         const ps = await paySettings(db);
-        if (!ps.secret_key && !ps.hitpay_api_key) return json(req, { error: "Add your Maya keys in Payments first." }, 409);
+        if (!ps.secret_key && !ps.hitpay_api_key && !ps.paymongo_secret_key) return json(req, { error: "Add your PayMongo or Maya keys in Payments first." }, 409);
         const { topups } = await W({ action: "topups", from: from.toISOString(), to: to.toISOString() });
         const rows: Record<string, unknown>[] = [];
         for (const t of (topups || []).slice(0, 300)) {
-          const gwName = t.gateway === "maya" ? "Maya" : "HitPay";
+          const gwName = t.gateway === "maya" ? "Maya" : t.gateway === "paymongo" ? "PayMongo" : "HitPay";
           let hp: { name: string; status: string; amount?: number } | null = null;
-          if (t.gateway === "maya" && ps.secret_key) {
+          if (t.gateway === "paymongo" && ps.paymongo_secret_key) {
+            const m = await paymongoTopupLookup(ps, { ref: t.ref, paymongo_session_id: t.paymongo_session_id || null });
+            if (m.status !== "unknown") hp = { name: "PayMongo", status: m.status, amount: m.amount };
+          } else if (t.gateway === "maya" && ps.secret_key) {
             const m = await mayaLookup(ps, t.ref);
             if (m.status !== "unknown") hp = { name: "Maya", status: m.status, amount: m.amount };
           } else if (t.hitpay_request_id && ps.hitpay_api_key) {
@@ -576,7 +587,7 @@ Deno.serve(async (req) => {
         if (isNaN(+from) || isNaN(+to) || to <= from) return json(req, { error: "Pick a valid date range." }, 422);
         if (+to - +from > 400 * 864e5) return json(req, { error: "Pick a range of about a year or less." }, 422);
         const { data: rows, error } = await db.from("orders")
-          .select("id,ref,created_at,customer_name,phone,total,payment_method,payment_status,gateway,paid_with,pay_ref,maya_payment_id,maya_fund_source,xendit_charge_id,hitpay_request_id,hitpay_payment_id,gateway_receipt,paid_amount,paid_at,checkout_opened_at,recheck_at,maya_error,is_test,entry_source,pay_terms_version,pay_terms_at,status")
+          .select("id,ref,created_at,customer_name,phone,total,payment_method,payment_status,gateway,paid_with,pay_ref,maya_payment_id,maya_fund_source,xendit_charge_id,hitpay_request_id,hitpay_payment_id,paymongo_session_id,paymongo_payment_id,gateway_receipt,paid_amount,paid_at,checkout_opened_at,recheck_at,maya_error,is_test,entry_source,pay_terms_version,pay_terms_at,status")
           .gte("created_at", from.toISOString()).lt("created_at", to.toISOString()).order("created_at", { ascending: false }).limit(3000);
         if (error) throw error;
         const refs = (rows || []).map((r: any) => r.ref);
@@ -602,7 +613,7 @@ Deno.serve(async (req) => {
           if (okEv && r.payment_status !== "paid") flags.push("paid_at_gateway_not_marked");
           const amt = Number.isFinite(evAmt) ? Math.round(evAmt) : r.paid_amount;
           if (r.payment_status === "paid" && amt != null && amt !== r.total) flags.push("amount_mismatch");
-          if (online && r.payment_status === "paid" && !(r.maya_payment_id || r.xendit_charge_id || r.hitpay_payment_id)) flags.push("no_gateway_reference");
+          if (online && r.payment_status === "paid" && !(r.maya_payment_id || r.xendit_charge_id || r.hitpay_payment_id || r.paymongo_payment_id)) flags.push("no_gateway_reference");
           if (r.pay_ref && refCount[r.pay_ref] > 1) flags.push("duplicate_reference");
           if (r.paid_with === "qrph" && r.payment_status !== "paid" && age > 120 && r.status !== "cancelled") flags.push("qr_not_verified");
           return { ...r, gateway_amount: amt ?? null, webhook_receipt: evRef, webhook_events: ev.length, last_webhook: ev[0]?.event_name || null, last_webhook_at: ev[0]?.received_at || null, flags };
@@ -632,7 +643,9 @@ Deno.serve(async (req) => {
     const ps = await paySettings(db);
     const view = (p: typeof ps) => ({ env: p.env, public_key: p.public_key, secret_key_masked: mask(p.secret_key), has_secret: !!p.secret_key, shared_test_keys: p.public_key === SHARED_SANDBOX_PK, webhook_url: WEBHOOK, webhook_registered_at: p.webhook_registered_at,
       gcash: { secret_masked: mask(p.xendit_secret_key), has_secret: !!p.xendit_secret_key, has_token: !!p.xendit_callback_token, mode: !p.xendit_secret_key ? null : p.xendit_secret_key.startsWith("xnd_production_") ? "live" : "test", webhook_url: XWEBHOOK },
-      hitpay: { env: p.hitpay_env, key_masked: mask(p.hitpay_api_key), has_key: !!p.hitpay_api_key, has_salt: !!p.hitpay_salt, webhook_url: HWEBHOOK } });
+      hitpay: { env: p.hitpay_env, key_masked: mask(p.hitpay_api_key), has_key: !!p.hitpay_api_key, has_salt: !!p.hitpay_salt, webhook_url: HWEBHOOK },
+      paymongo: { key_masked: mask(p.paymongo_secret_key), has_key: !!p.paymongo_secret_key, mode: !p.paymongo_secret_key ? null : pmLive(p.paymongo_secret_key) ? "live" : "test",
+        has_webhook: !!p.paymongo_webhook_secret, methods: p.paymongo_methods || ["qrph"], all_methods: PM_METHODS, webhook_url: PWEBHOOK } });
 
     if (b.action === "get_payment") return json(req, view(ps));
 
@@ -704,6 +717,47 @@ Deno.serve(async (req) => {
       if (env !== ps.hitpay_env && !salt) upd.hitpay_salt = null; // salts are per environment
       if (env === "sandbox") await db.from("store_settings").update({ accept_hitpay: false }).eq("id", 1);
       const { data, error } = await db.from("payment_settings").update(upd).eq("id", 1).select().single();
+      if (error) throw error;
+      return json(req, view(data));
+    }
+
+    if (b.action === "save_paymongo") { // secret key (sk_test_ or sk_live_), optional webhook secret pasted by hand, and the methods to show
+      const k = String(b.secret_key || "").trim(), ws = String(b.webhook_secret || "").trim();
+      if (k && !pmKeyOk(k)) return json(req, { error: "The PayMongo secret key starts with sk_test_ (test) or sk_live_ (live). Copy it again from PayMongo → Developers → API Keys (no spaces)." }, 422);
+      if (ws && !/^whsk_[A-Za-z0-9]{10,100}$/.test(ws)) return json(req, { error: "A PayMongo webhook secret starts with whsk_. Copy it again from PayMongo → Developers → Webhooks." }, 422);
+      if (!k && !ps.paymongo_secret_key) return json(req, { error: "Paste your PayMongo secret key." }, 422);
+      const upd: Record<string, unknown> = {};
+      if (k && k !== ps.paymongo_secret_key) { upd.paymongo_secret_key = k; upd.paymongo_webhook_secret = null; upd.paymongo_webhook_id = null; } // webhooks belong to one key's mode
+      if (ws) upd.paymongo_webhook_secret = ws;
+      if (Array.isArray(b.methods)) {
+        const m = [...new Set(b.methods.map(String))].filter((x) => PM_METHODS.includes(x));
+        if (!m.length) return json(req, { error: "Tick at least one way to pay." }, 422);
+        upd.paymongo_methods = m;
+      }
+      if (!Object.keys(upd).length) return json(req, view(ps));
+      if (k && !k.startsWith("sk_live_")) await db.from("store_settings").update({ accept_paymongo: false }).eq("id", 1);
+      if (upd.paymongo_webhook_secret === null) await db.from("store_settings").update({ accept_paymongo: false }).eq("id", 1);
+      const { data, error } = await db.from("payment_settings").update(upd).eq("id", 1).select().single();
+      if (error) throw error;
+      return json(req, view(data));
+    }
+
+    if (b.action === "test_paymongo") { // read-only: PayMongo accepts the key? which ways to pay has it switched on?
+      if (!ps.paymongo_secret_key) return json(req, { error: "Save your PayMongo secret key first." }, 422);
+      const c = await pmCheckKey(ps);
+      const want = ps.paymongo_methods || ["qrph"];
+      const off = c.methods.length ? want.filter((x) => !c.methods.includes(x)) : [];
+      return json(req, { mode: pmLive(ps.paymongo_secret_key) ? "LIVE" : "TEST", secret_key: c.ok ? "OK" : c.status === 401 ? "Rejected by PayMongo (401)" : `PayMongo didn’t answer (${c.status || "no connection"}) — try again`,
+        webhook: ps.paymongo_webhook_secret ? "Set up" : "Not set up yet — tap SET UP WEBHOOK", methods_on: c.methods, ticked_not_active: off, webhook_url: PWEBHOOK });
+    }
+
+    if (b.action === "paymongo_webhook") { // creates one webhook in the saved key's mode; PayMongo shows its secret only once, so we save it straight away
+      if (!ps.paymongo_secret_key) return json(req, { error: "Save your PayMongo secret key first." }, 422);
+      if (ps.paymongo_webhook_secret) return json(req, { error: "The webhook is already set up for this key." }, 409);
+      const w = await pmRegisterWebhook(ps, PWEBHOOK);
+      if ("error" in w && w.error) return json(req, { error: w.error, exists: !!(w as any).exists }, 409);
+      const ok = w as { id: string; secret: string };
+      const { data, error } = await db.from("payment_settings").update({ paymongo_webhook_secret: ok.secret, paymongo_webhook_id: ok.id }).eq("id", 1).select().single();
       if (error) throw error;
       return json(req, view(data));
     }

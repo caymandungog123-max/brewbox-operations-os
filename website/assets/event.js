@@ -1,6 +1,6 @@
 /* The customer's catering event page: event details, estimate, the bill, payments and a chat with the team.
    Everything goes through the member function with the event's private link (ref + t); nothing reads the database directly.
-   A payment shows as paid only after the server has asked HitPay itself (or the team confirmed a bank transfer). */
+   A payment shows as paid only after the server has asked PayMongo / HitPay itself (or the team confirmed a bank transfer). */
 (function () {
   var T = window.TBB, $ = function (id) { return document.getElementById(id); };
   var q = new URLSearchParams(location.search), ref = (q.get('ref') || '').toUpperCase(), tok = q.get('t') || '', payRef = (q.get('p') || '').toUpperCase();
@@ -187,7 +187,7 @@
   var first = payRef ? call('cat_check', { pay_ref: payRef }).then(function (r) {
     history.replaceState(null, '', location.pathname + '?ref=' + encodeURIComponent(ref) + '&t=' + encodeURIComponent(tok));
     if (r && r.status === 'paid') toast('✓ Payment received — ' + peso(r.amount) + '. Thank you!');
-    else if (r && r.status === 'pending') { toast('We’re waiting for HitPay to confirm your payment. This page updates by itself.'); setTimeout(function () { call('cat_check', { pay_ref: payRef }).then(function () { load(); }); }, 8000); }
+    else if (r && r.status === 'pending') { toast('We’re waiting for your payment to be confirmed. This page updates by itself.'); setTimeout(function () { call('cat_check', { pay_ref: payRef }).then(function () { load(); }); }, 8000); }
     else if (r && (r.status === 'failed' || r.status === 'expired')) toast('The payment didn’t go through. You can try again.');
   }).catch(function () {}) : Promise.resolve();
   first.then(function () { return load(true); }).then(poll);

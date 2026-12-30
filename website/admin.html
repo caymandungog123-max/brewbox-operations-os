@@ -250,7 +250,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
       <button class="tabbtn" data-tab="menu" type="button">Menu &amp; prices</button>
       <button class="tabbtn" data-tab="store" type="button">Store settings</button>
       <button class="tabbtn" data-tab="settle" type="button">Settlement <span id="st-badge" class="pill bad" hidden style="padding:2px 8px"></span></button>
-      <button class="tabbtn" data-tab="payments" type="button">Payments (HitPay · Maya · GCash)</button>
+      <button class="tabbtn" data-tab="payments" type="button">Payments (PayMongo · Maya · GCash · HitPay)</button>
       <button class="tabbtn" data-tab="team" type="button">Team</button>
       <button class="tabbtn" data-tab="wallet" type="button">TBB Wallet</button>
       <button class="tabbtn" data-tab="strategy" type="button">Strategy</button>
@@ -765,6 +765,25 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
     <!-- Payments -->
     <section id="t-payments" class="tabpanel" hidden style="display:flex;flex-direction:column;gap:18px;max-width:820px">
       <div class="card" style="display:flex;flex-direction:column;gap:14px;border:2px solid #182D09">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:28px">PayMongo</h2><span id="pgm-mode" class="pill">NOT SET UP</span></div>
+        <p style="color:#4A3B2C;font-size:14px">One secure PayMongo page for <strong>app orders, TBB Wallet top-ups and catering bills</strong>. Customers see only the ways to pay you tick below. <strong>QR Ph</strong> works with GCash, Maya and any bank app and has the lowest fee. When PayMongo is on, it replaces the separate Maya, GCash and HitPay buttons at checkout. Cash, your InstaPay QR and the TBB Wallet stay as they are. Refunds are never made from here: do them yourself in PayMongo.</p>
+        <form id="pgm-form" style="display:flex;flex-direction:column;gap:14px">
+          <div class="field"><label for="pgm-key">PayMongo secret key</label><input id="pgm-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="sk_test_… or sk_live_…"><small style="color:#6B5A45">Test keys (sk_test_) take practice payments only. Live keys (sk_live_) take real money. Stored only on our server and never shown again.</small></div>
+          <div class="field"><label>Ways to pay on the PayMongo page</label><div id="pgm-methods" style="display:flex;flex-direction:column;gap:8px"></div></div>
+          <div class="field"><label for="pgm-wsec">Webhook secret (only if needed)</label><input id="pgm-wsec" type="password" autocomplete="new-password" spellcheck="false" placeholder="Only if PayMongo already has this webhook (whsk_…)"></div>
+          <label class="toggle"><input type="checkbox" id="s-accept_paymongo"><span><strong>Accept online payment with PayMongo</strong><small>Only turns on after you save your LIVE key (sk_live_) and set up its webhook.</small></span></label>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">SAVE PAYMONGO</button><button class="abtn ghost" id="pgm-test" type="button">TEST WITH PAYMONGO</button><button class="abtn ghost" id="pgm-wh" type="button">SET UP WEBHOOK</button></div>
+          <p id="pgm-result" style="font-size:14px;color:#3F6421;font-weight:600" aria-live="polite"></p>
+        </form>
+        <div style="border-top:1px solid #EFE6D3;padding-top:14px;font-size:14px"><strong>Webhook URL</strong> (set up for you by the button): <code id="pgm-webhook"></code></div>
+        <ol class="steps">
+          <li>Sign up at PayMongo and finish its business verification. QR Ph is on from the start; ask PayMongo in <strong>Settings → Payment Methods</strong> for GCash, Maya or cards if you want them.</li>
+          <li><strong>Developers → API Keys</strong>: copy the <strong>test secret key</strong> (sk_test_…), paste it here and tap <strong>Save</strong>, then <strong>Set up webhook</strong> and <strong>Test</strong>.</li>
+          <li>Try a practice order at <a href="menu.html?test=1" target="_blank">menu.html?test=1</a> and pick <strong>Pay online</strong>.</li>
+          <li>When PayMongo approves your account, paste the <strong>live secret key</strong> (sk_live_…), Save, Set up webhook again (live has its own), then turn on <strong>Accept online payment with PayMongo</strong> and place one small real order.</li>
+        </ol>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:14px;border:2px solid #182D09">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:28px">HitPay — main payment portal</h2><span id="hp-mode" class="pill">NOT SET UP</span></div>
         <p style="color:#4A3B2C;font-size:14px">One secure checkout for <strong>GCash, Maya, QR Ph (any InstaPay bank app), e-wallets, bank transfer and Visa / Mastercard credit or debit cards</strong>. Customers see every method HitPay has switched on for your account. When HitPay is on, it replaces the separate Maya and GCash buttons at checkout. Cash at the counter / on delivery and your InstaPay QR stay as they are.</p>
         <form id="hp-form" style="display:flex;flex-direction:column;gap:14px">
@@ -1057,8 +1076,8 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbcall.js?v=202612140900"></script>
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
-<script src="assets/catering-admin.js?v=202612291500"></script>
-<script src="assets/admin.js?v=202612282345"></script>
+<script src="assets/catering-admin.js?v=202612301600"></script>
+<script src="assets/admin.js?v=202612301600"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
 <script src="assets/rider-pay-admin.js?v=202612221810"></script>
@@ -1066,9 +1085,9 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/activity.js?v=202612211500"></script>
 <script src="assets/strategy.js?v=202612282345"></script>
 <script src="assets/btprint.js?v=202612221700"></script>
-<script src="assets/reports.js?v=202612230130"></script>
+<script src="assets/reports.js?v=202612301600"></script>
 <script src="assets/kds-print.js?v=202612221700"></script>
-<script src="assets/wallet-admin.js?v=202612211600"></script>
+<script src="assets/wallet-admin.js?v=202612301600"></script>
 <script src="assets/training.js?v=202612271000"></script>
 <div id="bo-bar" hidden role="region" aria-label="Install the back office app" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#F5EEDF;border-top:1px solid #CDBF9F;box-shadow:0 -6px 24px rgba(24,45,9,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom))">
   <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
