@@ -415,6 +415,7 @@ Deno.serve(async (req) => {
       if (!isOwner) return json(req, { error: "Only the owner can change verified-account settings." }, 403);
       const { data: cur } = await db.from("payment_settings").select("semaphore_api_key, semaphore_sender, resend_api_key, resend_from").eq("id", 1).single();
       const { data: cst } = await db.from("store_settings").select("require_account, require_email_verified, require_phone_verified").eq("id", 1).single();
+      let smsNote: string | null = null;
       if (b.action === "save_sms") {
         const upd: Record<string, unknown> = {};
         const key = String(b.api_key || "").trim(), sender = b.sender === undefined ? undefined : String(b.sender || "").trim();
@@ -459,13 +460,20 @@ Deno.serve(async (req) => {
         if (!cur?.semaphore_api_key) return json(req, { error: "Save your Semaphore key first." }, 422);
         const f = new FormData(); f.set("apikey", cur.semaphore_api_key); f.set("number", to); f.set("message", "The Brew Box: test text from your back office. Verified accounts are ready.");
         if (cur.semaphore_sender) f.set("sendername", cur.semaphore_sender);
-        const r = await fetch("https://api.semaphore.co/api/v4/messages", { method: "POST", body: f });
-        const out = await r.text();
+        let r = await fetch("https://api.semaphore.co/api/v4/messages", { method: "POST", body: f });
+        let out = await r.text();
+        let fromDefault = false;
+        if (cur.semaphore_sender && /sendername/i.test(out.slice(0, 300))) { // sender name not approved yet: same as customer codes, use Semaphore's default sender
+          f.delete("sendername"); fromDefault = true;
+          r = await fetch("https://api.semaphore.co/api/v4/messages", { method: "POST", body: f });
+          out = await r.text();
+        }
         if (!r.ok || /error|invalid/i.test(out.slice(0, 200))) return json(req, { error: "Semaphore refused: " + out.slice(0, 200) }, 422);
+        if (fromDefault) smsNote = "Sent from Semaphore’s default sender, because your sender name " + cur.semaphore_sender + " isn’t approved yet. Customer codes do the same.";
       }
       const { data: p2 } = await db.from("payment_settings").select("semaphore_api_key, semaphore_sender, resend_api_key, resend_from").eq("id", 1).single();
       const { data: s2 } = await db.from("store_settings").select("require_account, require_email_verified, require_phone_verified").eq("id", 1).single();
-      return json(req, { has_key: !!p2?.semaphore_api_key, key_masked: p2?.semaphore_api_key ? mask(p2.semaphore_api_key) : null, sender: p2?.semaphore_sender || null,
+      return json(req, { note: smsNote, has_key: !!p2?.semaphore_api_key, key_masked: p2?.semaphore_api_key ? mask(p2.semaphore_api_key) : null, sender: p2?.semaphore_sender || null,
         has_email: !!p2?.resend_api_key, resend_from: p2?.resend_from || null,
         require: !!s2?.require_account, require_email: !!s2?.require_email_verified, require_phone: s2?.require_phone_verified !== false });
     }
