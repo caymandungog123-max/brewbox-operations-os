@@ -1981,7 +1981,7 @@
     });
     $('sm-test').addEventListener('click', function () {
       var r = $('sm-result'); r.style.color = '#6B5A45'; r.textContent = 'Sending…';
-      api('test_sms', { to: $('sm-to').value.trim() }).then(function (d) { if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Sent! The text should arrive within a minute.'; });
+      api('test_sms', { to: $('sm-to').value.trim() }).then(function (d) { if (d.error) { r.style.color = '#8A2A14'; r.textContent = d.error; return; } r.style.color = '#3F6421'; r.textContent = 'Sent! The text should arrive within a minute.' + (d.note ? ' ' + d.note : ''); });
     });
     ['sm-require', 'sm-require-email', 'sm-require-phone'].forEach(function (id) {
       if (!$(id)) return;

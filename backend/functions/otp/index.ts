@@ -68,8 +68,16 @@ Deno.serve(async (req) => {
         const f = new FormData();
         f.set("apikey", ps.semaphore_api_key); f.set("number", issued.target); f.set("message", msg.replace(issued.code, "{otp}")); f.set("code", issued.code);
         if (ps.semaphore_sender) f.set("sendername", ps.semaphore_sender);
-        const res = await fetch("https://api.semaphore.co/api/v4/otp", { method: "POST", body: f });
-        const out = await res.json().catch(() => null);
+        let res = await fetch("https://api.semaphore.co/api/v4/otp", { method: "POST", body: f });
+        let out = await res.json().catch(() => null);
+        // Sender name not approved yet (Semaphore says "senderName ... not valid", nothing is sent or charged):
+        // send once more from Semaphore's default sender so the customer still gets the code.
+        if (ps.semaphore_sender && !res.ok && /sendername/i.test(JSON.stringify(out || ""))) {
+          console.error("sms sender name refused, sending from Semaphore's default sender", res.status);
+          f.delete("sendername");
+          res = await fetch("https://api.semaphore.co/api/v4/otp", { method: "POST", body: f });
+          out = await res.json().catch(() => null);
+        }
         const sent = Array.isArray(out) ? out[0] : out;
         if (!res.ok || !sent || String(sent.code ?? issued.code) !== issued.code) throw new Error("sms " + res.status + " " + JSON.stringify(out).slice(0, 160));
       } else {
