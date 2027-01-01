@@ -33,6 +33,11 @@ const MSG: Record<string, [string, number]> = {
   expired: ["That took too long. Please try again.", 400],
   mismatch: ["Please try again.", 400],
   no_email: ["Add your email to your account first.", 409],
+  confirm_delete: ["Type DELETE to confirm.", 400],
+  open_order: ["You have an order in progress. Once it’s done, you can delete your account.", 409],
+  open_topup: ["A wallet top-up is still being checked. Once it’s done, you can delete your account.", 409],
+  open_wallet_request: ["Your wallet request is still open. Once we answer it, you can delete your account.", 409],
+  open_catering: ["You have a catering booking that’s still open. Please call us to finish or cancel it first.", 409],
 };
 
 async function api(db: Db, p: Record<string, unknown>) {
@@ -320,7 +325,13 @@ export async function handle(req: Request, db: Db): Promise<Response> {
   }
   if (a === "me" || a === "pk_clear") return reply(req, await api(db, { action: a, token }));
   if (a === "marketing") return reply(req, await api(db, { action: "marketing", token, marketing: b.marketing === true }));
-  if (a === "delete") return reply(req, await api(db, { action: "delete", token }));
+  if (a === "delete") { // account holder: deletes the account (needs the word DELETE); family member: leaves the card
+    const { data, error } = await db.rpc("member_delete_account", { p: { token, confirm: String(b.confirm || "").trim().toUpperCase() } });
+    if (error) throw new Error(error.message);
+    const r = (data || {}) as Record<string, any>;
+    if (r.error === "wallet_balance") return json(req, { error: "Your TBB Wallet still has ₱" + Number(r.balance || 0).toLocaleString("en-PH") + ". Use it on an order first, or tap Help & Support and we’ll sort it out with you. Then you can delete your account.", code: "wallet_balance" }, 409);
+    return reply(req, r);
+  }
   if (a === "family_add") {
     const name = clean(b.name, 60);
     if (name.length < 2) return json(req, { error: "Please enter their name.", fields: { name: "Please enter their name." } }, 422);
