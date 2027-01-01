@@ -1173,6 +1173,20 @@
       members = r[0].data; mOrders = r[1].data; mVisits = r[2].data; loy = r[3].data;
       drawLoy(); drawMembers(); if (openId) openProfile(openId);
     });
+    drawDeleted();
+  }
+  // Accounts customers deleted themselves (no names or numbers are kept)
+  function drawDeleted() {
+    if (!$('c-del-rows')) return;
+    sb.from('customer_deletions').select('*').order('deleted_at', { ascending: false }).limit(200).then(function (r) {
+      if (r.error) { $('c-deleted').hidden = true; return; }
+      $('c-deleted').hidden = false;
+      var rows = r.data || [];
+      $('c-del-empty').hidden = rows.length > 0;
+      $('c-del-rows').innerHTML = rows.map(function (d) {
+        return '<tr style="border-top:1px solid #EFE6D3"><td style="padding:8px">' + esc(stamp(d.deleted_at)) + '</td><td>' + esc(d.card_no || '') + '</td><td>' + esc(d.tier ? d.tier.charAt(0).toUpperCase() + d.tier.slice(1) : '') + '</td><td>' + esc(d.member_since ? stamp(d.member_since).split(',')[0] : '') + '</td><td>' + Number(d.points_given_up || 0).toLocaleString('en-PH') + '</td><td>' + Number(d.orders_kept || 0) + '</td></tr>';
+      }).join('');
+    });
   }
   function drawLoy() {
     // Points program settings: the Owner, or a team member the Owner gave "Points program" access (Team tab)

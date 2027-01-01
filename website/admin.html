@@ -509,6 +509,15 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
           <tbody id="c-rows"></tbody></table></div>
         <p id="c-empty" style="color:#6B5A45" hidden>No members yet. They appear here as soon as someone joins on the website.</p>
       </div>
+
+      <div class="card" id="c-deleted" style="display:flex;flex-direction:column;gap:10px">
+        <h2 style="font-size:20px">Accounts deleted by customers</h2>
+        <p style="color:#6B5A45;font-size:14px;margin:0">Customers can delete their own account on the website (My Brew Box Club → Delete my account). Their name, mobile and points are removed. Their past orders and wallet records stay in the books as “Deleted customer”. Nothing is refunded.</p>
+        <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:520px">
+          <thead><tr style="text-align:left;color:#6B5A45;font-size:12px;letter-spacing:.08em"><th style="padding:8px">DELETED</th><th>CARD NO.</th><th>LEVEL</th><th>MEMBER SINCE</th><th>POINTS GIVEN UP</th><th>ORDERS KEPT</th></tr></thead>
+          <tbody id="c-del-rows"></tbody></table></div>
+        <p id="c-del-empty" style="color:#6B5A45;margin:0" hidden>No customer has deleted their account yet.</p>
+      </div>
     </section>
 
     <!-- CRM: customer brain, texts, campaigns, text costs, data emails (assets/crm.js) -->
@@ -1091,7 +1100,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;c
 <script src="assets/tbbmap.js?v=202612141800"></script>
 <script src="assets/config.js?v=202612081600"></script>
 <script src="assets/catering-admin.js?v=202612301600"></script>
-<script src="assets/admin.js?v=202612302200"></script>
+<script src="assets/admin.js?v=202701011930"></script>
 <script src="assets/rider-kpi.js?v=202612221500"></script>
 <script src="assets/sigpad.js?v=202612221500"></script>
 <script src="assets/rider-pay-admin.js?v=202612221810"></script>

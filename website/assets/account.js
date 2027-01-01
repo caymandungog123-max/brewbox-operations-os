@@ -124,7 +124,7 @@
     if (on && P) P.flag(true);
     // consent and delete
     $('a-mktwrap').hidden = !r.is_owner; $('a-mkt').checked = !!r.marketing;
-    $('a-delete').textContent = r.is_owner ? 'DELETE MEMBERSHIP' : 'LEAVE THIS CARD';
+    $('a-delete').textContent = r.is_owner ? 'DELETE MY ACCOUNT' : 'LEAVE THIS CARD';
     if (wantBio) setTimeout(offerBio, 300);
   }
   function load() {
@@ -244,10 +244,39 @@
     if (open && ME) { drawQr(ME.card_no); try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {} }
   });
   $('a-signout').addEventListener('click', function () { if (window.confirm('Sign out on this phone? Your card and points stay safe.')) { clear(); location.href = 'index.html'; } });
+  // Delete my account (account holder) / leave this card (family member)
+  function gone(own) {
+    clear(); try { ['tbb_me', 'tbb_orders', 'tbb_last_order'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+    if (P) P.flag(false);
+    $('a-card').innerHTML = '<div class="acard"><p style="font-size:18px">' + (own ? 'Your account has been deleted. Salamat for being with us. You’re always welcome to join again.' : 'You have left the card.') + '</p></div>';
+  }
   $('a-delete').addEventListener('click', function () {
     var own = ME && ME.is_owner;
-    if (!window.confirm(own ? 'Delete your Brew Box Club membership, your TBB card, your family members’ access and all your points? This can’t be undone.' : 'Leave this card? You can be added again by the account holder.')) return;
-    T.post('member', { action: 'delete', token: tok() }).then(function (r) { if (r.deleted) { clear(); if (P) P.flag(false); $('a-card').innerHTML = '<div class="acard"><p style="font-size:18px">' + (own ? 'Your membership has been deleted. Salamat for being with us.' : 'You have left the card.') + '</p></div>'; } else $('a-msg').textContent = r.error || 'Something went wrong.'; });
+    if (!own) {
+      if (!window.confirm('Leave this card? You can be added again by the account holder.')) return;
+      T.post('member', { action: 'delete', token: tok() }).then(function (r) { if (r.deleted) gone(false); else $('a-msg').textContent = r.error || 'Something went wrong.'; });
+      return;
+    }
+    var pts = Number(ME.points || 0);
+    $('a-delwhat').innerHTML = [
+      'Your name, mobile number, email and birthday are removed.',
+      'Your TBB card, your level and your ' + pts.toLocaleString('en-PH') + ' points are gone. Points can’t be brought back.',
+      'Family members on your card lose access.',
+      'Your TBB Wallet must be at ₱0 first.',
+      'Past orders stay in our books as “Deleted customer”, with no name, number or address.',
+      'This can’t be undone. You can join again anytime as a new member.'
+    ].map(function (x) { return '<li>' + x + '</li>'; }).join('');
+    $('a-delword').value = ''; $('a-delgo').disabled = true; $('a-delmsg').textContent = '';
+    $('a-delbox').hidden = false; $('a-delete').hidden = true; $('a-delword').focus();
+  });
+  $('a-delword').addEventListener('input', function () { $('a-delgo').disabled = this.value.trim().toUpperCase() !== 'DELETE'; });
+  $('a-delno').addEventListener('click', function () { $('a-delbox').hidden = true; $('a-delete').hidden = false; });
+  $('a-delgo').addEventListener('click', function () {
+    var b = this; b.disabled = true; $('a-delmsg').textContent = 'Deleting…';
+    T.post('member', { action: 'delete', token: tok(), confirm: $('a-delword').value.trim().toUpperCase() }).then(function (r) {
+      if (r.deleted) { gone(true); return; }
+      b.disabled = false; $('a-delmsg').textContent = r.error || 'Something went wrong. Please try again.';
+    });
   });
   $('a-privacy').innerHTML = window.TBB_PRIVACY || '';
   if (/[?&]code=1/.test(location.search)) $('a-codebox').open = true;

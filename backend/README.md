@@ -23,6 +23,7 @@ counter sign-in codes (`signin_codes`, `admin_signin_code()`), `support_requests
 Tests (local Postgres 16 on /tmp:55432, Deno, no live project touched):
 - `test/run_sql.sh` — schema, rules and permissions (40 checks)
 - `test/run_member.sh` — the member function incl. real passkey crypto (23 checks)
+- `test/run_delete_account.sh` — "Delete my account" (`public.member_delete_account`, migration `20270101_delete_my_account.sql`): refuses while the wallet has a balance or an order, top-up, wallet request or catering event is open; keeps orders and wallet records as "Deleted customer"; logs to `customer_deletions`. Page test: `node backend/test/delete_account_jsdom.js .`
 - `deno run -A test/devserver.ts` + `node test/browser_flow.js` — the pages in Chrome with a virtual fingerprint authenticator
 
 ## Activity log (migration `20261220_activity_log.sql`)

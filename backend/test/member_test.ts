@@ -136,11 +136,7 @@ try {
   r = await call({ action: "support", name: "", phone: "1", topic: "x", message: "" });
   ok(r.status === 422 && Object.keys(r.body.fields).length === 4, "support form checks");
 
-  // delete
-  r = await call({ action: "delete", token: owner });
-  ok(r.status === 200 && r.body.deleted, "holder deletes membership");
-  r = await call({ action: "me", token: ana });
-  ok(r.status === 404, "family sign-in ends with it");
+  // delete: "Delete my account" now goes through public.member_delete_account, tested in delete_fn_test.ts (run_delete_account.sh)
 } finally {
   await sql.end();
 }

@@ -223,7 +223,17 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
             <a class="btn" href="menu.html" style="background: #182D09; color: #F5EEDF">ORDER NOW</a>
             <a class="btn obtn" href="help.html">HELP &amp; SUPPORT</a>
             <button class="btn obtn" id="a-signout" type="button">SIGN OUT ON THIS PHONE</button>
-            <button class="btn" id="a-delete" type="button" style="background: transparent; color: #8A2A14; box-shadow: inset 0 0 0 1px #E0B9AE; border: 0; cursor: pointer">DELETE MEMBERSHIP</button>
+            <button class="btn" id="a-delete" type="button" style="background: transparent; color: #8A2A14; box-shadow: inset 0 0 0 1px #E0B9AE; border: 0; cursor: pointer">DELETE MY ACCOUNT</button>
+          </div>
+          <div id="a-delbox" hidden role="region" aria-labelledby="a-deltitle" style="border: 1px solid #E0B9AE; background: #FBF1EC; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; color: #4A3B2C; font-size: 14.5px">
+            <strong id="a-deltitle" style="font-size: 17px; color: #8A2A14">Delete your account?</strong>
+            <ul id="a-delwhat" style="margin: 0; padding-left: 18px; line-height: 1.6"></ul>
+            <label class="afield" for="a-delword">Type DELETE to confirm<input id="a-delword" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="DELETE"></label>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap">
+              <button class="btn" id="a-delgo" type="button" disabled style="background: #8A2A14; color: #fff; border: 0; cursor: pointer">DELETE MY ACCOUNT</button>
+              <button class="btn obtn" id="a-delno" type="button">KEEP MY ACCOUNT</button>
+            </div>
+            <p id="a-delmsg" style="margin: 0; font-weight: 700; color: #8A2A14" aria-live="polite"></p>
           </div>
         </div>
       </div>
@@ -243,7 +253,7 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
 <script src="assets/vendor/qrcode.js?v=1.4.4"></script>
 <script src="assets/google.js?v=202612151520"></script>
 <script src="assets/verify.js?v=202612261500"></script>
-<script src="assets/account.js?v=202612261500"></script>
+<script src="assets/account.js?v=202701011930"></script>
 <script src="assets/appnav.js?v=202612151300"></script>
 </body>
 </html>
