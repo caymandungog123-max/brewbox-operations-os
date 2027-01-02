@@ -2095,13 +2095,15 @@
         '<dt>Contact</dt><dd><strong>' + esc(c.name) + '</strong>' + (c.customer_id ? ' <span class="pill ok" style="padding:1px 8px">CLUB MEMBER</span>' : '') + '<br><a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a> · <a href="sms:' + esc(c.phone) + '">Text</a>' + (c.email ? ' · <a href="mailto:' + esc(c.email) + '?subject=' + encodeURIComponent('Your Brew Box catering inquiry ' + c.ref) + '">' + esc(c.email) + '</a>' : '') + '</dd>' +
         '</dl>' +
         '<div class="grid2" style="gap:10px"><div class="field"><label>Status</label><select data-k="status">' + Object.keys(CSTAT).map(function (k) { return '<option value="' + k + '"' + (k === c.status ? ' selected' : '') + '>' + CSTAT[k] + '</option>'; }).join('') + '</select></div>' +
-        '<div class="field"><label>Quote (₱)</label><input data-k="quote" type="number" min="0" step="1" inputmode="decimal" value="' + (c.quote_amount != null ? esc(c.quote_amount) : '') + '"></div></div>' +
+        '<div class="field"><label>Price for the customer (₱)</label><input data-k="quote" type="number" min="0" step="1" inputmode="decimal" value="' + (c.quote_amount != null ? esc(c.quote_amount) : '') + '"></div></div>' +
         '<div class="field"><label>Team notes (only staff see these)</label><textarea data-k="note" rows="2" maxlength="2000">' + esc(c.staff_note || '') + '</textarea></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn primary" data-a="save">SAVE</button>' +
         (c.archived_at ? '<button type="button" class="abtn ghost" data-a="unarchive">↩ UNARCHIVE</button>' : '<button type="button" class="abtn ghost" data-a="archive">🗄 ARCHIVE</button>') + '</div>';
       el.querySelector('[data-a="save"]').onclick = function () {
         var qv = el.querySelector('[data-k="quote"]').value;
-        catUpd(c, { status: el.querySelector('[data-k="status"]').value, quote_amount: qv === '' ? null : Number(qv), staff_note: el.querySelector('[data-k="note"]').value.trim() || null }, 'Saved.');
+        catUpd(c, { status: el.querySelector('[data-k="status"]').value, quote_amount: qv === '' ? null : Number(qv), staff_note: el.querySelector('[data-k="note"]').value.trim() || null }, 'Saved.', function (n) { // a new price goes to the customer too, after a yes
+          if (window.TBBCateringAdmin && Number(n.quote_amount || 0) !== Number(c.quote_amount || 0) && TBBCateringAdmin.unsent(n)) TBBCateringAdmin.sendPrice(n);
+        });
       };
       var ab = el.querySelector('[data-a="archive"],[data-a="unarchive"]');
       ab.onclick = function () { catUpd(c, { archived_at: c.archived_at ? null : new Date().toISOString() }, c.archived_at ? 'Restored.' : 'Archived.'); };
@@ -2109,10 +2111,10 @@
       box.appendChild(el);
     });
   }
-  function catUpd(c, patch, msg) {
+  function catUpd(c, patch, msg, then) {
     sb.from('catering_inquiries').update(patch).eq('id', c.id).select().single().then(function (r) {
       if (r.error) return toast('Could not save: ' + r.error.message, true);
-      cats = cats.map(function (x) { return x.id === c.id ? r.data : x; }); catDraw(); catBadge(); toast(msg);
+      cats = cats.map(function (x) { return x.id === c.id ? r.data : x; }); catDraw(); catBadge(); toast(msg); if (then) then(r.data);
     });
   }
   Array.prototype.forEach.call(document.querySelectorAll('#cat-filters [data-cf]'), function (b) {

@@ -120,19 +120,22 @@
     if (lastCount >= 0 && list.length > lastCount && list[list.length - 1].from !== 'customer') toast(list[list.length - 1].from === 'system' ? 'Your event was updated.' : 'New message from The Brew Box');
     lastCount = list.length;
   }
+  var shown = '', busy = false;
   function load(read) {
+    busy = true;
     return call('cat_view', { read: !!read && !document.hidden }).then(function (r) {
-      if (r && r.ok) draw(r); else if (!data) missing();
-    }).catch(function () { if (!data) $('ev-sub').textContent = 'No connection. Pull down to try again.'; });
+      busy = false;
+      if (r && r.ok) { var k = JSON.stringify(r, function (n, v) { return n === 'unread' ? undefined : v; }); if (k !== shown) { shown = k; draw(r); } } else if (!data) missing();
+    }).catch(function () { busy = false; if (!data) $('ev-sub').textContent = 'No connection. Pull down to try again.'; });
   }
-  function poll() { clearInterval(timer); timer = setInterval(function () { if (!document.hidden) load(true); }, 10000); }
+  function poll() { clearInterval(timer); timer = setInterval(function () { if (!document.hidden && !busy) load(true); }, 4000); } // live: the team's changes show within seconds
 
   function pay(kind, amount) {
     payErr('');
     var btns = document.querySelectorAll('#ev-pay .btn'); Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
     call('cat_pay', { kind: kind, amount: amount }).then(function (r) {
       Array.prototype.forEach.call(btns, function (b) { b.disabled = false; });
-      if (r && r.redirectUrl && /^https:\/\/[a-z0-9.-]*hit-pay\.com\//i.test(r.redirectUrl)) { location.href = r.redirectUrl; return; }
+      if (r && r.redirectUrl && /^https:\/\/([a-z0-9-]+\.)*(hit-pay|paymongo)\.com\//i.test(r.redirectUrl)) { location.href = r.redirectUrl; return; }
       payErr((r && r.error) || 'We couldn’t open the payment page. Please try again, or pay by bank transfer.');
     }).catch(function () { Array.prototype.forEach.call(btns, function (b) { b.disabled = false; }); payErr('No connection. Please try again.'); });
   }
@@ -180,7 +183,8 @@
     }).catch(function () { sending = false; er.textContent = 'No connection. Please try again.'; er.hidden = false; });
   });
   $('ev-msg').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); $('ev-msg-form').requestSubmit(); } });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && data) load(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(true); });
+  window.addEventListener('online', function () { load(true); }); window.addEventListener('pageshow', function (e) { if (e.persisted) load(true); });
 
   if (!/^CAT-\d{6}-[A-Z0-9]{4}$/.test(ref) || !/^[0-9a-f-]{36}$/i.test(tok)) { missing(); return; }
   // back from HitPay: check the payment with HitPay (through our server) before showing it

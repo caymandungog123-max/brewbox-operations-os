@@ -19,7 +19,8 @@
   function when(iso) { return new Date(iso).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
   function addDays(d, n) { var x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
   function today() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
-  function link(c) { return location.origin + '/event.html?ref=' + encodeURIComponent(c.ref) + '&t=' + encodeURIComponent(c.access_token); }
+  var SITE = 'https://thebrewbox.onrender.com'; // always the customer site: the event page can't load from the back office address
+  function link(c) { return SITE + '/event.html?ref=' + encodeURIComponent(c.ref) + '&t=' + encodeURIComponent(c.access_token); }
   var DRAFT = {};
   var ART = { aggressive: ['Aggressive', 'Lowest price that still makes money. For winning a big or repeat client.'], normal: ['Normal', 'Standard catering margin. The everyday choice.'], protective: ['Protective', 'Highest margin. For rush orders or far venues.'] };
   var TIERS = ['aggressive', 'normal', 'protective'];
@@ -270,6 +271,21 @@
         '<div style="color:#6B5A45">' + (q.lines || []).map(function (l) { return esc(l.label) + ' ' + peso(l.amount); }).join(' · ') + '</div>' : '') +
       (c.budget ? '<div>Customer’s budget: <strong>' + peso(c.budget) + '</strong>' + (q && q.budget_pax != null ? ' — covers up to ' + esc(q.budget_pax) + ' guests on this package' : '') + '</div>' : '') + '</div>';
   }
+  // a price typed on the card that the customer can't see yet
+  function unsent(c) { return c.quote_amount > 0 && Math.round(c.quote_amount) !== c.bill_total && ['declined', 'cancelled', 'completed'].indexOf(c.status) < 0; }
+  // Sends one price as the customer's bill (usual down payment and due date). Resolves true when it was sent.
+  function sendPrice(c) {
+    var t = Math.round(c.quote_amount), pct = ST.down_pct == null ? 50 : ST.down_pct, d = c.bill_total && c.bill_down != null ? Math.round(t * c.bill_down / c.bill_total) : Math.round(t * pct / 100);
+    var due = c.bill_due || (c.event_date ? addDays(c.event_date, -(ST.balance_days == null ? 3 : ST.balance_days)) : null); if (due && due < today()) due = today();
+    if (c.slot_state === 'waiting') { A.toast('Saved. Decide on the time slot first, then the customer can get the price.', true); return Promise.resolve(false); }
+    if (t < c.paid_total) { A.toast('That is less than the ' + peso(c.paid_total) + ' already paid, so it was not sent.', true); return Promise.resolve(false); }
+    if (!confirm('Send this price to ' + c.name + ' now?\n\nTotal ' + peso(t) + (d ? ', down payment ' + peso(d) : '') + (due ? ', balance due ' + phDay(due) : '') + '.\nIt shows on their event page right away. To change the down payment or date, tap Cancel and use the bill button.')) return Promise.resolve(false);
+    return A.sb.rpc('catering_send_bill', { p_id: c.id, p_total: t, p_down: d, p_due: due, p_note: c.bill_note || null }).then(function (r) {
+      var e = r.error ? r.error.message : r.data && r.data.error; if (e) { A.toast('The price was not sent: ' + e, true); return false; }
+      A.toast('Sent. ' + String(c.name || '').split(' ')[0] + ' sees it on the event page now.'); reload(); return true;
+    });
+  }
+  function linkMsg(c) { return 'Hi ' + String(c.name || '').split(' ')[0] + '! This is The Brew Box. Your ' + (c.event_type || 'event') + ' page is ready: see ' + (c.bill_sent_at ? 'your bill, ' : '') + 'our updates and chat with us here: ' + link(c); }
   // called by admin.js for every inquiry card it draws
   function card(el, c) {
     var top = document.createElement('div'); top.style.cssText = 'display:flex;flex-direction:column;gap:8px';
@@ -277,9 +293,13 @@
     top.innerHTML = (c.slot_state === 'waiting' && ['declined', 'cancelled', 'completed'].indexOf(c.status) < 0 ? '<div style="background:#F4E2C4;color:#5B3A24;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><strong>⏳ Waiting for your decision</strong><span style="font-size:13.5px">Another booking already holds this time. The customer asked to wait and can’t pay until you decide.</span><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn primary" data-x="take">WE CAN TAKE IT</button><button type="button" class="abtn ghost" data-x="skip">WE CAN’T</button></div></div>' : '') + estimateHtml(c) + '<div>' + moneyLine(c) + (tc ? ' <span class="pill wait">' + tc + ' PAYMENT' + (tc > 1 ? 'S' : '') + ' TO CONFIRM</span>' : '') + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="abtn" data-x="chat">💬 CHAT' + (un ? ' <span class="pill st-new" style="padding:1px 7px;margin-left:4px">' + un + ' NEW</span>' : '') + '</button>' +
       '<button type="button" class="abtn" data-x="bill">🧾 ' + (c.bill_sent_at ? 'BILL &amp; PAYMENTS' : 'MAKE THE BILL') + '</button>' +
-      '<button type="button" class="abtn ghost" data-x="link">🔗 COPY CUSTOMER LINK</button></div>' +
+      '<button type="button" class="abtn ghost" data-x="link">🔗 COPY CUSTOMER LINK</button>' +
+      (c.phone ? '<a class="abtn ghost" style="text-decoration:none;display:inline-flex;align-items:center" href="sms:' + esc(c.phone) + '?body=' + encodeURIComponent(linkMsg(c)) + '">📱 TEXT THE LINK</a>' : '') +
+      (c.email ? '<a class="abtn ghost" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="mailto:' + esc(c.email) + '?subject=' + encodeURIComponent('Your Brew Box event ' + c.ref) + '&body=' + encodeURIComponent(linkMsg(c)) + '">✉ EMAIL THE LINK</a>' : '') + '</div>' +
+      (unsent(c) ? '<div style="background:#F4E2C4;color:#5B3A24;border-radius:14px;padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13.5px"><span style="flex:1 1 180px"><strong>The customer can’t see ' + peso(c.quote_amount) + ' yet.</strong></span><button type="button" class="abtn primary" data-x="price">SEND THIS PRICE</button></div>' : '') +
       '<div data-p="chat" class="ochat"' + (OPEN[c.id] === 'chat' ? '' : ' hidden') + '></div><div data-p="bill"' + (OPEN[c.id] === 'bill' ? '' : ' hidden') + ' style="border-top:1px solid #EFE6D3;padding-top:10px;display:flex;flex-direction:column;gap:10px"></div>';
     var anchor = el.querySelector('.grid2'); el.insertBefore(top, anchor);
+    var sp = top.querySelector('[data-x="price"]'); if (sp) sp.onclick = function () { sendPrice(c); };
     top.querySelector('[data-x="link"]').onclick = function () {
       var u = link(c);
       (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { A.toast('Customer link copied. Send it by text or Messenger — it opens their event page with the chat and bill.'); })
@@ -497,6 +517,7 @@
   }
 
   window.TBBCateringAdmin = {
+    unsent: unsent, sendPrice: sendPrice,
     // admin.js calls init once it knows who is signed in, before drawing the Catering tab
     init: function (reloadFn) {
       A = window.TBBAdmin; hooks.reload = reloadFn || hooks.reload;
