@@ -18,11 +18,20 @@
   function byId(id) { for (var i = 0; i < P.length; i++) if (P[i].id === id) return P[i]; return null; }
   function sorted() { return P.slice().sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); }); }
   function priced(p) { return p.sizes && p.sizes.length && p.sizes.some(function (z) { return z.price > 0; }); }
+  // Card pictures and pour videos re-made on the textured "Our Signatures" background (tools/menu-bg/make.py).
+  // A slug not in this list (a new item) keeps its original picture until the tool is run for it.
+  var TX = {};
+  'americano asin-tibook bacon-pamahaw baguette basque-cheesecake bean-box-latte beef-spaghetti blue-ocean blueberry-cheesecake bulad cafe-latte cappuccino caramel-latte chicken-pops classic-waffles cookies-cream cornedbeef-pamahaw croissant honey-ginger hot-americano hot-bean-box-latte hot-cafe-latte hot-cappuccino hot-caramel-latte hot-sikwate hot-spanish-latte lakatan-muffin lemon-tea matcha-freeze matcha-latte pain-au-chocolat sikwate spanish-latte tableya-cake tableya-freeze ube-freeze ube-latte ube-macapuno-cheesecake wedges white-pasta-bacon white-pasta-chicken'.split(' ').forEach(function (s) { TX[s] = 1; });
+  function txMedia(slug) {
+    var m = T.media(slug);
+    if (TX[slug]) { m.poster = 'assets/img/poster-tx/' + slug + '.jpg?v=1'; m.video = 'assets/vid-tx/' + slug + '.mp4?v=1'; }
+    return m;
+  }
   function mediaFor(p, z) {
     var m = p.media || {};
-    if (z && z.slug) return T.media(z.slug);
-    if (z && m.hot && /^Hot/.test(z.label)) return T.media(m.hot);
-    return m.slug ? T.media(m.slug) : { poster: '', video: '', img: '', none: true };
+    if (z && z.slug) return txMedia(z.slug);
+    if (z && m.hot && /^Hot/.test(z.label)) return txMedia(m.hot);
+    return m.slug ? txMedia(m.slug) : { poster: '', video: '', img: '', none: true };
   }
   // Food, pasta, desserts and pastries are plated dishes, not pours: show the finished photo, never a half-played clip.
   var STILL = { Food: 1, Pasta: 1, Desserts: 1, Pastries: 1 };
@@ -139,7 +148,7 @@
       '.sheet{animation:dsheet .6s cubic-bezier(.16,1,.3,1) both}.scrim{animation:dscrim .35s ease both;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}' +
       '@keyframes dsheet{from{opacity:0;transform:translateY(28px) scale(.97)}to{opacity:1;transform:none}}@keyframes dscrim{from{opacity:0}to{opacity:1}}' +
       '#grid{transition:opacity .22s ease,transform .22s ease}#grid.swap{opacity:0;transform:translateY(8px)}' +
-      '.pnone{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;background:radial-gradient(90% 70% at 50% 40%,#2B5A2A 0%,#0E3F29 75%);color:#F5EEDF;font:500 17px/1.2 Fraunces,Georgia,serif}' +
+      '.pnone{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;background:radial-gradient(80% 70% at 50% 46%,#4F7A2C 0%,#2B4A16 40%,#182D09 70%,#10200A 100%);color:#F5EEDF;font:500 17px/1.2 Fraunces,Georgia,serif}' +
       '.pnone img{width:38%;max-width:84px;height:auto;opacity:.92}' +
       '@media (prefers-reduced-motion: reduce){.dprod img.in,.dglow,.dfloor,.dsheen{animation:none !important}}';
     document.head.appendChild(css);
