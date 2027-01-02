@@ -1184,7 +1184,7 @@
       var rows = r.data || [];
       $('c-del-empty').hidden = rows.length > 0;
       $('c-del-rows').innerHTML = rows.map(function (d) {
-        return '<tr style="border-top:1px solid #EFE6D3"><td style="padding:8px">' + esc(stamp(d.deleted_at)) + '</td><td>' + esc(d.card_no || '') + '</td><td>' + esc(d.tier ? d.tier.charAt(0).toUpperCase() + d.tier.slice(1) : '') + '</td><td>' + esc(d.member_since ? stamp(d.member_since).split(',')[0] : '') + '</td><td>' + Number(d.points_given_up || 0).toLocaleString('en-PH') + '</td><td>' + Number(d.orders_kept || 0) + '</td></tr>';
+        return '<tr style="border-top:1px solid #EFE6D3"><td style="padding:8px">' + esc(stamp(d.deleted_at)) + '</td><td>' + esc(d.card_no || '') + '</td><td>' + esc(d.tier ? d.tier.charAt(0).toUpperCase() + d.tier.slice(1) : '') + '</td><td>' + esc(d.member_since ? stamp(d.member_since).split(',')[0] : '') + '</td><td>' + Number(d.points_given_up || 0).toLocaleString('en-PH') + '</td><td>' + Number(d.orders_kept || 0) + '</td><td>' + (d.via === 'back office' ? 'Back office' : 'Customer') + '</td></tr>';
       }).join('');
     });
   }
@@ -1314,7 +1314,7 @@
       '<form id="cp-notes" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="field" style="flex:1;min-width:240px"><label for="cp-note">Staff notes (private)</label><input id="cp-note" maxlength="300" value="' + esc(m.notes || '') + '" placeholder="e.g. Likes less sugar"></div><label style="display:flex;gap:6px;align-items:center;font-size:14px;min-height:46px" title="For customers who ask not to get any text from us"><input type="checkbox" id="cp-nosms"' + (m.sms_opt_out ? ' checked' : '') + '> No texts at all</label><button class="abtn" type="submit">SAVE</button></form>' +
       '<div><span class="flabel">POINTS HISTORY</span><div id="cp-ledger" style="font-size:14px;color:#4A3B2C">Loading…</div></div>' +
       '<div><span class="flabel">RECENT PURCHASES</span><div style="font-size:14px">' + (ev.slice(0, 10).map(function (e) { return '<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #EFE6D3;padding:6px 0"><span>' + fmtDate(e.at) + ' · ' + e.channel + ' · ' + esc(e.pay) + '<br><span style="color:#6B5A45">' + esc(e.items.map(function (i) { return (i.qty > 1 ? i.qty + '× ' : '') + [i.name, i.size, i.flavor].filter(Boolean).join(' '); }).join(', ')) + '</span></span><strong>' + T.peso(e.amount) + '</strong></div>'; }).join('') || '<span style="color:#6B5A45">None yet.</span>') + '</div></div>' +
-      '<div style="border-top:1px solid #EFE6D3;padding-top:12px"><button class="abtn ghost" type="button" id="cp-del" style="color:#8A2A14">DELETE MEMBER</button> <small style="color:#6B5A45">Use when the customer asks to be removed. Their past orders stay for your records.</small></div>';
+      (isOwner() ? '<div style="border-top:1px solid #EFE6D3;padding-top:12px"><button class="abtn ghost" type="button" id="cp-del" style="color:#8A2A14">DELETE MEMBER</button> <small style="color:#6B5A45">Use when the customer asks to be removed. Their wallet must be at ₱0. Past orders and wallet records stay for your records as “Deleted customer”.</small></div>' : '');
     $('cp-close').onclick = function () { P.hidden = true; openId = null; };
     $('cp-export').onclick = function () { exportMember(m); };
     sb.from('points_ledger').select('*').eq('customer_id', id).order('created_at', { ascending: false }).limit(50).then(function (r) {
@@ -1359,9 +1359,29 @@
       e.preventDefault();
       sb.from('customers').update({ notes: $('cp-note').value.trim() || null, sms_opt_out: $('cp-nosms').checked, updated_at: new Date().toISOString() }).eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast('Saved.'); loadClub(); } });
     };
-    $('cp-del').onclick = function () {
-      if (!window.confirm('Delete ' + m.name + '’s membership and points? This can’t be undone.')) return;
-      sb.from('customers').delete().eq('id', id).then(function (r) { if (r.error) toast(r.error.message, true); else { toast('Member deleted.'); openId = null; $('c-profile').hidden = true; loadClub(); } });
+    if ($('cp-del')) $('cp-del').onclick = function () {
+      // same safe delete as the customer's own "Delete my account" (Owner only)
+      var w = window.prompt('Delete ' + m.name + '’s account? Their name, mobile, card and ' + Number(m.points || 0).toLocaleString('en-PH') + ' points are removed. Past orders and wallet records stay as “Deleted customer”. This can’t be undone.\n\nType DELETE to confirm.');
+      if (w == null) return;
+      if (w.trim().toUpperCase() !== 'DELETE') { toast('Not deleted. Type DELETE to confirm.', true); return; }
+      var btn = $('cp-del'); btn.disabled = true;
+      sb.rpc('staff_delete_customer', { p: { id: id, confirm: 'DELETE' } }).then(function (r) {
+        btn.disabled = false;
+        if (r.error) { toast(r.error.message, true); return; }
+        var d = r.data || {};
+        if (d.deleted) { toast('Member deleted. ' + (d.orders_kept || 0) + ' past orders kept as “Deleted customer”.'); openId = null; $('c-profile').hidden = true; loadClub(); return; }
+        var why = {
+          wallet_balance: 'Their TBB Wallet still has ₱' + Number(d.balance || 0).toLocaleString('en-PH') + '. It must be at ₱0 before the account can be deleted.',
+          open_order: 'They have an order in progress. Finish or cancel it first.',
+          open_topup: 'A wallet top-up is still being checked. Finish it first.',
+          open_wallet_request: 'Their wallet request is still open. Answer it first.',
+          open_catering: 'They have a catering booking that’s still open. Finish or cancel it first.',
+          owner_only: 'Only the Owner can delete a member.',
+          not_found: 'This member is already gone. Refresh the list.',
+          confirm_delete: 'Type DELETE to confirm.'
+        }[d.error] || 'Could not delete. Please try again.';
+        toast(why, true);
+      });
     };
   }
 

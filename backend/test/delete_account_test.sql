@@ -134,7 +134,7 @@ begin
   assert exists (select 1 from public.pos_customers where customer_id is null), 'pos';
   raise notice 'ok help requests, texts, catering and POS unlinked; waiting text dropped';
 
-  assert exists (select 1 from public.customer_deletions where card_no = c.card_no and tier = 'gold' and points_given_up = 340 and orders_kept = 3 and wallet_lines_kept = 2), 'deletion record';
+  assert exists (select 1 from public.customer_deletions where card_no = c.card_no and tier = 'gold' and points_given_up = 340 and orders_kept = 3 and wallet_lines_kept = 2 and via = 'customer'), 'deletion record';
   raise notice 'ok back office record (card, level, points, orders kept)';
 
   assert exists (select 1 from public.customers where id = b and name = 'Ben Reyes'), 'other customer touched';
