@@ -745,6 +745,11 @@
     }).then(function (r) {
       if (r.redirectUrl || r.next) {
         try { localStorage.setItem('tbb_last_order', JSON.stringify({ ref: r.ref, token: r.token })); } catch (e) {}
+        try { // this order came after a tap on a Home banner ad (last 24 h)? The database checks the order's ref + token and the tap itself
+          var at = JSON.parse(localStorage.getItem('tbb_ad_tap') || 'null'), sid = localStorage.getItem('tbb_ad_sid');
+          if (at && at.id && sid && Date.now() - at.at < 864e5) fetch(T.SUPABASE_URL + '/rest/v1/rpc/ad_order', { method: 'POST', keepalive: true, headers: { apikey: T.SUPABASE_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ p_ad: at.id, p_ref: r.ref, p_token: r.token, p_session: sid }) }).catch(function () {});
+        } catch (e) {}
         cart = []; save();
         if (otype === 'delivery' && $('dc-loc').checked) try { localStorage.setItem('tbb_loc_' + r.ref, 'on'); } catch (e) {} // order page keeps sharing without asking again
         try { var mine = JSON.parse(localStorage.getItem('tbb_orders') || '[]').filter(function (x) { return x.ref !== r.ref; }); mine.unshift({ ref: r.ref, token: r.token, at: new Date().toISOString() }); localStorage.setItem('tbb_orders', JSON.stringify(mine.slice(0, 10))); } catch (e) {}

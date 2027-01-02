@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Banner preview · The Brew Box</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<!-- Back office → Home banner ads shows this page in frames the width of a phone, a small laptop and a PC.
+     Same margins and the same slide CSS (assets/banner.js) as the Home page, so what you see here is what customers see. -->
+<style>
+html,body{margin:0;background:#FBF8F2;overflow:hidden}
+#apphome{background:linear-gradient(180deg,#FFFFFF 0%,#FBF8F2 100%);padding:clamp(20px,4vw,40px) clamp(16px,5vw,72px) clamp(28px,4vw,48px);font-family:Manrope,system-ui,sans-serif;color:#182D09}
+#apphome *{box-sizing:border-box}.ah-in{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:clamp(18px,3vw,28px)}
+.ah-track{overflow:hidden !important}
+#empty{font:600 15px Manrope,system-ui,sans-serif;color:#6B5A45;text-align:center;padding:60px 20px}
+</style>
+</head>
+<body>
+<section id="apphome"><div class="ah-in"><div class="ah-car"><div class="ah-track" id="ah-track"><div id="empty">Pick a design to see it here.</div></div></div></div></section>
+<script src="assets/banner.js?v=202701021600"></script>
+<script>
+(function () {
+  'use strict';
+  var track = document.getElementById('ah-track');
+  function show(d) {
+    if (!d || !d.ad) return;
+    track.innerHTML = window.TBBBanner.slide(d.ad, d.prods || [], { media: d.media || '', eager: true, preview: true });
+    var s = track.firstElementChild; if (s) { s.classList.add('on'); s.addEventListener('click', function (e) { e.preventDefault(); }); }
+    var h = document.getElementById('apphome').offsetHeight;
+    parent.postMessage({ tbbBannerHeight: h, frame: d.frame }, location.origin);
+  }
+  window.addEventListener('message', function (e) { if (e.origin !== location.origin || e.source !== parent) return; if (e.data && e.data.tbbBanner) show(e.data.tbbBanner); });
+  parent.postMessage({ tbbBannerReady: true }, location.origin);
+})();
+</script>
+</body>
+</html>
