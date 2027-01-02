@@ -107,8 +107,14 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
   .fam{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #E6D7BC;padding:10px 0}
   .invite{background:#F5EEDF;border-radius:14px;padding:14px;font-size:15px}
   .invite b{font-family:'Fraunces',Georgia,serif;font-size:28px;letter-spacing:.12em;display:block}
+  .rwbg{position:relative;overflow:hidden;min-height:70vh;color:#F5EEDF;background:radial-gradient(120% 60% at 90% 0%,#3F6421 0%,#182D09 45%,#10200A 100%)}
+  .rwbg:before{content:"";position:absolute;inset:0;background:url(assets/img/weave.jpg) center/300px;opacity:.05;pointer-events:none}
+  .rwbg>div{position:relative;z-index:1}
+  .rwbg .acard{box-shadow:0 18px 40px rgba(0,0,0,.28)}
+  #a-loading{color:#E6D7BC !important}
+  #a-card>div:first-child{box-shadow:0 24px 50px rgba(0,0,0,.35),inset 0 0 0 1px rgba(201,217,168,.22)}
   </style>
-  <section style="padding: clamp(36px, 6vw, 80px) clamp(16px, 5vw, 72px) 96px">
+  <section class="rwbg" style="padding: clamp(36px, 6vw, 80px) clamp(16px, 5vw, 72px) 96px">
     <div style="max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px">
       <div id="a-loading" style="text-align: center; padding: 64px 0; color: #6B5A45">Loading your membership…</div>
 
