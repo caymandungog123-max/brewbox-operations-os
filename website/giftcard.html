@@ -107,8 +107,15 @@ html{scroll-padding-top:calc(var(--hh,84px) + 12px)}
   .fam{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #E6D7BC;padding:10px 0}
   .invite{background:#F5EEDF;border-radius:14px;padding:14px;font-size:15px}
   .invite b{font-family:'Fraunces',Georgia,serif;font-size:28px;letter-spacing:.12em;display:block}
+  .rwbg{position:relative;overflow:hidden;min-height:70vh;color:#F5EEDF;background:radial-gradient(120% 60% at 90% 0%,#3F6421 0%,#182D09 45%,#10200A 100%)}
+  .rwbg:before{content:"";position:absolute;inset:0;background:url(assets/img/weave.jpg) center/300px;opacity:.05;pointer-events:none}
+  .rwbg>div{position:relative;z-index:1}
+  .rwbg .acard{box-shadow:0 18px 40px rgba(0,0,0,.28)}
+  .rwbg>div>.kick{color:#F2B544;font-weight:800;letter-spacing:.22em;font-size:11px}
+  .rwbg>div>h1{color:#FBF8F2}
+  .rwbg .tbbcard{box-shadow:0 24px 50px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.12)}
   </style>
-  <section style="padding: clamp(28px, 5vw, 64px) clamp(16px, 5vw, 72px) 64px">
+  <section class="rwbg" style="padding: clamp(28px, 5vw, 64px) clamp(16px, 5vw, 72px) 64px">
     <div style="max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px">
       <div class="kick">GIFT CARD</div>
       <h1 style="font-size: clamp(34px, 6vw, 56px); line-height: 1.05">Share a cup, even from afar.</h1>
